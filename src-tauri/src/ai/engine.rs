@@ -28,6 +28,11 @@ const HEALTH_POLL_INTERVAL: Duration = Duration::from_millis(300);
 pub struct EngineState {
     pub status: String,
     pub model_id: Option<String>,
+    /// Monotonic spawn/shutdown generation. Background threads capture the
+    /// generation they were started for and bail out once it changes, so a
+    /// stale `poll_until_ready` (or warmup) thread can never act on a newer
+    /// engine that happens to run the same model id.
+    pub generation: u64,
     pub port: Option<u16>,
     pub ctx: Option<u32>,
     pub api_key: Option<String>,
@@ -50,6 +55,7 @@ impl EngineState {
         Self {
             status: STATUS_IDLE.to_string(),
             model_id: None,
+            generation: 0,
             port: None,
             ctx: None,
             api_key: None,
@@ -158,27 +164,38 @@ pub fn ai_engine_status(state: tauri::State<'_, AiState>) -> EngineStatus {
 }
 
 #[tauri::command]
-pub fn ai_engine_start(
+pub async fn ai_engine_start(
     app: AppHandle,
     model_id: Option<String>,
     num_ctx: Option<u32>,
 ) -> Result<EngineStatus, String> {
-    start_engine(&app, model_id.as_deref(), num_ctx)
+    // A sync command runs on the main thread; starting the sidecar takes the
+    // start lock and may kill/wait on a previous child, so run it on the
+    // blocking pool instead of freezing the UI.
+    tauri::async_runtime::spawn_blocking(move || {
+        start_engine(&app, model_id.as_deref(), num_ctx, true)
+    })
+    .await
+    .map_err(|e| format!("Engine start task failed: {e}"))?
 }
 
 /// Set the user-chosen default model (settings "Use") and restart the engine
 /// on it so chat/rewrite pick it up immediately. Session-scoped; P2 persists it.
 #[tauri::command]
-pub fn ai_select_model(app: AppHandle, model_id: String) -> Result<EngineStatus, String> {
-    let model =
-        catalog::find_model(&model_id).ok_or_else(|| format!("Unknown model: {model_id}"))?;
-    let models_dir = catalog::models_dir(&app)?;
-    if !models_dir.join(model.filename).is_file() {
-        return Err("Model not downloaded yet.".into());
-    }
-    app.state::<AiState>()
-        .set_selected(Some(model.id.to_string()));
-    start_engine(&app, Some(model.id), None)
+pub async fn ai_select_model(app: AppHandle, model_id: String) -> Result<EngineStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let model =
+            catalog::find_model(&model_id).ok_or_else(|| format!("Unknown model: {model_id}"))?;
+        let models_dir = catalog::models_dir(&app)?;
+        if !models_dir.join(model.filename).is_file() {
+            return Err("Model not downloaded yet.".into());
+        }
+        app.state::<AiState>()
+            .set_selected(Some(model.id.to_string()));
+        start_engine(&app, Some(model.id), None, true)
+    })
+    .await
+    .map_err(|e| format!("Model select task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -195,10 +212,23 @@ pub fn ai_set_selected_model(app: AppHandle, model_id: Option<String>) {
 }
 
 #[tauri::command]
-pub fn ai_engine_stop(app: AppHandle) -> EngineStatus {
-    shutdown(&app);
-    let state = app.state::<AiState>();
-    with_state(&state, |e| snapshot(e))
+pub async fn ai_engine_stop(app: AppHandle) -> EngineStatus {
+    tauri::async_runtime::spawn_blocking(move || {
+        shutdown(&app);
+        with_app_state(&app, |e| snapshot(e))
+    })
+    .await
+    .unwrap_or_else(|_| EngineStatus {
+        state: STATUS_STOPPED.to_string(),
+        model_id: None,
+        port: None,
+        ctx: None,
+        variant: None,
+        used_mtp: false,
+        startup_ms: None,
+        warmup_ms: None,
+        error: Some("Engine stop task failed.".into()),
+    })
 }
 
 fn resolve_ctx(model: &ModelEntry, num_ctx: Option<u32>) -> u32 {
@@ -208,11 +238,14 @@ fn resolve_ctx(model: &ModelEntry, num_ctx: Option<u32>) -> u32 {
 }
 
 /// Start the engine for the given model (None → first downloaded in auto order).
-/// Reused by client.rs commands to lazy-start on first AI use.
+/// Reused by client.rs commands to lazy-start on first AI use. `run_warmup`
+/// must be false when a request is already waiting on readiness: the sidecar
+/// runs a single slot, so a dummy warmup prompt would race the real one.
 pub fn start_engine(
     app: &AppHandle,
     model_id: Option<&str>,
     num_ctx: Option<u32>,
+    run_warmup: bool,
 ) -> Result<EngineStatus, String> {
     let ai = app.state::<AiState>();
     let _start_guard = lock_unpoisoned(&ai.start_lock);
@@ -278,7 +311,8 @@ pub fn start_engine(
     let startup_started = Instant::now();
     let spawned = spawn_engine(app, model, &model_path, ctx, attempt, use_mtp)?;
 
-    with_state(&ai, |e| {
+    let generation = with_state(&ai, |e| {
+        e.generation = e.generation.wrapping_add(1);
         e.status = STATUS_STARTING.to_string();
         e.error = None;
         e.model_id = Some(model.id.to_string());
@@ -292,12 +326,13 @@ pub fn start_engine(
         e.warmup_ms = None;
         e.started_at = Some(startup_started);
         e.child = Some(spawned.child);
+        e.generation
     });
 
     let app_handle = app.clone();
     let id_for_thread = model.id.to_string();
     std::thread::spawn(move || {
-        poll_until_ready(app_handle, &id_for_thread);
+        poll_until_ready(app_handle, &id_for_thread, generation, run_warmup);
     });
 
     Ok(with_state(&ai, |e| snapshot(e)))
@@ -375,6 +410,17 @@ fn spawn_engine(
         command.arg("--spec-type").arg("ngram-simple");
     }
 
+    // In release builds the sidecar has no console to write to: if stdout or
+    // stderr is an inherited pipe that nobody drains, verbose engine logging
+    // can fill the buffer and stall generation. Debug builds keep inherited
+    // output so `tauri dev` still shows startup errors.
+    #[cfg(not(debug_assertions))]
+    {
+        command
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+    }
+
     let child = command
         .spawn()
         .map_err(|e| format!("Failed to spawn engine: {e}"))?;
@@ -406,7 +452,14 @@ fn warmup_model(port: u16, api_key: &str, model_id: &str) {
         .send_string(&body.to_string());
 }
 
-fn poll_until_ready(app: AppHandle, model_id: &str) {
+/// Whether a background poller/warmup thread still owns the live engine.
+/// A model-id match alone is not enough: the same model can be restarted
+/// (stop/start, context change), in which case the old generation must lose.
+fn owns_engine(state: &EngineState, model_id: &str, generation: u64) -> bool {
+    state.generation == generation && state.model_id.as_deref() == Some(model_id)
+}
+
+fn poll_until_ready(app: AppHandle, model_id: &str, generation: u64, run_warmup: bool) {
     let deadline = Instant::now() + HEALTH_TIMEOUT;
 
     loop {
@@ -416,7 +469,7 @@ fn poll_until_ready(app: AppHandle, model_id: &str) {
             (
                 e.port,
                 e.api_key.clone(),
-                e.model_id.as_deref() != Some(model_id),
+                !owns_engine(e, model_id, generation),
             )
         });
         if superseded {
@@ -430,12 +483,12 @@ fn poll_until_ready(app: AppHandle, model_id: &str) {
         });
         if let Some(status) = child_exit {
             with_app_state(&app, |e| {
-                if e.model_id.as_deref() == Some(model_id) {
+                if owns_engine(e, model_id, generation) {
                     kill_child(e);
                     e.error = Some(format!("Engine exited during startup ({status})."));
                 }
             });
-            attempt_retry(&app, model_id);
+            attempt_retry(&app, model_id, generation, run_warmup);
             return;
         }
 
@@ -444,12 +497,12 @@ fn poll_until_ready(app: AppHandle, model_id: &str) {
 
         if Instant::now() > deadline {
             with_app_state(&app, |e| {
-                if e.model_id.as_deref() == Some(model_id) {
+                if owns_engine(e, model_id, generation) {
                     kill_child(e);
                     e.error = Some("Engine did not become ready in time.".into());
                 }
             });
-            attempt_retry(&app, model_id);
+            attempt_retry(&app, model_id, generation, run_warmup);
             return;
         }
 
@@ -461,37 +514,47 @@ fn poll_until_ready(app: AppHandle, model_id: &str) {
 
         match result {
             Ok(_) => {
+                let mut flipped = false;
                 with_app_state(&app, |e| {
-                    if e.model_id.as_deref() == Some(model_id) && e.status != STATUS_STOPPED {
+                    if owns_engine(e, model_id, generation) && e.status != STATUS_STOPPED {
                         e.startup_ms = e
                             .started_at
                             .map(|started| started.elapsed().as_millis() as u64);
                         e.status = STATUS_READY.to_string();
                         e.error = None;
+                        flipped = true;
                     }
                 });
+                if !flipped {
+                    return;
+                }
                 // Background warmup: one tiny completion so the first real
                 // request does not pay the template/first-inference cost.
                 // It must not delay readiness, so it runs after the state flip.
-                let key_for_warmup = key.clone();
-                let model_for_warmup = model_id.to_string();
-                let app_for_warmup = app.clone();
-                std::thread::spawn(move || {
-                    let started = Instant::now();
-                    warmup_model(port, &key_for_warmup, &model_for_warmup);
-                    let elapsed = started.elapsed().as_millis() as u64;
-                    with_app_state(&app_for_warmup, |e| {
-                        if e.model_id.as_deref() == Some(model_for_warmup.as_str()) {
-                            e.warmup_ms = Some(elapsed);
-                        }
+                // Lazy starts skip it: the user request is already waiting and
+                // llama-server has a single slot (-np 1), so the dummy prompt
+                // would compete with the real one.
+                if run_warmup {
+                    let key_for_warmup = key.clone();
+                    let model_for_warmup = model_id.to_string();
+                    let app_for_warmup = app.clone();
+                    std::thread::spawn(move || {
+                        let started = Instant::now();
+                        warmup_model(port, &key_for_warmup, &model_for_warmup);
+                        let elapsed = started.elapsed().as_millis() as u64;
+                        with_app_state(&app_for_warmup, |e| {
+                            if owns_engine(e, &model_for_warmup, generation) {
+                                e.warmup_ms = Some(elapsed);
+                            }
+                        });
                     });
-                });
+                }
                 return;
             }
             Err(ureq::Error::Status(code, _)) => {
                 if code == 503 {
                     with_app_state(&app, |e| {
-                        if e.model_id.as_deref() == Some(model_id) {
+                        if owns_engine(e, model_id, generation) {
                             e.status = STATUS_LOADING.to_string();
                         }
                     });
@@ -499,7 +562,7 @@ fn poll_until_ready(app: AppHandle, model_id: &str) {
             }
             Err(_) => {
                 with_app_state(&app, |e| {
-                    if e.model_id.as_deref() == Some(model_id)
+                    if owns_engine(e, model_id, generation)
                         && matches!(e.status.as_str(), STATUS_STARTING | STATUS_LOADING)
                     {
                         e.status = STATUS_LOADING.to_string();
@@ -512,7 +575,7 @@ fn poll_until_ready(app: AppHandle, model_id: &str) {
 
 /// Retry policy: MTP failure → same backend without MTP; then next backend
 /// (CUDA pack → bundled Vulkan/Metal/CPU). Exhausted → Failed.
-fn attempt_retry(app: &AppHandle, model_id: &str) {
+fn attempt_retry(app: &AppHandle, model_id: &str, generation: u64, run_warmup: bool) {
     let ai = app.state::<AiState>();
     let _start_guard = lock_unpoisoned(&ai.start_lock);
     let Some(model) = catalog::find_model(model_id) else {
@@ -522,7 +585,7 @@ fn attempt_retry(app: &AppHandle, model_id: &str) {
 
     loop {
         let (idx, used_mtp, still_owns, ctx_opt) = with_state(&ai, |e| {
-            let owns = e.model_id.as_deref() == Some(model_id)
+            let owns = owns_engine(e, model_id, generation)
                 && !matches!(e.status.as_str(), STATUS_IDLE | STATUS_STOPPED);
             (e.attempt_index, e.used_mtp, owns, e.ctx)
         });
@@ -569,7 +632,8 @@ fn attempt_retry(app: &AppHandle, model_id: &str) {
         let startup_started = Instant::now();
         match spawn_engine(app, model, &model_path, ctx, attempt, use_mtp) {
             Ok(spawned) => {
-                with_state(&ai, |e| {
+                let next_generation = with_state(&ai, |e| {
+                    e.generation = e.generation.wrapping_add(1);
                     e.status = STATUS_STARTING.to_string();
                     e.error = None;
                     e.port = Some(spawned.port);
@@ -581,11 +645,12 @@ fn attempt_retry(app: &AppHandle, model_id: &str) {
                     e.warmup_ms = None;
                     e.started_at = Some(startup_started);
                     e.child = Some(spawned.child);
+                    e.generation
                 });
                 let app_handle = app.clone();
                 let id_for_thread = model_id.to_string();
                 std::thread::spawn(move || {
-                    poll_until_ready(app_handle, &id_for_thread);
+                    poll_until_ready(app_handle, &id_for_thread, next_generation, run_warmup);
                 });
                 return;
             }
@@ -611,6 +676,8 @@ fn kill_child(engine: &mut EngineState) {
 fn shutdown_inner(app: &AppHandle) {
     with_app_state(app, |e| {
         kill_child(e);
+        // Invalidate any in-flight poller/warmup thread for the old engine.
+        e.generation = e.generation.wrapping_add(1);
         e.status = STATUS_IDLE.to_string();
         e.error = None;
         e.model_id = None;
@@ -635,6 +702,7 @@ pub fn shutdown(app: &AppHandle) {
 pub fn kill_on_exit(app: &AppHandle) {
     with_app_state(app, |e| {
         kill_child(e);
+        e.generation = e.generation.wrapping_add(1);
         e.status = STATUS_STOPPED.to_string();
     });
 }
@@ -685,7 +753,7 @@ pub fn ensure_model_ready(
         }
     }
 
-    start_engine(app, Some(target.id), Some(desired_ctx))?;
+    start_engine(app, Some(target.id), Some(desired_ctx), false)?;
     wait_for_ready(app)?;
     connection(app).ok_or_else(|| "Engine connection missing after model switch.".to_string())
 }
@@ -707,13 +775,13 @@ pub fn ensure_ready_for_request(
             return Ok((model, port, key));
         }
         // Same model but a different context window: reload it.
-        start_engine(app, Some(model.id), Some(desired_ctx))?;
+        start_engine(app, Some(model.id), Some(desired_ctx), false)?;
         wait_for_ready(app)?;
         return connection(app)
             .ok_or_else(|| "Engine connection missing after context change.".to_string());
     }
 
-    start_engine(app, None, num_ctx)?;
+    start_engine(app, None, num_ctx, false)?;
     wait_for_ready(app)?;
     connection(app).ok_or_else(|| "Engine started but connection info is missing.".to_string())
 }
@@ -735,5 +803,54 @@ pub(crate) fn wait_for_ready(app: &AppHandle) -> Result<(), String> {
             return Err("Timed out waiting for engine readiness.".into());
         }
         std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn engine_state(model: &str, generation: u64) -> EngineState {
+        let mut state = EngineState::new();
+        state.model_id = Some(model.to_string());
+        state.generation = generation;
+        state
+    }
+
+    #[test]
+    fn a_poller_from_an_older_generation_loses_even_for_the_same_model() {
+        let state = engine_state("qwen3.5-4b", 7);
+        assert!(owns_engine(&state, "qwen3.5-4b", 7));
+        // Same model restarted (stop/start or context change): the old thread
+        // must no longer be allowed to flip READY or kill the new child.
+        assert!(!owns_engine(&state, "qwen3.5-4b", 6));
+        assert!(!owns_engine(&state, "qwen3.5-4b", 8));
+    }
+
+    #[test]
+    fn a_poller_for_a_different_model_never_owns_the_engine() {
+        let state = engine_state("qwen3.5-4b", 3);
+        assert!(!owns_engine(&state, "gemma4-12b", 3));
+    }
+
+    #[test]
+    fn no_poller_owns_an_engine_without_a_model() {
+        let mut state = EngineState::new();
+        state.generation = 2;
+        assert!(!owns_engine(&state, "qwen3.5-4b", 2));
+    }
+
+    #[test]
+    fn every_spawn_and_shutdown_bumps_the_generation() {
+        // Wrapping arithmetic is what the runtime uses; the important property
+        // is that a bump never produces an equal value for a live generation.
+        let mut state = EngineState::new();
+        let start = state.generation;
+        state.generation = state.generation.wrapping_add(1);
+        assert_ne!(state.generation, start);
+        state.generation = u64::MAX;
+        state.generation = state.generation.wrapping_add(1);
+        assert_eq!(state.generation, 0);
+        assert_ne!(state.generation, u64::MAX);
     }
 }

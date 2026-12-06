@@ -119,7 +119,7 @@ fn is_allowed_path(path: &Path) -> bool {
 const OPENABLE_EXTENSIONS: &[&str] = &[
     "pdf", "txt", "md", "markdown", "json", "csv", "tsv", "log", "rtf",
     "odt", "ods", "odp", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub",
-    "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif", "tif",
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif", "tif",
     "tiff", "mp3", "wav", "ogg", "m4a", "flac", "aac", "mp4", "webm", "mov",
     "m4v",
 ];
@@ -426,9 +426,18 @@ fn open_file_in_default_app(path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Print a PDF through the OS pipeline. Runs on the blocking pool: the
+/// PowerShell/`open`/`lpr` invocations and the macOS spool copy all block,
+/// and sync Tauri commands would otherwise freeze the main thread.
 #[tauri::command]
-fn print_pdf_file(path: String) -> Result<(), String> {
-    let target = validated_pdf_path(&path)?;
+async fn print_pdf_file(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || print_pdf_file_blocking(&path))
+        .await
+        .map_err(|error| format!("Print task failed: {error}"))?
+}
+
+fn print_pdf_file_blocking(path: &str) -> Result<(), String> {
+    let target = validated_pdf_path(path)?;
     if !is_allowed_path(&target) {
         return Err("Path is outside the vault and the temporary directory.".to_string());
     }
@@ -725,13 +734,18 @@ mod tests {
         let pdf_path = dir.path().join("lesson.pdf");
         let exe_path = dir.path().join("lesson.exe");
         let cmd_path = dir.path().join("lesson.cmd");
+        let svg_path = dir.path().join("diagram.svg");
         std::fs::File::create(&pdf_path).expect("create pdf");
         std::fs::File::create(&exe_path).expect("create exe");
         std::fs::File::create(&cmd_path).expect("create cmd");
+        std::fs::File::create(&svg_path).expect("create svg");
 
         assert!(is_openable_material(&pdf_path));
         assert!(!is_openable_material(&exe_path));
         assert!(!is_openable_material(&cmd_path));
+        // Browsers execute scripts in a top-level SVG, so it must be previewed
+        // in-app (<img>) or revealed, never handed to the OS default handler.
+        assert!(!is_openable_material(&svg_path));
         assert!(!is_openable_material(dir.path()));
     }
 

@@ -10,6 +10,8 @@
 
 use rusqlite::{params, Connection, OpenFlags};
 use serde::Serialize;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct StoredChunkRow {
@@ -127,29 +129,37 @@ pub fn replace_document(
     // vecs FK cascade removes their vectors.
     tx.execute("DELETE FROM chunks WHERE doc_key = ?1", params![doc_key])
         .map_err(|e| e.to_string())?;
-    for (text, page, lang, vec) in rows {
-        tx.execute(
-            "INSERT INTO chunks (doc_key, subject, grade, topic, source_file, page, lang, text)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![
-                doc_key,
-                subject,
-                grade,
-                topic,
-                source_file,
-                page,
-                lang,
-                text
-            ],
-        )
-        .map_err(|e| e.to_string())?;
-        let chunk_id = tx.last_insert_rowid();
-        let blob = vec_to_blob(vec);
-        tx.execute(
-            "INSERT INTO vecs (chunk_id, vec) VALUES (?1, ?2)",
-            params![chunk_id, blob],
-        )
-        .map_err(|e| e.to_string())?;
+    {
+        // Cached statements: one prepare for the whole document instead of two
+        // per chunk (a long PDF can carry hundreds of chunks).
+        let mut insert_chunk = tx
+            .prepare_cached(
+                "INSERT INTO chunks (doc_key, subject, grade, topic, source_file, page, lang, text)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            )
+            .map_err(|e| e.to_string())?;
+        let mut insert_vec = tx
+            .prepare_cached("INSERT INTO vecs (chunk_id, vec) VALUES (?1, ?2)")
+            .map_err(|e| e.to_string())?;
+        for (text, page, lang, vec) in rows {
+            insert_chunk
+                .execute(params![
+                    doc_key,
+                    subject,
+                    grade,
+                    topic,
+                    source_file,
+                    page,
+                    lang,
+                    text
+                ])
+                .map_err(|e| e.to_string())?;
+            let chunk_id = tx.last_insert_rowid();
+            let blob = vec_to_blob(vec);
+            insert_vec
+                .execute(params![chunk_id, blob])
+                .map_err(|e| e.to_string())?;
+        }
     }
     tx.execute(
         "INSERT INTO documents(doc_key, fingerprint) VALUES(?1, ?2)
@@ -282,7 +292,36 @@ pub fn delete_hierarchy(
     Ok(())
 }
 
+/// A `(chunk_id, score)` pair ordered by score, so a min-heap can keep the
+/// current best `top_k` while scanning.
+#[derive(PartialEq)]
+struct ScoredCandidate {
+    score: f32,
+    chunk_id: i64,
+}
+
+impl Eq for ScoredCandidate {}
+
+impl PartialOrd for ScoredCandidate {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for ScoredCandidate {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.score
+            .total_cmp(&other.score)
+            .then_with(|| self.chunk_id.cmp(&other.chunk_id))
+    }
+}
+
 /// Dense retrieval: cosine over all vectors under the hierarchy filter.
+///
+/// The scan reads only `(chunk_id, vec)` and computes the dot product straight
+/// from the little-endian blob — no per-row `Vec<f32>`. Only the best `top_k`
+/// chunk ids are buffered (min-heap), and their text/metadata is fetched in a
+/// second pass, so memory stays flat as a subject grows.
 pub fn dense_search(
     conn: &Connection,
     subject: &str,
@@ -292,9 +331,13 @@ pub fn dense_search(
     query_vec: &[f32],
     top_k: usize,
 ) -> Result<Vec<ScoredRow>, String> {
+    if top_k == 0 || query_vec.is_empty() {
+        return Ok(Vec::new());
+    }
+
     let mut stmt = conn
         .prepare(
-            "SELECT c.chunk_id, c.subject, c.grade, c.topic, c.source_file, c.page, c.lang, c.text, v.vec
+            "SELECT c.chunk_id, v.vec
              FROM chunks c JOIN vecs v ON v.chunk_id = c.chunk_id
              WHERE c.subject = ?1
                AND (?2 IS NULL OR c.grade = ?2)
@@ -303,37 +346,62 @@ pub fn dense_search(
         )
         .map_err(|e| e.to_string())?;
 
-    let rows = stmt
-        .query_map(params![subject, grade, topic, file], |r| {
-            Ok((
-                StoredChunkRow {
-                    chunk_id: r.get(0)?,
-                    subject: r.get(1)?,
-                    grade: r.get(2)?,
-                    topic: r.get(3)?,
-                    source_file: r.get(4)?,
-                    page: r.get(5)?,
-                    lang: r.get(6)?,
-                    text: r.get(7)?,
-                },
-                r.get::<_, Vec<u8>>(8)?,
-            ))
-        })
+    let expected_bytes = query_vec.len() * 4;
+    let mut best: BinaryHeap<Reverse<ScoredCandidate>> = BinaryHeap::with_capacity(top_k);
+    let mut rows = stmt
+        .query(params![subject, grade, topic, file])
         .map_err(|e| e.to_string())?;
-
-    let mut scored: Vec<ScoredRow> = Vec::new();
-    for row in rows.flatten() {
-        let (row, blob) = row;
-        let vec = blob_to_vec(&blob);
-        let score = dot(query_vec, &vec);
-        scored.push(ScoredRow { row, score });
+    while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+        let chunk_id: i64 = row.get(0).map_err(|e| e.to_string())?;
+        let blob: Vec<u8> = row.get(1).map_err(|e| e.to_string())?;
+        // A vector of a different width cannot be compared meaningfully.
+        if blob.len() != expected_bytes {
+            continue;
+        }
+        let score = dot_blob(query_vec, &blob);
+        let candidate = ScoredCandidate { score, chunk_id };
+        if best.len() < top_k {
+            best.push(Reverse(candidate));
+        } else if let Some(Reverse(worst)) = best.peek() {
+            if score > worst.score {
+                best.pop();
+                best.push(Reverse(candidate));
+            }
+        }
     }
-    scored.sort_by(|a, b| {
-        b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    scored.truncate(top_k);
+    drop(rows);
+    drop(stmt);
+
+    let mut winners: Vec<ScoredCandidate> = best.into_iter().map(|Reverse(c)| c).collect();
+    winners.sort_by(|a, b| b.score.total_cmp(&a.score));
+
+    let mut fetch = conn
+        .prepare_cached(
+            "SELECT subject, grade, topic, source_file, page, lang, text
+             FROM chunks WHERE chunk_id = ?1",
+        )
+        .map_err(|e| e.to_string())?;
+    let mut scored = Vec::with_capacity(winners.len());
+    for winner in winners {
+        let row = fetch
+            .query_row([winner.chunk_id], |r| {
+                Ok(StoredChunkRow {
+                    chunk_id: winner.chunk_id,
+                    subject: r.get(0)?,
+                    grade: r.get(1)?,
+                    topic: r.get(2)?,
+                    source_file: r.get(3)?,
+                    page: r.get(4)?,
+                    lang: r.get(5)?,
+                    text: r.get(6)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        scored.push(ScoredRow {
+            row,
+            score: winner.score,
+        });
+    }
     Ok(scored)
 }
 
@@ -368,7 +436,7 @@ pub fn fts_search(
         return Ok(Vec::new());
     }
 
-    let sql = format!(
+    let sql =
         "SELECT c.chunk_id, c.subject, c.grade, c.topic, c.source_file, c.page, c.lang, c.text,
                 bm25(fts) AS rank
          FROM fts
@@ -379,25 +447,27 @@ pub fn fts_search(
            AND (?3 IS NULL OR c.topic = ?3)
            AND (?5 IS NULL OR c.source_file = ?5)
          ORDER BY rank
-         LIMIT {top_k}"
-    );
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+         LIMIT ?6";
+    let mut stmt = conn.prepare_cached(sql).map_err(|e| e.to_string())?;
     let rows = stmt
-        .query_map(params![subject, grade, topic, fts_query, file], |r| {
-            Ok((
-                StoredChunkRow {
-                    chunk_id: r.get(0)?,
-                    subject: r.get(1)?,
-                    grade: r.get(2)?,
-                    topic: r.get(3)?,
-                    source_file: r.get(4)?,
-                    page: r.get(5)?,
-                    lang: r.get(6)?,
-                    text: r.get(7)?,
-                },
-                r.get::<_, f64>(8)?,
-            ))
-        })
+        .query_map(
+            params![subject, grade, topic, fts_query, file, top_k as i64],
+            |r| {
+                Ok((
+                    StoredChunkRow {
+                        chunk_id: r.get(0)?,
+                        subject: r.get(1)?,
+                        grade: r.get(2)?,
+                        topic: r.get(3)?,
+                        source_file: r.get(4)?,
+                        page: r.get(5)?,
+                        lang: r.get(6)?,
+                        text: r.get(7)?,
+                    },
+                    r.get::<_, f64>(8)?,
+                ))
+            },
+        )
         .map_err(|e| e.to_string())?;
 
     let mut scored: Vec<ScoredRow> = Vec::new();
@@ -521,15 +591,13 @@ fn vec_to_blob(vec: &[f32]) -> Vec<u8> {
     out
 }
 
-fn blob_to_vec(blob: &[u8]) -> Vec<f32> {
-    blob.chunks(4)
-        .filter(|c| c.len() == 4)
-        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-        .collect()
-}
-
-fn dot(a: &[f32], b: &[f32]) -> f32 {
-    a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
+/// Dot product against a little-endian f32 blob, without allocating a Vec.
+fn dot_blob(query: &[f32], blob: &[u8]) -> f32 {
+    query
+        .iter()
+        .zip(blob.chunks_exact(4))
+        .map(|(q, chunk)| q * f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+        .sum()
 }
 
 #[cfg(test)]
@@ -613,6 +681,43 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn dense_search_keeps_only_the_best_top_k_in_descending_order() {
+        let (_dir, conn) = fixture();
+        let rows = [
+            ("best", vec![1.0f32, 0.0]),
+            ("middle", vec![0.8, 0.6]),
+            ("worst", vec![0.0, 1.0]),
+        ];
+        for (index, (text, vector)) in rows.into_iter().enumerate() {
+            replace_document(
+                &conn,
+                "English",
+                "9",
+                "Vectors",
+                &format!("file-{index}.pdf"),
+                &[(text.into(), 1, "en".into(), vector)],
+                "hash",
+            )
+            .unwrap();
+        }
+
+        let top = dense_search(
+            &conn,
+            "English",
+            Some("9"),
+            Some("Vectors"),
+            None,
+            &[1.0, 0.0],
+            2,
+        )
+        .unwrap();
+        assert_eq!(top.len(), 2);
+        assert_eq!(top[0].row.text, "best");
+        assert_eq!(top[1].row.text, "middle");
+        assert!(top[0].score >= top[1].score);
     }
 
     #[test]

@@ -589,11 +589,9 @@ pub async fn subject_db_query(
     }
 
     // Refuse to query an index built with a different embedding model.
-    {
-        let conn = store_sqlite::open(&vault_path)?;
-        store_sqlite::assert_embedder(&conn, embeddings::EMBEDDER_ID)?;
-    }
-
+    // All SQLite work (open, embedder check, both searches) happens on the
+    // blocking pool: a busy subject index would otherwise stall the async
+    // worker thread, and `Connection` must not be held across `.await`.
     let app = APP_HANDLE.get().ok_or("App handle not initialized")?;
     // First call may download ~570 MB + build the ONNX session — must not
     // block the async runtime, so run it on the blocking pool.
@@ -608,25 +606,30 @@ pub async fn subject_db_query(
     let norm = query_emb.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
     let query_vec: Vec<f32> = query_emb.iter().map(|x| x / norm).collect();
 
-    let conn = store_sqlite::open(&vault_path)?;
-    let dense = store_sqlite::dense_search(
-        &conn,
-        &subject,
-        grade.as_deref(),
-        topic.as_deref(),
-        file.as_deref(),
-        &query_vec,
-        top_k * 2,
-    )?;
-    let fts = store_sqlite::fts_search(
-        &conn,
-        &subject,
-        grade.as_deref(),
-        topic.as_deref(),
-        file.as_deref(),
-        &query,
-        top_k * 2,
-    )?;
+    let (dense, fts) = crate::ai::client::run_blocking(move || {
+        let conn = store_sqlite::open(&vault_path)?;
+        store_sqlite::assert_embedder(&conn, embeddings::EMBEDDER_ID)?;
+        let dense = store_sqlite::dense_search(
+            &conn,
+            &subject,
+            grade.as_deref(),
+            topic.as_deref(),
+            file.as_deref(),
+            &query_vec,
+            top_k * 2,
+        )?;
+        let fts = store_sqlite::fts_search(
+            &conn,
+            &subject,
+            grade.as_deref(),
+            topic.as_deref(),
+            file.as_deref(),
+            &query,
+            top_k * 2,
+        )?;
+        Ok((dense, fts))
+    })
+    .await?;
     let fused = store_sqlite::fuse(dense, fts, top_k);
 
     Ok(fused
