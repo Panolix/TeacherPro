@@ -19,6 +19,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { AI_CONTEXT_SIZES, useAppStore, type AccentColor } from "../store";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 import { SubjectDbManager } from "./SubjectDbManager";
 import { Button } from "./ui/Button";
@@ -176,7 +177,42 @@ export function SettingsModal({ open, onClose }: Props) {
     setTrashAutoClearDays,
     language,
     setLanguage,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      accentColor: s.accentColor,
+      setAccentColor: s.setAccentColor,
+      subjects: s.subjects,
+      setSubjects: s.setSubjects,
+      defaultLessonTableBodyRows: s.defaultLessonTableBodyRows,
+      setDefaultLessonTableBodyRows: s.setDefaultLessonTableBodyRows,
+      aiEnabled: s.aiEnabled,
+      setAiEnabled: s.setAiEnabled,
+      aiV3ChatModelId: s.aiV3ChatModelId,
+      setAiV3ChatModelId: s.setAiV3ChatModelId,
+      aiV3RewriteModelId: s.aiV3RewriteModelId,
+      setAiV3RewriteModelId: s.setAiV3RewriteModelId,
+      aiV3ContextSize: s.aiV3ContextSize,
+      setAiV3ContextSize: s.setAiV3ContextSize,
+      aiPersistChats: s.aiPersistChats,
+      setAiPersistChats: s.setAiPersistChats,
+      aiChatHistoryLimit: s.aiChatHistoryLimit,
+      setAiChatHistoryLimit: s.setAiChatHistoryLimit,
+      aiTemperature: s.aiTemperature,
+      setAiTemperature: s.setAiTemperature,
+      aiSystemPrompt: s.aiSystemPrompt,
+      setAiSystemPrompt: s.setAiSystemPrompt,
+      aiThinkingEnabled: s.aiThinkingEnabled,
+      setAiThinkingEnabled: s.setAiThinkingEnabled,
+      aiTranslateTargetLanguage: s.aiTranslateTargetLanguage,
+      setAiTranslateTargetLanguage: s.setAiTranslateTargetLanguage,
+      showActionButtonLabels: s.showActionButtonLabels,
+      setShowActionButtonLabels: s.setShowActionButtonLabels,
+      trashAutoClearDays: s.trashAutoClearDays,
+      setTrashAutoClearDays: s.setTrashAutoClearDays,
+      language: s.language,
+      setLanguage: s.setLanguage,
+    })),
+  );
 
   const { t } = useTranslation();
 

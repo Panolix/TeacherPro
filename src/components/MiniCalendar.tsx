@@ -15,6 +15,7 @@ import {
 import { de } from "date-fns/locale";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useAppStore } from "../store";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 
 export function MiniCalendar() {
@@ -22,7 +23,12 @@ export function MiniCalendar() {
   const dateLocale = language === "de" ? de : undefined;
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(new Date());
-  const { createNewLesson, vaultPath } = useAppStore();
+  const { createNewLesson, vaultPath } = useAppStore(
+    useShallow((s) => ({
+      createNewLesson: s.createNewLesson,
+      vaultPath: s.vaultPath,
+    })),
+  );
 
   const nextMonth = () => setCurrentDate(addMonths(currentDate, 1));
   const prevMonth = () => setCurrentDate(subMonths(currentDate, 1));

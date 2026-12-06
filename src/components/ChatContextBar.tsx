@@ -18,7 +18,7 @@ function formatTokens(n: number): string {
 
 export function ChatContextBar() {
   const { t } = useTranslation();
-  const { chatContextBudget } = useAppStore();
+  const chatContextBudget = useAppStore((s) => s.chatContextBudget);
 
   if (!chatContextBudget) return null;
 

@@ -15,6 +15,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { useAppStore } from "../store";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 
 /**
@@ -34,7 +35,19 @@ export function TopBar() {
     setCurrentView,
     editorActions,
     mindmapActions,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      vaultPath: s.vaultPath,
+      activeFilePath: s.activeFilePath,
+      activeFileContent: s.activeFileContent,
+      currentView: s.currentView,
+      sidebarOpen: s.sidebarOpen,
+      setSidebarOpen: s.setSidebarOpen,
+      setCurrentView: s.setCurrentView,
+      editorActions: s.editorActions,
+      mindmapActions: s.mindmapActions,
+    })),
+  );
   const { t } = useTranslation();
 
   const lessonName = activeFilePath

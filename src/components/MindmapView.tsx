@@ -20,6 +20,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useAppStore } from "../store";
+import { useShallow } from "zustand/react/shallow";
 import { Plus, X, FolderOpen, ExternalLink, Check } from "lucide-react";
 import { Button } from "./ui/Button";
 import { useTranslation } from "../i18n/useTranslation";
@@ -354,7 +355,22 @@ export function MindmapView() {
     logDebug,
     setDocumentSaveState,
     setMindmapActions,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      activeMindmapContent: s.activeMindmapContent,
+      saveMindmapAtPath: s.saveMindmapAtPath,
+      activeFilePath: s.activeFilePath,
+      createNewMindmap: s.createNewMindmap,
+      vaultPath: s.vaultPath,
+      draggedMaterial: s.draggedMaterial,
+      setDraggedMaterial: s.setDraggedMaterial,
+      pendingMaterialDrop: s.pendingMaterialDrop,
+      setPendingMaterialDrop: s.setPendingMaterialDrop,
+      logDebug: s.logDebug,
+      setDocumentSaveState: s.setDocumentSaveState,
+      setMindmapActions: s.setMindmapActions,
+    })),
+  );
   const { t } = useTranslation();
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);

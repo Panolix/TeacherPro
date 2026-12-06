@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import { useEffect, useRef, useState } from "react";
 import { FolderOpen, Loader2, Minus, Plus, Sparkles } from "lucide-react";
 import { useAppStore } from "../store";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 
 const ZOOM_PRESETS: ReadonlyArray<number> = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -23,7 +24,21 @@ export function StatusBar() {
     documentSaveState,
     aiStatusMessage,
     setAiStatusMessage,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      vaultPath: s.vaultPath,
+      currentView: s.currentView,
+      activeFilePath: s.activeFilePath,
+      lessonZoomMode: s.lessonZoomMode,
+      lessonZoomFixed: s.lessonZoomFixed,
+      setLessonZoomMode: s.setLessonZoomMode,
+      setLessonZoomFixed: s.setLessonZoomFixed,
+      lastSavedAt: s.lastSavedAt,
+      documentSaveState: s.documentSaveState,
+      aiStatusMessage: s.aiStatusMessage,
+      setAiStatusMessage: s.setAiStatusMessage,
+    })),
+  );
 
   const { t } = useTranslation();
 

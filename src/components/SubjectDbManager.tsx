@@ -10,6 +10,7 @@ import {
   File,
 } from "lucide-react";
 import { useAppStore, type SubjectDbInfo, type SubjectDbFile } from "../store";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 import { isValidVaultEntryName } from "../utils/lessonFileName";
 
@@ -41,7 +42,13 @@ interface EmbedModelEvent {
 
 export function SubjectDbManager() {
   const { t } = useTranslation();
-  const { vaultPath, subjectDatabases, setSubjectDatabases } = useAppStore();
+  const { vaultPath, subjectDatabases, setSubjectDatabases } = useAppStore(
+    useShallow((s) => ({
+      vaultPath: s.vaultPath,
+      subjectDatabases: s.subjectDatabases,
+      setSubjectDatabases: s.setSubjectDatabases,
+    })),
+  );
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);

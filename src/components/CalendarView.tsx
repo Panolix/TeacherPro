@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Plus, Trash2, CheckSquare, Square, GripVerti
 import { useTranslation } from "../i18n/useTranslation";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useAppStore } from "../store";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "./ui/Button";
 import { IconButton } from "./ui/IconButton";
 
@@ -77,7 +78,25 @@ export function CalendarView() {
     lessonTopicIndex,
     lessonPlannedDateIndex,
     lessonCalendarOrderIndex,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      lessonTree: s.lessonTree,
+      openLesson: s.openLesson,
+      deleteLesson: s.deleteLesson,
+      createNewLesson: s.createNewLesson,
+      rescheduleLesson: s.rescheduleLesson,
+      reorderCalendarLessons: s.reorderCalendarLessons,
+      renameVaultPath: s.renameVaultPath,
+      subjects: s.subjects,
+      lessonSubjectIndex: s.lessonSubjectIndex,
+      lessonClassIndex: s.lessonClassIndex,
+      lessonPeriodIndex: s.lessonPeriodIndex,
+      lessonRoomIndex: s.lessonRoomIndex,
+      lessonTopicIndex: s.lessonTopicIndex,
+      lessonPlannedDateIndex: s.lessonPlannedDateIndex,
+      lessonCalendarOrderIndex: s.lessonCalendarOrderIndex,
+    })),
+  );
 
   const { t, language } = useTranslation();
   const dateLocale = language === "de" ? de : undefined;

@@ -24,7 +24,7 @@ export function MaterialPreviewModal({
   displayName,
   onClose,
 }: Props) {
-  const { vaultPath } = useAppStore();
+  const vaultPath = useAppStore((s) => s.vaultPath);
   const { t } = useTranslation();
   const [src, setSrc] = useState<string | null>(null);
   const [text, setText] = useState<string | null>(null);

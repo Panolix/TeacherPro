@@ -29,6 +29,7 @@ import { de as deLocale } from "date-fns/locale";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import { useAppStore } from "../store";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { doesV3ModelSupportThinking } from "../ai/modelCatalog";
@@ -156,7 +157,52 @@ export function Editor() {
     setActiveChatFile,
     setChatContextBudget,
     setSubjectDatabases,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      activeFileContent: s.activeFileContent,
+      activeFilePath: s.activeFilePath,
+      saveActiveLesson: s.saveActiveLesson,
+      saveLessonAtPath: s.saveLessonAtPath,
+      vaultPath: s.vaultPath,
+      draggedMaterial: s.draggedMaterial,
+      setDraggedMaterial: s.setDraggedMaterial,
+      pendingMaterialDrop: s.pendingMaterialDrop,
+      setPendingMaterialDrop: s.setPendingMaterialDrop,
+      logDebug: s.logDebug,
+      subjects: s.subjects,
+      aiEnabled: s.aiEnabled,
+      setAiStatusMessage: s.setAiStatusMessage,
+      aiV3ChatModelId: s.aiV3ChatModelId,
+      aiV3RewriteModelId: s.aiV3RewriteModelId,
+      aiV3ContextSize: s.aiV3ContextSize,
+      aiChatHistoryLimit: s.aiChatHistoryLimit,
+      aiTemperature: s.aiTemperature,
+      aiSystemPrompt: s.aiSystemPrompt,
+      aiThinkingEnabled: s.aiThinkingEnabled,
+      setAiThinkingEnabled: s.setAiThinkingEnabled,
+      aiPersistChats: s.aiPersistChats,
+      aiTranslateTargetLanguage: s.aiTranslateTargetLanguage,
+      defaultLessonTableBodyRows: s.defaultLessonTableBodyRows,
+      setEditorActions: s.setEditorActions,
+      setDocumentSaveState: s.setDocumentSaveState,
+      lessonZoomMode: s.lessonZoomMode,
+      lessonZoomFixed: s.lessonZoomFixed,
+      setLessonZoomMode: s.setLessonZoomMode,
+      setLessonZoomFixed: s.setLessonZoomFixed,
+      language: s.language,
+      subjectDatabases: s.subjectDatabases,
+      activeChatDb: s.activeChatDb,
+      activeChatGrade: s.activeChatGrade,
+      activeChatTopic: s.activeChatTopic,
+      activeChatFile: s.activeChatFile,
+      setActiveChatDb: s.setActiveChatDb,
+      setActiveChatGrade: s.setActiveChatGrade,
+      setActiveChatTopic: s.setActiveChatTopic,
+      setActiveChatFile: s.setActiveChatFile,
+      setChatContextBudget: s.setChatContextBudget,
+      setSubjectDatabases: s.setSubjectDatabases,
+    })),
+  );
   const { t } = useTranslation();
   const {
     subject, setSubject,

@@ -2,6 +2,10 @@
 
 > **STATUS (2026-10-17): ALL PHASES P0–P5 COMPLETE.** The sections below are the
 > historical handoff from the P0–P3 work and are kept for context; the remaining
+> **2026-12-06 update:** engine pin moved to **b12977** (llama.cpp v1.1.1).
+> Engine readiness is guarded by a spawn generation counter (stale pollers can
+> no longer flip `ready` or kill a restarted engine), lazy starts skip the warmup
+> prompt, and release builds detach the sidecar's stdout/stderr.
 > **2026-11-03 update:** engine pin moved to **b11960** (llama.cpp v0.8.0);
 > Gemma 4 entries moved to the official **QAT q4_0** GGUFs; MTP is now wired
 > for Gemma 4 E2B/E4B/12B/26B/31B and Qwen3.8-27B; Auto/model recommendations

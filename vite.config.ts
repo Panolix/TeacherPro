@@ -25,9 +25,23 @@ export default defineConfig(async () => ({
           port: 1421,
         }
       : undefined,
+    // 3. tell Vite to ignore watching `src-tauri`
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],
+    },
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        // Keep the heavy, independently-versioned vendors out of the entry
+        // chunk. The editor/mindmap chunks also pull these in, but a named
+        // vendor chunk lets the browser cache them across app releases.
+        manualChunks: {
+          "vendor-flow": ["@xyflow/react"],
+          "vendor-pdf": ["jspdf", "html-to-image"],
+          "vendor-icons": ["lucide-react"],
+        },
+      },
     },
   },
 }));

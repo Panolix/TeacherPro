@@ -30,7 +30,7 @@ function clampMenuToViewport(
 
 const MaterialLinkComponent = (props: NodeViewProps) => {
   const { t } = useTranslation();
-  const { vaultPath } = useAppStore();
+  const vaultPath = useAppStore((s) => s.vaultPath);
   const filePath = String(props.node.attrs.filePath ?? props.node.attrs.fileName ?? "");
   const fileName = filePath ? filePath.split("/").pop() || filePath : t('editor.materialLink.material');
   const itemType = props.node.attrs.itemType === "folder" ? "folder" : "file";

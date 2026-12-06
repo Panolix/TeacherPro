@@ -26,6 +26,7 @@ import { join } from "@tauri-apps/api/path";
 import { exists } from "@tauri-apps/plugin-fs";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useAppStore, type MaterialEntry, type VaultRoot } from "../store";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 import { MiniCalendar } from "./MiniCalendar";
 import { SettingsModal } from "./SettingsModal";
@@ -166,7 +167,45 @@ export function SidebarMinimal() {
     setVaultItemOrder,
     sidebarOpen: pushPanelOpen,
     setSidebarOpen: setPushPanelOpen,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      vaultPath: s.vaultPath,
+      lessonTree: s.lessonTree,
+      mindmapTree: s.mindmapTree,
+      openLesson: s.openLesson,
+      openMindmap: s.openMindmap,
+      createNewLesson: s.createNewLesson,
+      createNewMindmap: s.createNewMindmap,
+      createVaultFolder: s.createVaultFolder,
+      activeFilePath: s.activeFilePath,
+      expandedMaterialFolders: s.expandedMaterialFolders,
+      setExpandedMaterialFolders: s.setExpandedMaterialFolders,
+      renameVaultPath: s.renameVaultPath,
+      moveVaultPath: s.moveVaultPath,
+      deleteVaultPath: s.deleteVaultPath,
+      duplicateVaultPath: s.duplicateVaultPath,
+      recents: s.recents,
+      clearRecents: s.clearRecents,
+      trashEntries: s.trashEntries,
+      restoreTrashEntry: s.restoreTrashEntry,
+      permanentlyDeleteTrashEntry: s.permanentlyDeleteTrashEntry,
+      materials: s.materials,
+      addMaterialFiles: s.addMaterialFiles,
+      addMaterialDirectory: s.addMaterialDirectory,
+      deleteMaterialEntry: s.deleteMaterialEntry,
+      renameMaterialEntry: s.renameMaterialEntry,
+      setDraggedMaterial: s.setDraggedMaterial,
+      setPendingMaterialDrop: s.setPendingMaterialDrop,
+      currentView: s.currentView,
+      lessonSearchIndex: s.lessonSearchIndex,
+      lessonTopicIndex: s.lessonTopicIndex,
+      mindmapSearchIndex: s.mindmapSearchIndex,
+      vaultItemOrder: s.vaultItemOrder,
+      setVaultItemOrder: s.setVaultItemOrder,
+      sidebarOpen: s.sidebarOpen,
+      setSidebarOpen: s.setSidebarOpen,
+    })),
+  );
 
   const { t } = useTranslation();
 
