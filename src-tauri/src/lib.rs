@@ -285,9 +285,6 @@ fn is_link_or_reparse_point(path: &Path) -> bool {
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return false;
     };
-    if meta.file_type().is_symlink() {
-        return true;
-    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -296,7 +293,7 @@ fn is_link_or_reparse_point(path: &Path) -> bool {
             return true;
         }
     }
-    false
+    meta.file_type().is_symlink()
 }
 
 /// Containment check for an existing base path against a root: prefer the

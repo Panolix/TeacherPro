@@ -595,8 +595,8 @@ fn vec_to_blob(vec: &[f32]) -> Vec<u8> {
 fn dot_blob(query: &[f32], blob: &[u8]) -> f32 {
     query
         .iter()
-        .zip(blob.chunks_exact(4))
-        .map(|(q, chunk)| q * f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+        .zip(blob.as_chunks::<4>().0)
+        .map(|(q, chunk)| q * f32::from_le_bytes(*chunk))
         .sum()
 }
 
