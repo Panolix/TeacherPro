@@ -2311,7 +2311,20 @@ export function Editor() {
   }, [editor, refreshSlashMenu]);
 
   useEffect(() => {
-    if (!editor || !slashMenu) {
+    if (!editor || editor.isDestroyed || !slashMenu) {
+      return;
+    }
+
+    // Capture the DOM node now: the cleanup runs while the editor may already
+    // have been destroyed (React StrictMode remount, document switch), and
+    // `editor.view` throws once the view is unmounted.
+    let dom: HTMLElement | null = null;
+    try {
+      dom = editor.view.dom as HTMLElement;
+    } catch {
+      return;
+    }
+    if (!dom) {
       return;
     }
 
@@ -2364,10 +2377,10 @@ export function Editor() {
       }
     };
 
-    editor.view.dom.addEventListener("keydown", handleSlashKeydown, true);
+    dom.addEventListener("keydown", handleSlashKeydown, true);
 
     return () => {
-      editor.view.dom.removeEventListener("keydown", handleSlashKeydown, true);
+      dom?.removeEventListener("keydown", handleSlashKeydown, true);
     };
   }, [editor, getSlashSuggestions, insertMethodFromSlash, slashMenu]);
 

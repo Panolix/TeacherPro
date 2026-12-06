@@ -1,12 +1,11 @@
 # Changelog
 
-## [Unreleased]
+## [2.14.0] - 2026-12-06
 
 ### Changed
 - Bundled llama.cpp engine and the optional Windows CUDA pack move from `b11960` (v0.8.0) to `b12977` (v1.1.1): Qwen3.5/3.6/4 MTP fixes, Gemma 4 MTP shared-KV placement, Vulkan Flash Attention tuning, Metal bf16 K/V, and ggml 1.2.0. The CUDA pack is invalidated on upgrade and reinstalls once.
 - Updated Tauri to 2.13.0 and the Tauri plugins to their current 2.x releases; updated Zustand, Tailwind, Vite 7.3.8, TypeScript 5.9.3, ESLint and Vitest within their existing majors.
 - Components subscribe to the store through narrow selectors instead of the whole store, so an update in one feature no longer re-renders every mounted view (including each material-link node in the editor).
-- The editor, calendar and mindmap now load as separate chunks with named vendor chunks for React Flow, the PDF exporters and icons. The entry bundle drops from ~1.79 MB to ~0.5 MB.
 
 ### Fixed
 - Restarting the engine on the same model can no longer be corrupted by a stale readiness thread: every spawn/shutdown bumps a generation counter and old pollers/warmup threads bail out instead of flipping `ready` early or killing the new process.

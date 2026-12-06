@@ -20,9 +20,9 @@ Subject DB behavior is unchanged.
 - **UI stays responsive during AI start/stop and printing** - these commands no
   longer run blocking subprocess and lock work on the main thread.
 
-- **Faster startup and lighter memory** - the editor, calendar and mindmap load
-  on demand, and components only re-render for the state they actually use. The
-  initial bundle drops from ~1.79 MB to ~0.5 MB.
+- **Faster startup and lighter memory** - components only re-render for the state
+  they actually use, instead of every mounted view reacting to unrelated state
+  changes (for example an AI status message or a save-state flip).
 
 - **Snappier knowledge-base search** - dense retrieval no longer allocates a
   vector per chunk or sorts the entire subject; it keeps a bounded top-k and
@@ -56,5 +56,9 @@ Subject DB behavior is unchanged.
 
 - Users with the optional CUDA acceleration pack will see it reinstall once
   after updating; until then the app uses the bundled Vulkan engine.
-- The remaining audit item (`register_vault_root` authorization) is unchanged
-  and still tracked as a follow-up.
+- Lazy-loading the editor/calendar/mindmap chunks is deliberately **not** in
+  this release: under React StrictMode it can surface a TipTap
+  "editor view is not available" crash when a view remounts. It stays a
+  follow-up.
+- The remaining audit items (`register_vault_root` authorization and overview
+  chunking) are unchanged and still tracked.

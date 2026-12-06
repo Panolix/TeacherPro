@@ -1,23 +1,14 @@
 import { FolderOpen } from "lucide-react";
-import { lazy, Suspense } from "react";
 import { useAppStore } from "../store";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
+import { Editor } from "./Editor";
+import { CalendarView } from "./CalendarView";
+import { MindmapView } from "./MindmapView";
 import { TopBar } from "./TopBar";
 import { StatusBar } from "./StatusBar";
 import { Button } from "./ui/Button";
 import { lessonDocumentKey } from "../utils/lessonIdentity";
-
-// Views are split into their own chunks: the editor pulls TipTap plus the PDF
-// exporters, and the mindmap pulls React Flow. Loading them on demand keeps the
-// calendar/welcome first paint small.
-const Editor = lazy(() => import("./Editor").then((m) => ({ default: m.Editor })));
-const CalendarView = lazy(() =>
-  import("./CalendarView").then((m) => ({ default: m.CalendarView })),
-);
-const MindmapView = lazy(() =>
-  import("./MindmapView").then((m) => ({ default: m.MindmapView })),
-);
 
 export function MainContent() {
   const { t } = useTranslation();
@@ -96,7 +87,7 @@ export function MainContent() {
             </Button>
           </div>
         ) : (
-          <Suspense fallback={<ViewFallback />}>
+          <>
             {/* Weekly Calendar: default when no file, or when explicitly selected */}
             {(currentView === "calendar" || (!activeFilePath && currentView !== "mindmap")) && (
               <CalendarView />
@@ -111,25 +102,13 @@ export function MainContent() {
 
             {/* Mindmap view */}
             {currentView === "mindmap" && <MindmapView />}
-          </Suspense>
+          </>
         )}
       </main>
 
       {/* Bottom status bar */}
       <StatusBar />
     </div>
-  );
-}
-
-/** Neutral first paint while a lazily-loaded view chunk arrives. Uses the app
- *  background so there is no white flash on the dark theme. */
-function ViewFallback() {
-  return (
-    <div
-      className="h-full w-full"
-      style={{ background: "var(--tp-bg-app)" }}
-      aria-hidden="true"
-    />
   );
 }
 
