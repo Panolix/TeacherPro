@@ -1,6 +1,6 @@
 {
-  "$comment": "TeacherPro engine pin. 'pin' is the llama.cpp build tag blessed by the semver release marker (v0.8.0 nightly-tag.txt -> b11960). Bump deliberately per app release; recompute sha256 with: node scripts/fetch-engines.mjs --print-hashes llama-<pin>-bin-win-vulkan-x64.zip ...",
-  "pin": "b11960",
+  "$comment": "TeacherPro engine pin. 'pin' is the llama.cpp build tag blessed by the semver release marker (v1.1.1 nightly-tag.txt -> b12977). Bump deliberately per app release; recompute sha256 with: node scripts/fetch-engines.mjs --print-hashes llama-<pin>-bin-win-vulkan-x64.zip ... (or copy the digest published by the GitHub release API).",
+  "pin": "b12977",
   "downloadBase": "https://github.com/ggml-org/llama.cpp/releases/download",
   "platformToVariant": {
     "win32-x64": "windows-x64-vulkan",
@@ -10,23 +10,23 @@
   },
   "engines": {
     "windows-x64-vulkan": {
-      "asset": "llama-b11960-bin-win-vulkan-x64.zip",
-      "sha256": "bac6914b5e83523eb008c6789eaa12669f93fbc196c3b9e8237b6672323b33e9",
+      "asset": "llama-b12977-bin-win-vulkan-x64.zip",
+      "sha256": "7eb25d19b6279242eadcd6bca45a1ffb2660b7de7fe074014ae6e2dc739c511f",
       "entry": "llama-server.exe"
     },
     "macos-arm64-metal": {
-      "asset": "llama-b11960-bin-macos-arm64.tar.gz",
-      "sha256": "58e5a5e1d7c2bf66cedd9c29e0323f3e570660a70a1e2156d32eed08f4cc1e3c",
+      "asset": "llama-b12977-bin-macos-arm64.tar.gz",
+      "sha256": "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9",
       "entry": "llama-server"
     },
     "macos-x64-cpu": {
-      "asset": "llama-b11960-bin-macos-x64.tar.gz",
-      "sha256": "d1e6c9ddcaed9a3b1bb8f3d946bdb3481c7b919357a4029dcb747762397f1da5",
+      "asset": "llama-b12977-bin-macos-x64.tar.gz",
+      "sha256": "3c8fd1a9910907f13bb47481499222bad2ad47d23772347cb1c16663ace83a0f",
       "entry": "llama-server"
     },
     "linux-x64-vulkan": {
-      "asset": "llama-b11960-bin-ubuntu-vulkan-x64.tar.gz",
-      "sha256": "164199e978304bb32a8a6c24b8efa015528ddf286821596eab676c90b375feac",
+      "asset": "llama-b12977-bin-ubuntu-vulkan-x64.tar.gz",
+      "sha256": "0c594d3959fc30b3bec61f7a6a488552bc78d97f3793ebd9e96400a4c168381a",
       "entry": "llama-server"
     }
   }

@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- Bundled llama.cpp engine and the optional Windows CUDA pack move from `b11960` (v0.8.0) to `b12977` (v1.1.1): Qwen3.5/3.6/4 MTP fixes, Gemma 4 MTP shared-KV placement, Vulkan Flash Attention tuning, Metal bf16 K/V, and ggml 1.2.0. The CUDA pack is invalidated on upgrade and reinstalls once.
+- Updated Tauri to 2.13.0 and the Tauri plugins to their current 2.x releases; updated Zustand, Tailwind, Vite 7.3.8, TypeScript 5.9.3, ESLint and Vitest within their existing majors.
+
+### Fixed
+- Pinned `dompurify` to 3.5.1 (via `overrides`) to clear the SAFE_FOR_TEMPLATES advisory inherited from `jspdf` (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j).
+
 ## [2.13.5] - 2026-11-26
 
 ### Changed
