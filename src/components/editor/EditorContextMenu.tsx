@@ -188,7 +188,7 @@ export function EditorContextMenu({
 
   return createPortal(                <div
               className={buildContextMenuClassName(
-                `z-[70] print:hidden ${
+                `z-[var(--tp-z-popover)] print:hidden ${
                   menu.showTableActions
                     ? "min-w-[240px]"
                     : menu.showFormatActions

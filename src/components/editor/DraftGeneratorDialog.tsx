@@ -271,7 +271,7 @@ export function DraftGeneratorDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-[400] flex items-center justify-center" style={{ background: "rgba(0,0,0,0.55)" }}>
+    <div className="fixed inset-0 z-[var(--tp-z-modal)] flex items-center justify-center" style={{ background: "rgba(0,0,0,0.55)" }}>
       <div
         role="dialog"
         aria-modal="true"

@@ -18,6 +18,7 @@ export function StatusBar() {
     activeFilePath,
     lessonZoomMode,
     lessonZoomFixed,
+    lessonFitZoom,
     setLessonZoomMode,
     setLessonZoomFixed,
     lastSavedAt,
@@ -31,6 +32,7 @@ export function StatusBar() {
       activeFilePath: s.activeFilePath,
       lessonZoomMode: s.lessonZoomMode,
       lessonZoomFixed: s.lessonZoomFixed,
+      lessonFitZoom: s.lessonFitZoom,
       setLessonZoomMode: s.setLessonZoomMode,
       setLessonZoomFixed: s.setLessonZoomFixed,
       lastSavedAt: s.lastSavedAt,
@@ -60,8 +62,18 @@ export function StatusBar() {
         setZoomMenuOpen(false);
       }
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setZoomMenuOpen(false);
+      }
+    };
     window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [zoomMenuOpen]);
 
   const zoomLabel =
@@ -70,7 +82,7 @@ export function StatusBar() {
       : `${Math.round(lessonZoomFixed * 100)}%`;
 
   const bumpZoom = (delta: number) => {
-    const base = lessonZoomMode === "fit" ? 1.0 : lessonZoomFixed;
+    const base = lessonZoomMode === "fit" ? lessonFitZoom : lessonZoomFixed;
     setLessonZoomFixed(Math.round((base + delta) * 100) / 100);
   };
 

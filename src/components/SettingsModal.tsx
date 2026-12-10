@@ -473,14 +473,17 @@ export function SettingsModal({ open, onClose }: Props) {
 
 
 
-  // Close on Escape
+  // Close on Escape (capture phase so drawers underneath do not also close)
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
     };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
   }, [open, onClose]);
 
   const selectedContextModelId =
@@ -514,8 +517,8 @@ export function SettingsModal({ open, onClose }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-[75] flex items-center justify-center p-6"
-      onClick={onClose}
+      className="fixed inset-0 z-[var(--tp-z-modal)] flex items-center justify-center p-6"
+      onMouseDown={onClose}
       style={{ background: "rgba(0,0,0,0.6)" }}
     >
       <div
@@ -523,12 +526,12 @@ export function SettingsModal({ open, onClose }: Props) {
         aria-modal="true"
         aria-label={t("settings.title")}
         className="tp-settings-modal flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         style={{ width: "min(900px, calc(100vw - 3rem))", height: "min(720px, calc(100vh - 3rem))" }}
       >
         <div className="tp-settings-header">
           <span className="tp-settings-title">{t("settings.title")}</span>
-          <button onClick={onClose} className="tp-settings-close" aria-label={t("settings.close")}>
+          <button type="button" onClick={onClose} className="tp-settings-close" aria-label={t("settings.close")}>
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -536,7 +539,7 @@ export function SettingsModal({ open, onClose }: Props) {
         <div className="flex flex-1 min-h-0">
           <div className="tp-settings-tabs">
             {TABS.map(({ key, label, icon: Icon }) => (
-              <button key={key} onClick={() => setTab(key)} className={`tp-settings-tab ${tab === key ? "active" : ""}`}>
+              <button type="button" key={key} onClick={() => setTab(key)} className={`tp-settings-tab ${tab === key ? "active" : ""}`}>
                 <Icon className="w-4 h-4" />
                 <span>{label}</span>
               </button>

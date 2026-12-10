@@ -1,10 +1,15 @@
 import type { ReactNode } from "react";
 
+let htmlDecoderEl: HTMLTextAreaElement | null = null;
+
 /** Decode HTML entities like &rightarrow; to their actual characters. */
 function decodeHtmlEntities(text: string): string {
-  const el = document.createElement("textarea");
-  el.innerHTML = text;
-  return el.value;
+  if (typeof document === "undefined") return text;
+  if (!htmlDecoderEl) {
+    htmlDecoderEl = document.createElement("textarea");
+  }
+  htmlDecoderEl.innerHTML = text;
+  return htmlDecoderEl.value;
 }
 
 export function AiMarkdown({ text }: { text: string }) {
@@ -44,6 +49,29 @@ export function AiMarkdown({ text }: { text: string }) {
 
     // Blank line — skip, acts as paragraph separator
     if (!trimmed) { i++; continue; }
+
+    // Fenced code block ```...```
+    if (trimmed.startsWith("```")) {
+      const startIdx = i;
+      i++;
+      const codeLines: string[] = [];
+      while (i < lines.length && !lines[i].trim().startsWith("```")) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length && lines[i].trim().startsWith("```")) {
+        i++;
+      }
+      blocks.push(
+        <pre
+          key={`code-${startIdx}`}
+          className="my-1 overflow-x-auto rounded-md bg-black/30 p-2.5 font-mono text-[12px] leading-relaxed"
+        >
+          <code>{codeLines.join("\n")}</code>
+        </pre>,
+      );
+      continue;
+    }
 
     // Heading  # / ## / ###
     const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);

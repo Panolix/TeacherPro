@@ -301,8 +301,9 @@ body {
   --tp-control-lg: 34px;
   --tp-control-xl: 48px;
 
-  /* One z-index ladder. Menus sit above content, dialogs above modals. */
+  /* One z-index ladder. Drawers sit above content/sidebars, modals above drawers, dialogs/nested menus above modals. */
   --tp-z-menu:     60;
+  --tp-z-drawer:   65;
   --tp-z-popover:  70;
   --tp-z-modal:    80;
   --tp-z-dialog:   90;

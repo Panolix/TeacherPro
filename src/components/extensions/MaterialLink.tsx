@@ -260,7 +260,7 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
       {contextMenu && createPortal(
         <div
           ref={contextMenuRef}
-          className="tp-context-menu tp-context-menu--legacy fixed z-[85]"
+          className="tp-context-menu tp-context-menu--legacy fixed z-[var(--tp-z-dialog)]"
           style={{ top: contextMenu.y, left: contextMenu.x }}
           onClick={(event) => event.stopPropagation()}
         >
@@ -290,8 +290,8 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
 
       {previewOpen && createPortal(
         <div
-          className="fixed inset-0 z-[80] bg-black/60 flex items-center justify-center p-6"
-          onClick={() => {
+          className="fixed inset-0 z-[var(--tp-z-modal)] bg-black/60 flex items-center justify-center p-6"
+          onMouseDown={() => {
             closeContextMenu();
             closePreview();
           }}
@@ -300,7 +300,7 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
             ref={previewModalRef}
             tabIndex={-1}
             className="w-full max-w-5xl max-h-[88vh] bg-[#151515] border border-[#333] rounded-xl shadow-2xl overflow-hidden"
-            onClick={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
           >
             <div className="h-11 border-b border-[#333] px-4 flex items-center justify-between">
               <div className="text-sm text-gray-200 font-medium truncate">{fileName}</div>

@@ -1026,8 +1026,7 @@ export function SidebarMinimal() {
             </button>
             <div
               className="flex-1 flex items-center gap-1.5 cursor-pointer"
-              onClick={(e) => {
-                if ((e as any).dropped) return;
+              onClick={() => {
                 setFileSelectionActive(false);
                 setSelectedFolder(isSelected ? null : node.relativePath);
               }}

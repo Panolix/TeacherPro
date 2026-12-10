@@ -1,7 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { IconButton } from "./IconButton";
+
+const openDialogStack: symbol[] = [];
 
 export interface DialogProps {
   open: boolean;
@@ -36,6 +38,11 @@ export function Dialog({
 }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const dialogIdRef = useRef<symbol | null>(null);
+  if (!dialogIdRef.current) {
+    dialogIdRef.current = Symbol("dialog");
+  }
+  const descriptionId = useId();
   // Keep the latest callback without re-running the focus effect whenever the
   // parent passes a fresh inline function.
   const onCloseRef = useRef(onClose);
@@ -43,6 +50,9 @@ export function Dialog({
 
   useEffect(() => {
     if (!open) return;
+
+    const dialogId = dialogIdRef.current!;
+    openDialogStack.push(dialogId);
 
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement
@@ -59,8 +69,11 @@ export function Dialog({
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (openDialogStack[openDialogStack.length - 1] !== dialogId) {
+          return;
+        }
         event.preventDefault();
-        event.stopPropagation();
+        event.stopImmediatePropagation();
         onCloseRef.current();
         return;
       }
@@ -90,6 +103,10 @@ export function Dialog({
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => {
+      const stackIdx = openDialogStack.lastIndexOf(dialogId);
+      if (stackIdx !== -1) {
+        openDialogStack.splice(stackIdx, 1);
+      }
       cancelAnimationFrame(frame);
       window.removeEventListener("keydown", onKeyDown, true);
       previousFocusRef.current?.focus?.();
@@ -110,6 +127,7 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className="tp-modal-card relative flex max-h-[calc(100vh-2rem)] w-full flex-col overflow-hidden rounded-[var(--tp-radius-modal)] shadow-2xl"
         style={{
@@ -132,6 +150,7 @@ export function Dialog({
             </h3>
             {description && (
               <p
+                id={descriptionId}
                 className="mt-1 text-[var(--tp-font-body-sm)] leading-relaxed"
                 style={{ color: "var(--tp-t-3)" }}
               >

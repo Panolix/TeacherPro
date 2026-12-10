@@ -51,7 +51,8 @@ export function parseTrashManifest(raw: string | null | undefined): TrashManifes
     });
 
     return { version: 1, entries };
-  } catch {
+  } catch (error) {
+    console.warn("Failed to parse trash manifest:", error);
     return emptyTrashManifest();
   }
 }

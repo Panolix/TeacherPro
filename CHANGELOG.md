@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.14.1] - 2026-12-10
+
+### Changed
+- Reused shared `LazyLock` HTTP clients (`reqwest::Client` / `ureq::Agent`) across `src-tauri/src/ai/` instead of allocating a new client per request.
+- Promoted `react-hooks/rules-of-hooks` and `no-debugger` to `"error"` in `eslint.config.js`, removed unused `asset:` / `http://asset.localhost` CSP origins from `tauri.conf.json`, replaced `as any` escapes in `SidebarMinimal.tsx`, `store.ts`, `Editor.tsx`, and `pdfExport.ts`, and updated `Cargo.toml` package author metadata.
+
+### Fixed
+- Standardized z-index layering tokens (`--tp-z-drawer` below `--tp-z-modal` and `--tp-z-dialog`) so Settings and Preview modals render above slide-in panels (`NotesPanel`, `MethodBankPanel`, `AiChatPanel`).
+- Aligned `TopBar` Weekly View active/breadcrumb state with `MainContent` when no document is open, synced `lessonFitZoom` with `StatusBar` zoom `+`/`-`, and added `Escape` closing for the zoom popover and `NotesPanel`.
+- Switched backdrop close handlers in `SettingsModal`, `MindmapView`, and `MaterialLink` to `onMouseDown`, added stack-aware `Escape` and `aria-describedby` to `ui/Dialog`, replaced `pointer-events-none` with `disabled`, added missing `type="button"` / `aria-label` attributes, and added `"Reload app"` recovery to panel `ErrorBoundary` fallbacks.
+- Allowed right-click copy on selected static text in `App.tsx`, fixed `ChatContextBar` background class and localized tooltips, cached `AiMarkdown`'s HTML-entity decoder and added fenced code blocks, added `.avif` support and loading state to `MaterialPreviewModal`, and logged corrupt trash manifest fallbacks in `trash.ts`.
+- Fixed ISO 639-3 fallback language (`"deu"`) and lookahead splitting in `subject_db/chunk.rs`, and hardened `subject_db/scan.rs` to skip individual bad file entries rather than aborting the scan.
+
 ## [2.14.0] - 2026-12-06
 
 ### Changed

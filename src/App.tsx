@@ -115,6 +115,14 @@ function App() {
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
+      if (e.defaultPrevented) {
+        return;
+      }
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && selection.toString().length > 0) {
+        // Allow copying selected static text (e.g. AI responses or previews).
+        return;
+      }
       const target = e.target;
       if (
         target instanceof HTMLElement &&

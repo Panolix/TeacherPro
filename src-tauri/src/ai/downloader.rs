@@ -5,7 +5,7 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -23,6 +23,13 @@ pub const DL_CANCELLED: &str = "cancelled";
 
 const CHUNK_SIZE: usize = 256 * 1024;
 const MAX_ATTEMPTS: u32 = 8;
+
+static DOWNLOAD_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(15))
+        .timeout_read(Duration::from_secs(60))
+        .build()
+});
 
 pub struct JobProgress {
     pub model_id: String,
@@ -350,11 +357,6 @@ fn perform_download(
 ) -> Result<(), String> {
     set_status(job, DL_DOWNLOADING);
 
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(15))
-        .timeout_read(Duration::from_secs(60))
-        .build();
-
     let mut attempt: u32 = 0;
     loop {
         attempt += 1;
@@ -368,7 +370,7 @@ fn perform_download(
             0
         };
 
-        let request = agent.get(url).set("User-Agent", "teacherpro-fetch");
+        let request = DOWNLOAD_AGENT.get(url).set("User-Agent", "teacherpro-fetch");
         let request = if existing > 0 {
             request.set("Range", &format!("bytes={existing}-"))
         } else {

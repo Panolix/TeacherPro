@@ -8,7 +8,7 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use fastembed::{InitOptionsUserDefined, TextEmbedding, TokenizerFiles, UserDefinedEmbeddingModel};
@@ -100,6 +100,13 @@ const EMB_DL_MAX_ATTEMPTS: u32 = 8;
 const EMB_DL_CHUNK: usize = 256 * 1024;
 const EMB_DL_EMIT_EVERY: u64 = 5 * 1024 * 1024; // throttle progress events to ~5 MB steps
 
+static EMB_DOWNLOAD_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(15))
+        .timeout_read(Duration::from_secs(120))
+        .build()
+});
+
 fn sha256_file(path: &Path) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     let mut fh = std::fs::File::open(path).map_err(|e| e.to_string())?;
@@ -128,11 +135,6 @@ fn download_if_missing(
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "embedding model file".to_string());
 
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(15))
-        .timeout_read(Duration::from_secs(120))
-        .build();
-
     let mut attempt: u32 = 0;
     loop {
         attempt += 1;
@@ -142,7 +144,7 @@ fn download_if_missing(
             0
         };
 
-        let request = agent.get(url).set("User-Agent", "teacherpro-fetch");
+        let request = EMB_DOWNLOAD_AGENT.get(url).set("User-Agent", "teacherpro-fetch");
         let request = if existing > 0 {
             request.set("Range", &format!("bytes={existing}-"))
         } else {

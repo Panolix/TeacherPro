@@ -26,7 +26,7 @@ export default [
       "react-refresh": reactRefresh,
     },
     rules: {
-      "react-hooks/rules-of-hooks": "warn",
+      "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
       "react-refresh/only-export-components": "warn",
       "@typescript-eslint/no-explicit-any": "warn",
@@ -37,7 +37,7 @@ export default [
       "@typescript-eslint/no-unused-expressions": "warn",
       "no-empty": "warn",
       "no-constant-condition": "warn",
-      "no-debugger": "warn",
+      "no-debugger": "error",
     },
   },
 ];

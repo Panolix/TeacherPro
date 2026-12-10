@@ -2,7 +2,7 @@
 //! (docs/AI_V3_PLAN.md §3.3): streaming chat relay, one-shot generation,
 //! reasoning_content routing, ureq v2 timeout semantics, cancellation.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,30 @@ use super::{lock_unpoisoned, AiState};
 use super::stream::{Cancellation, StreamReader};
 
 const FLUSH_INTERVAL_MS: u128 = 50;
+
+static CHAT_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(300))
+        .timeout(Duration::from_secs(600))
+        .build()
+});
+
+static TOKENIZE_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(30))
+        .timeout(Duration::from_secs(60))
+        .build()
+});
+
+static BENCHMARK_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(180))
+        .timeout(Duration::from_secs(300))
+        .build()
+});
 #[derive(Deserialize, Serialize, Clone)]
 pub struct ChatMsg {
     pub role: String,
@@ -515,12 +539,7 @@ fn generate_text_sync(
     );
 
     let url = format!("http://127.0.0.1:{port}/v1/chat/completions");
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(300))
-        .timeout(Duration::from_secs(600))
-        .build();
-    let response = agent
+    let response = CHAT_AGENT
         .post(&url)
         .set("Authorization", &format!("Bearer {key}"))
         .set("Content-Type", "application/json")
@@ -609,16 +628,11 @@ fn count_tokens_sync(
         None => engine::ensure_ready_for_request(app, num_ctx)?,
     };
     let url = format!("http://127.0.0.1:{port}/tokenize");
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(30))
-        .timeout(Duration::from_secs(60))
-        .build();
 
     let mut out = Vec::with_capacity(texts.len());
     for text in texts {
         let body = serde_json::json!({ "content": text, "add_special": false });
-        let response = agent
+        let response = TOKENIZE_AGENT
             .post(&url)
             .set("Authorization", &format!("Bearer {key}"))
             .set("Content-Type", "application/json")
@@ -676,12 +690,7 @@ fn benchmark_sync(
     );
 
     let start = Instant::now();
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(180))
-        .timeout(Duration::from_secs(300))
-        .build();
-    let response = agent
+    let response = BENCHMARK_AGENT
         .post(&format!("http://127.0.0.1:{port}/v1/chat/completions"))
         .set("Authorization", &format!("Bearer {key}"))
         .set("Content-Type", "application/json")
@@ -854,12 +863,7 @@ fn structured_sync(
     }
 
     let url = format!("http://127.0.0.1:{port}/v1/chat/completions");
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(300))
-        .timeout(Duration::from_secs(600))
-        .build();
-    let response = agent
+    let response = CHAT_AGENT
         .post(&url)
         .set("Authorization", &format!("Bearer {key}"))
         .set("Content-Type", "application/json")

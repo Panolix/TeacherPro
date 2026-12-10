@@ -1,4 +1,4 @@
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEditor, EditorContent, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Table } from "@tiptap/extension-table";
 import { TableRow } from "@tiptap/extension-table-row";
@@ -142,8 +142,10 @@ export function Editor() {
     setDocumentSaveState,
     lessonZoomMode,
     lessonZoomFixed,
+    lessonFitZoom,
     setLessonZoomMode,
     setLessonZoomFixed,
+    setLessonFitZoom,
     language,
 
     subjectDatabases,
@@ -187,8 +189,10 @@ export function Editor() {
       setDocumentSaveState: s.setDocumentSaveState,
       lessonZoomMode: s.lessonZoomMode,
       lessonZoomFixed: s.lessonZoomFixed,
+      lessonFitZoom: s.lessonFitZoom,
       setLessonZoomMode: s.setLessonZoomMode,
       setLessonZoomFixed: s.setLessonZoomFixed,
+      setLessonFitZoom: s.setLessonFitZoom,
       language: s.language,
       subjectDatabases: s.subjectDatabases,
       activeChatDb: s.activeChatDb,
@@ -237,7 +241,6 @@ export function Editor() {
   const lessonEditorDragDropEnabled = true;
 
   const paperScrollRef = useRef<HTMLDivElement | null>(null);
-  const [fitZoom, setFitZoom] = useState(1);
   // Last colors picked in the rail � reused for one-click re-application.
   const [highlightColor, setHighlightColor] = useState("#fef08a");
   const [textColor, setTextColor] = useState<string | null>(null);
@@ -289,14 +292,14 @@ export function Editor() {
       if (available <= 0) return;
       const raw = available / paperW;
       const clamped = Math.max(0.5, Math.min(2, raw));
-      setFitZoom((prev) => (Math.abs(prev - clamped) < 0.001 ? prev : clamped));
+      setLessonFitZoom(clamped);
     };
 
     compute();
     const ro = new ResizeObserver(compute);
     ro.observe(scroll);
     return () => ro.disconnect();
-  }, []);
+  }, [setLessonFitZoom]);
 
   // Keyboard shortcuts: Cmd/Ctrl + = zoom in, - zoom out, 0 reset to Fit.
   useEffect(() => {
@@ -304,11 +307,11 @@ export function Editor() {
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.key === "=" || e.key === "+") {
         e.preventDefault();
-        const base = lessonZoomMode === "fit" ? fitZoom : lessonZoomFixed;
+        const base = lessonZoomMode === "fit" ? lessonFitZoom : lessonZoomFixed;
         setLessonZoomFixed(Math.round((base + 0.1) * 100) / 100);
       } else if (e.key === "-" || e.key === "_") {
         e.preventDefault();
-        const base = lessonZoomMode === "fit" ? fitZoom : lessonZoomFixed;
+        const base = lessonZoomMode === "fit" ? lessonFitZoom : lessonZoomFixed;
         setLessonZoomFixed(Math.round((base - 0.1) * 100) / 100);
       } else if (e.key === "0") {
         e.preventDefault();
@@ -317,9 +320,9 @@ export function Editor() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [lessonZoomMode, lessonZoomFixed, fitZoom, setLessonZoomMode, setLessonZoomFixed]);
+  }, [lessonZoomMode, lessonZoomFixed, lessonFitZoom, setLessonZoomMode, setLessonZoomFixed]);
 
-  const effectiveZoom = lessonZoomMode === "fit" ? fitZoom : lessonZoomFixed;
+  const effectiveZoom = lessonZoomMode === "fit" ? lessonFitZoom : lessonZoomFixed;
 
   const toggleChatPanel = useCallback(() => {
     setChatOpen((previous) => {
@@ -1585,33 +1588,33 @@ export function Editor() {
 
     // Walk the TipTap document and emit structured plain text so the AI
     // can distinguish headings, paragraphs, list items, and table cells.
-    function nodeToText(node: any, depth = 0): string {
+    function nodeToText(node: JSONContent, depth = 0): string {
       const indent = "  ".repeat(depth);
       switch (node.type) {
         case "heading": {
-          const level = node.attrs?.level ?? 1;
+          const level = typeof node.attrs?.level === "number" ? node.attrs.level : 1;
           const prefix = "#".repeat(level) + " ";
-          const text = (node.content ?? []).map((n: any) => nodeToText(n, 0)).join("").trim();
+          const text = (node.content ?? []).map((n) => nodeToText(n, 0)).join("").trim();
           return text ? `${prefix}${text}\n` : "";
         }
         case "paragraph": {
-          const text = (node.content ?? []).map((n: any) => nodeToText(n, 0)).join("").trim();
+          const text = (node.content ?? []).map((n) => nodeToText(n, 0)).join("").trim();
           return text ? `${text}\n` : "\n";
         }
         case "bulletList":
         case "orderedList": {
-          return (node.content ?? []).map((n: any) => nodeToText(n, depth)).join("");
+          return (node.content ?? []).map((n) => nodeToText(n, depth)).join("");
         }
         case "listItem": {
-          const text = (node.content ?? []).map((n: any) => nodeToText(n, 0)).join("").trim();
+          const text = (node.content ?? []).map((n) => nodeToText(n, 0)).join("").trim();
           return text ? `${indent}- ${text}\n` : "";
         }
         case "table": {
-          return (node.content ?? []).map((n: any) => nodeToText(n, depth)).join("") + "\n";
+          return (node.content ?? []).map((n) => nodeToText(n, depth)).join("") + "\n";
         }
         case "tableRow": {
-          const cells = (node.content ?? []).map((n: any) =>
-            (n.content ?? []).map((c: any) => nodeToText(c, 0)).join("").replace(/\n/g, " ").trim()
+          const cells = (node.content ?? []).map((n) =>
+            (n.content ?? []).map((c) => nodeToText(c, 0)).join("").replace(/\n/g, " ").trim()
           );
           return `| ${cells.join(" | ")} |\n`;
         }
@@ -1622,11 +1625,11 @@ export function Editor() {
           return "\n";
         }
         case "doc": {
-          return (node.content ?? []).map((n: any) => nodeToText(n, depth)).join("\n");
+          return (node.content ?? []).map((n) => nodeToText(n, depth)).join("\n");
         }
         default: {
           if (node.content) {
-            return (node.content as any[]).map((n: any) => nodeToText(n, depth)).join("");
+            return node.content.map((n) => nodeToText(n, depth)).join("");
           }
           return node.text ?? "";
         }
@@ -3282,7 +3285,7 @@ export function Editor() {
                     </button>
 
                     {plannedCalendarOpen && (
-                      <div className="tp-menu-surface absolute top-full mt-2 right-0 z-[72] w-[252px] rounded-lg border border-[#333] bg-[#1b1b1b] p-3.5 shadow-2xl print:hidden lesson-export-calendar-popover">
+                      <div className="tp-menu-surface absolute top-full mt-2 right-0 z-[var(--tp-z-popover)] w-[252px] rounded-lg border border-[#333] bg-[#1b1b1b] p-3.5 shadow-2xl print:hidden lesson-export-calendar-popover">
                         <div className="mb-2.5 flex items-center justify-between">
                           <span
                             className="text-sm font-semibold tracking-[-0.01em]"
@@ -3410,7 +3413,7 @@ export function Editor() {
                         <div
                           role="listbox"
                           aria-label={t("editor.meta.subject")}
-                          className="tp-menu-surface absolute top-full mt-2 left-1/2 -translate-x-1/2 z-[72] min-w-[180px] max-w-[240px] max-h-[240px] overflow-y-auto rounded-lg border border-[#333] bg-[#1b1b1b] p-1 shadow-2xl print:hidden text-left text-[var(--tp-text-primary)]"
+                          className="tp-menu-surface absolute top-full mt-2 left-1/2 -translate-x-1/2 z-[var(--tp-z-popover)] min-w-[180px] max-w-[240px] max-h-[240px] overflow-y-auto rounded-lg border border-[#333] bg-[#1b1b1b] p-1 shadow-2xl print:hidden text-left text-[var(--tp-text-primary)]"
                         >
                           <button
                             type="button"
@@ -3629,7 +3632,7 @@ export function Editor() {
 
       {slashMenu && (
         <div
-          className="fixed z-[210] w-[320px] overflow-hidden rounded-lg border border-[var(--tp-border-strong)] bg-[var(--tp-panel-elevated)] shadow-2xl print:hidden"
+          className="fixed z-[var(--tp-z-popover)] w-[320px] overflow-hidden rounded-lg border border-[var(--tp-border-strong)] bg-[var(--tp-panel-elevated)] shadow-2xl print:hidden"
           style={{ left: slashMenu.x, top: slashMenu.y }}
         >
           <div className="border-b border-[var(--tp-border-strong)] bg-[var(--tp-panel-muted)] px-3 py-2 text-[11px] text-[var(--tp-text-muted)]">
@@ -3672,7 +3675,7 @@ export function Editor() {
       {/* Custom Table Insert Dialog */}
       {customTableDialog && (
         <div
-          className="fixed inset-0 z-[80] bg-black/50 flex items-center justify-center print:hidden"
+          className="fixed inset-0 z-[var(--tp-z-modal)] bg-black/50 flex items-center justify-center print:hidden"
           onMouseDown={() => setCustomTableDialog(null)}
         >
           <div

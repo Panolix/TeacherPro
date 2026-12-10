@@ -57,10 +57,14 @@ export function TopBar() {
   const lessonTitle = activeFileContent?.metadata?.topic?.trim() || lessonName;
 
   const previousViewRef = useRef<typeof currentView>("editor");
+  const calendarActive =
+    currentView === "calendar" || (!activeFilePath && currentView !== "mindmap");
 
   const toggleWeeklyView = () => {
-    if (currentView === "calendar") {
-      // Restore previous view
+    if (calendarActive) {
+      // Only leave the calendar if there is an active document to return to;
+      // otherwise MainContent falls back to CalendarView regardless.
+      if (!activeFilePath) return;
       setCurrentView(previousViewRef.current === "calendar" ? "editor" : previousViewRef.current);
     } else {
       previousViewRef.current = currentView;
@@ -100,9 +104,11 @@ export function TopBar() {
 
         {/* Weekly Calendar Mini View */}
         <button
+          type="button"
           onClick={toggleWeeklyView}
+          aria-pressed={calendarActive}
           className={`tp-topbar-tab inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-[12px] font-medium${
-            currentView === "calendar" ? " tp-topbar-tab--active" : ""
+            calendarActive ? " tp-topbar-tab--active" : ""
           }`}
           title={t('topbar.openWeeklyPlanner')}
         >
@@ -143,7 +149,7 @@ export function TopBar() {
             </span>
           </>
         )}
-        {currentView === "calendar" && (
+        {calendarActive && (
           <>
             <ChevronRight className="w-3 h-3 shrink-0 opacity-50" />
             <span
@@ -297,6 +303,7 @@ function TopAct({
     : active
       ? "border border-[var(--tp-accent)] bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
       : "border border-[var(--tp-b-1)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]";
+  const hasVisibleLabel = !iconOnly && Boolean(label) && showActionButtonLabels;
   return (
     <button
       type="button"
@@ -305,13 +312,12 @@ function TopAct({
       title={title ?? label}
       aria-label={title ?? label}
       aria-pressed={active}
-      className={`inline-flex h-[var(--tp-control-md)] select-none items-center gap-1.5 rounded-[var(--tp-radius-control)] text-[12px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
-      style={{
-        padding: iconOnly ? "0 6px" : "0 10px",
-      }}
+      className={`inline-flex h-[var(--tp-control-md)] select-none items-center gap-1.5 rounded-[var(--tp-radius-control)] text-[12px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+        hasVisibleLabel ? "px-1.5 @min-[1000px]:px-2.5" : "px-1.5"
+      } ${toneClass}`}
     >
       {icon}
-      {!iconOnly && label && showActionButtonLabels && (
+      {hasVisibleLabel && (
         <span className="hidden @min-[1000px]:inline">{label}</span>
       )}
     </button>

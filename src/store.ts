@@ -219,6 +219,7 @@ interface AppState {
   sidebarSearchCollapsed: boolean;
   lessonZoomMode: "fit" | "fixed";
   lessonZoomFixed: number;
+  lessonFitZoom: number;
   expandedMaterialFolders: Record<string, boolean>;
   expandedTrashFolders: Record<string, boolean>;
   calendarCollapsed: boolean;
@@ -323,6 +324,7 @@ interface AppState {
   setSidebarOpen: (isOpen: boolean) => void;
   setLessonZoomMode: (mode: "fit" | "fixed") => void;
   setLessonZoomFixed: (zoom: number) => void;
+  setLessonFitZoom: (zoom: number) => void;
   setSidebarSearchCollapsed: (collapsed: boolean) => void;
   setExpandedMaterialFolders: (expandedFolders: Record<string, boolean>) => void;
   setExpandedTrashFolders: (expandedFolders: Record<string, boolean>) => void;
@@ -1560,6 +1562,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   sidebarOpen: DEFAULT_UI_SETTINGS.sidebarOpen,
   lessonZoomMode: DEFAULT_UI_SETTINGS.lessonZoomMode,
   lessonZoomFixed: DEFAULT_UI_SETTINGS.lessonZoomFixed,
+  lessonFitZoom: 1.0,
   sidebarSearchCollapsed: DEFAULT_UI_SETTINGS.sidebarSearchCollapsed,
   expandedMaterialFolders: DEFAULT_UI_SETTINGS.expandedMaterialFolders,
   expandedTrashFolders: DEFAULT_UI_SETTINGS.expandedTrashFolders,
@@ -1676,6 +1679,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     const clamped = Math.max(0.5, Math.min(2.0, zoom));
     set({ lessonZoomMode: "fixed", lessonZoomFixed: clamped });
     void persistUiSettings({ lessonZoomMode: "fixed", lessonZoomFixed: clamped });
+  },
+  setLessonFitZoom: (zoom) => {
+    const clamped = Math.max(0.5, Math.min(2.0, zoom));
+    if (Math.abs(get().lessonFitZoom - clamped) >= 0.001) {
+      set({ lessonFitZoom: clamped });
+    }
   },
   setSidebarSearchCollapsed: (collapsed) => {
     set({ sidebarSearchCollapsed: collapsed });
@@ -1895,16 +1904,18 @@ export const useAppStore = create<AppState>((set, get) => ({
           } else if (vaultBackup) {
             // First launch on this device — take portable settings from vault backup,
             // but keep device-specific AI/model settings at defaults
-            mergedSettings = { ...vaultBackup };
-            // Device-specific: AI model routing and runtime config
-            delete (mergedSettings as any).aiV3ChatModelId;
-            delete (mergedSettings as any).aiV3RewriteModelId;
-            delete (mergedSettings as any).aiV3ContextSize;
-            delete (mergedSettings as any).aiEnabled;
-            delete (mergedSettings as any).aiPersistChats;
-            delete (mergedSettings as any).aiChatHistoryLimit;
-            delete (mergedSettings as any).aiTemperature;
-            delete (mergedSettings as any).aiThinkingEnabled;
+            const {
+              aiV3ChatModelId: _aiV3ChatModelId,
+              aiV3RewriteModelId: _aiV3RewriteModelId,
+              aiV3ContextSize: _aiV3ContextSize,
+              aiEnabled: _aiEnabled,
+              aiPersistChats: _aiPersistChats,
+              aiChatHistoryLimit: _aiChatHistoryLimit,
+              aiTemperature: _aiTemperature,
+              aiThinkingEnabled: _aiThinkingEnabled,
+              ...portableBackup
+            } = vaultBackup;
+            mergedSettings = portableBackup;
           } else {
             mergedSettings = {};
           }

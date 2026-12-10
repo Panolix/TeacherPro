@@ -159,7 +159,7 @@ export async function renderElementToPdfBytes(
   const pdf = new jsPDF({
     orientation,
     unit: "mm",
-    format: pdfOptFormat as any,
+    format: pdfOptFormat,
   });
 
   const pageWidth = pdf.internal.pageSize.getWidth();

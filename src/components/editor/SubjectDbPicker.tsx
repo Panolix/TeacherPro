@@ -348,9 +348,9 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
 
       {open && menu && (
         <>
-          <div className="fixed inset-0 z-[499]" onClick={close} />
+          <div className="fixed inset-0 z-[var(--tp-z-dialog)]" onClick={close} />
           <div
-            className="fixed z-[500] rounded-lg border shadow-2xl overflow-y-auto p-1 [scrollbar-width:thin]"
+            className="fixed z-[var(--tp-z-dialog)] rounded-lg border shadow-2xl overflow-y-auto p-1 [scrollbar-width:thin]"
             style={{
               left: menu.left,
               top: menu.top,

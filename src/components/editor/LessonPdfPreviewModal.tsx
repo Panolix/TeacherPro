@@ -20,6 +20,7 @@ export function LessonPdfPreviewModal({ url, onClose, onPrint }: Props) {
 
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.stopPropagation();
         onClose();
       }
     };
@@ -66,7 +67,7 @@ export function LessonPdfPreviewModal({ url, onClose, onPrint }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-[78] bg-black/65 p-6 flex items-center justify-center print:hidden pdf-preview-modal"
+      className="fixed inset-0 z-[var(--tp-z-modal)] bg-black/65 p-6 flex items-center justify-center print:hidden pdf-preview-modal"
       onMouseDown={handleBackdropMouseDown}
     >
       <div
@@ -82,13 +83,17 @@ export function LessonPdfPreviewModal({ url, onClose, onPrint }: Props) {
           <div className="text-sm text-gray-200 font-medium">{t("editor.pdf.lessonPlanPreview")}</div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={onPrint}
               className="px-3 py-1.5 text-[12.5px] rounded-md border border-[#444] bg-[#252525] text-gray-200 hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
             >
               {t("editor.pdf.printSavePDF")}
             </button>
             <button
+              type="button"
               onClick={onClose}
+              title={t("materialPreview.close")}
+              aria-label={t("materialPreview.close")}
               className="p-1 rounded text-gray-400 hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
             >
               <X className="w-4 h-4" />

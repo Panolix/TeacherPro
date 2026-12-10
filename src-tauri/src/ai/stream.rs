@@ -1,6 +1,16 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use tokio::sync::watch;
+
+static STREAM_CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
+    reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .read_timeout(Duration::from_secs(120))
+        .build()
+        .map_err(|e| e.to_string())
+});
 
 pub struct Cancellation(watch::Sender<bool>);
 
@@ -36,12 +46,7 @@ pub struct StreamReader {
 
 impl StreamReader {
     pub async fn connect(port: u16, key: &str, body: String, cancel: Arc<Cancellation>) -> Result<Self, String> {
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(10))
-            .read_timeout(Duration::from_secs(120))
-            .build().map_err(|e| e.to_string())?;
+        let client = STREAM_CLIENT.as_ref().map_err(Clone::clone)?;
         let request = client.post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
             .bearer_auth(key).header("Content-Type", "application/json").body(body).send();
         let response = tokio::select! {

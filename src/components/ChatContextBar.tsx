@@ -36,7 +36,7 @@ export function ChatContextBar() {
   const totalWidth = Math.max(1, totalTokens);
 
   return (
-    <div className="px-3 py-1.5 border-b border-[var(--tp-border-strong)] bg-[var(--tp-panel-muted)/50]">
+    <div className="px-3 py-1.5 border-b border-[var(--tp-border-strong)] bg-[var(--tp-panel-muted)]/50">
       {/* Bar */}
       <div className="flex items-center gap-2 text-[11px] text-[var(--tp-text-muted)]">
         <BarChart3 className="w-3 h-3 shrink-0 text-[var(--tp-text-muted)]" />
@@ -46,14 +46,14 @@ export function ChatContextBar() {
               key={seg.key}
               className={`h-full ${seg.color} transition-all duration-300`}
               style={{ width: `${(seg.value / totalWidth) * 100}%` }}
-              title={`${seg.key}: ${formatTokens(seg.value)}`}
+              title={`${seg.label}: ${formatTokens(seg.value)}`}
             />
           ))}
           {freeTokens > 0 && (
             <div
               className="h-full bg-gray-600"
               style={{ width: `${(freeTokens / totalWidth) * 100}%` }}
-              title={`free: ${formatTokens(freeTokens)}`}
+              title={`${t("editor.chat.contextFree")}: ${formatTokens(freeTokens)}`}
             />
           )}
         </div>

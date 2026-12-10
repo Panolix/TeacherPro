@@ -6,6 +6,7 @@
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Child;
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -24,6 +25,21 @@ pub const STATUS_STOPPED: &str = "stopped";
 
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(120);
 const HEALTH_POLL_INTERVAL: Duration = Duration::from_millis(300);
+
+static WARMUP_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(5))
+        .timeout_read(Duration::from_secs(30))
+        .timeout(Duration::from_secs(35))
+        .build()
+});
+
+static HEALTH_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(2))
+        .timeout(Duration::from_secs(2))
+        .build()
+});
 
 pub struct EngineState {
     pub status: String,
@@ -440,12 +456,7 @@ fn warmup_model(port: u16, api_key: &str, model_id: &str) {
         "temperature": 0.0,
         "stream": false,
     });
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(5))
-        .timeout_read(Duration::from_secs(30))
-        .timeout(Duration::from_secs(35))
-        .build();
-    let _ = agent
+    let _ = WARMUP_AGENT
         .post(&format!("http://127.0.0.1:{port}/v1/chat/completions"))
         .set("Authorization", &format!("Bearer {api_key}"))
         .set("Content-Type", "application/json")
@@ -507,9 +518,9 @@ fn poll_until_ready(app: AppHandle, model_id: &str, generation: u64, run_warmup:
         }
 
         let url = format!("http://127.0.0.1:{port}/health");
-        let result = ureq::get(&url)
+        let result = HEALTH_AGENT
+            .get(&url)
             .set("Authorization", &format!("Bearer {key}"))
-            .timeout(Duration::from_secs(2))
             .call();
 
         match result {

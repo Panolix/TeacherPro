@@ -29,6 +29,7 @@ export function MaterialPreviewModal({
   const [src, setSrc] = useState<string | null>(null);
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
 
@@ -44,7 +45,7 @@ export function MaterialPreviewModal({
 
   const previewKind = useMemo<PreviewKind>(() => {
     if (extension === "pdf") return "pdf";
-    if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico"].includes(extension)) return "image";
+    if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif"].includes(extension)) return "image";
     if (["txt", "md", "json", "csv", "log", "js", "jsx", "ts", "tsx", "html", "css", "yml", "yaml"].includes(extension)) return "text";
     return null;
   }, [extension]);
@@ -70,10 +71,12 @@ export function MaterialPreviewModal({
   // Load preview content whenever modal opens for a new file
   useEffect(() => {
     if (!open || !relativePath || !vaultPath) {
+      setLoading(false);
       return;
     }
 
     let cancelled = false;
+    setLoading(true);
     (async () => {
       setError(null);
       setSrc(null);
@@ -120,6 +123,8 @@ export function MaterialPreviewModal({
       } catch (err) {
         console.error("Failed to load preview", err);
         if (!cancelled) setError(t("materialPreview.couldNotLoad", { error: String(err) }));
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     })();
 
@@ -133,7 +138,10 @@ export function MaterialPreviewModal({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
     };
     const reclaimFocus = () => {
       requestAnimationFrame(() => {
@@ -157,7 +165,7 @@ export function MaterialPreviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-[80] bg-black/65 p-6 flex items-center justify-center"
+      className="fixed inset-0 z-[var(--tp-z-modal)] bg-black/65 p-6 flex items-center justify-center"
       onMouseDown={onClose}
     >
       <div
@@ -176,16 +184,23 @@ export function MaterialPreviewModal({
         >
           <div className="text-sm text-gray-200 font-medium truncate">{fileName}</div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1 text-gray-400 hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded"
             title={t("materialPreview.close")}
+            aria-label={t("materialPreview.close")}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="flex-1 overflow-auto p-4">
-          {error && (
+          {loading && (
+            <div className="h-full flex items-center justify-center text-gray-400">
+              {t("vaultPreview.loading")}
+            </div>
+          )}
+          {!loading && error && (
             <div className="flex flex-col gap-3">
               <div className="text-sm text-red-300">{error}</div>
               {previewKind === null && (
@@ -208,10 +223,10 @@ export function MaterialPreviewModal({
               )}
             </div>
           )}
-          {!error && previewKind === "pdf" && src && (
+          {!loading && !error && previewKind === "pdf" && src && (
             <iframe src={src} className="w-full h-full min-h-[70vh] rounded-md bg-white" title={fileName} />
           )}
-          {!error && previewKind === "image" && src && (
+          {!loading && !error && previewKind === "image" && src && (
             <div className="w-full h-full flex items-center justify-center">
               <img
                 src={src}
@@ -220,15 +235,10 @@ export function MaterialPreviewModal({
               />
             </div>
           )}
-          {!error && previewKind === "text" && (
+          {!loading && !error && previewKind === "text" && (
             <pre className="whitespace-pre-wrap break-words text-sm text-gray-200 leading-relaxed bg-[#101010] border border-[#2d2d2d] rounded-md p-4">
               {text || t("materialPreview.emptyFile")}
             </pre>
-          )}
-          {!error && previewKind === null && (
-            <div className="text-sm" style={{ color: "var(--tp-t-3)" }}>
-              {t("materialPreview.noPreviewAvailable", { ext: extension })}
-            </div>
           )}
         </div>
       </div>

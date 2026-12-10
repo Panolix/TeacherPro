@@ -17,16 +17,36 @@ fn add_pdfs(
 ) -> Result<(), String> {
     let folder = checked_db_target(vault, folder)?;
     for entry in std::fs::read_dir(&folder).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        if !is_pdf_path(&entry.path()) || !entry.path().is_file() {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                eprintln!("SubjectDB scan: skipping unreadable entry in {}: {e}", folder.display());
+                continue;
+            }
+        };
+        let entry_path = entry.path();
+        if topic.is_some() && entry_path.is_dir() {
+            eprintln!(
+                "SubjectDB scan: ignoring nested subfolder beyond Subject/Grade/Topic: {}",
+                entry_path.display()
+            );
             continue;
         }
-        let path = checked_db_target(vault, &entry.path())?;
+        if !is_pdf_path(&entry_path) || !entry_path.is_file() {
+            continue;
+        }
+        let path = match checked_db_target(vault, &entry_path) {
+            Ok(path) => path,
+            Err(e) => {
+                eprintln!("SubjectDB scan: skipping {}: {e}", entry_path.display());
+                continue;
+            }
+        };
         let filename = entry.file_name().to_string_lossy().to_string();
-        let stem = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .ok_or("Invalid PDF filename")?;
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            eprintln!("SubjectDB scan: skipping non-UTF-8 PDF filename: {}", path.display());
+            continue;
+        };
         docs.push(PdfDocument {
             meta: FolderMeta {
                 subject: subject.into(),

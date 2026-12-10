@@ -38,7 +38,7 @@ pub fn chunk_pages(pages: &[PageText], meta: &FolderMeta, source_file: &str) -> 
 fn detect_language(text: &str) -> String {
     whatlang::detect(text)
         .map(|info| info.lang().code().to_string())
-        .unwrap_or_else(|| "de".to_string())
+        .unwrap_or_else(|| "deu".to_string())
 }
 
 /// Split text into overlapping chunks of approximately `size` **characters**.
@@ -93,10 +93,10 @@ fn find_split_char(chars: &[char], start: usize, max_size: usize) -> usize {
     let search_start = target.saturating_sub(60);
     let search_end = total.min(target + 20);
 
-    // Search backwards from target through the search window
+    // Search backwards from search_end through the search window
 
     // 1. Paragraph break: \n\n
-    let mut i = target.min(search_end);
+    let mut i = search_end;
     while i > search_start + 2 {
         if chars[i - 1] == '\n' && chars[i - 2] == '\n' {
             return i;
@@ -105,7 +105,7 @@ fn find_split_char(chars: &[char], start: usize, max_size: usize) -> usize {
     }
 
     // 2. Single newline
-    let mut i = target.min(search_end);
+    let mut i = search_end;
     while i > search_start + 1 {
         if chars[i - 1] == '\n' {
             return i;
@@ -114,7 +114,7 @@ fn find_split_char(chars: &[char], start: usize, max_size: usize) -> usize {
     }
 
     // 3. Sentence end (. ! ?)
-    let mut i = target.min(search_end);
+    let mut i = search_end;
     while i > search_start + 1 {
         if chars[i - 1] == '.' || chars[i - 1] == '!' || chars[i - 1] == '?' {
             return i;
@@ -123,7 +123,7 @@ fn find_split_char(chars: &[char], start: usize, max_size: usize) -> usize {
     }
 
     // 4. Space (word boundary)
-    let mut i = target.min(search_end);
+    let mut i = search_end;
     while i > search_start + 1 {
         if chars[i - 1] == ' ' {
             return i;
@@ -176,5 +176,20 @@ mod tests {
                 assert!(!chunk.starts_with('\n'), "Chunk starts with newline");
             }
         }
+    }
+
+    #[test]
+    fn test_detect_language_fallback_uses_iso_639_3() {
+        assert_eq!(detect_language("12345"), "deu");
+    }
+
+    #[test]
+    fn test_find_split_char_uses_lookahead_window() {
+        let text = format!("{} sentence ends here. {}", "a".repeat(95), "b".repeat(40));
+        let chars: Vec<char> = text.chars().collect();
+        let split = find_split_char(&chars, 0, 100);
+        // The period sits within target + 20 (at index 114), so lookahead should split right after it.
+        assert_eq!(chars[split - 1], '.');
+        assert!(split > 100 && split <= 120);
     }
 }

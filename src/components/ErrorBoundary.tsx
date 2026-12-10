@@ -92,23 +92,21 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             >
               Try again
             </button>
-            {this.props.panelName === "app" ? (
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                style={{
-                  padding: "8px 16px",
-                  borderRadius: "8px",
-                  border: "1px solid #4b5563",
-                  background: "transparent",
-                  color: "#e5e7eb",
-                  fontSize: "13px",
-                  cursor: "pointer",
-                }}
-              >
-                Reload app
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              style={{
+                padding: "8px 16px",
+                borderRadius: "8px",
+                border: "1px solid #4b5563",
+                background: "transparent",
+                color: "#e5e7eb",
+                fontSize: "13px",
+                cursor: "pointer",
+              }}
+            >
+              Reload app
+            </button>
           </div>
         </div>
       );

@@ -59,7 +59,7 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
         aria-hidden={!open}
         role="dialog"
         aria-label={t("editor.panels.methodBank")}
-        className={`fixed left-0 top-0 bottom-0 z-[200] w-[336px] max-w-[336px] print:hidden flex flex-col transition-transform duration-300 ease-in-out ${
+        className={`fixed left-0 top-0 bottom-0 z-[var(--tp-z-drawer)] w-[336px] max-w-[336px] print:hidden flex flex-col transition-transform duration-300 ease-in-out ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >

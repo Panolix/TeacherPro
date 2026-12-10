@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { FileText, Trash2, X } from "lucide-react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -13,13 +14,22 @@ interface Props {
 export function NotesPanel({ open, notes, onChange, onClose }: Props) {
   const { t } = useTranslation();
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   return (
       <div
         inert={!open}
         aria-hidden={!open}
         role="dialog"
         aria-label={t("editor.panels.notes")}
-        className={`fixed left-0 top-0 bottom-0 z-[200] w-[336px] max-w-[336px] print:hidden flex flex-col transition-transform duration-300 ease-in-out ${
+        className={`fixed left-0 top-0 bottom-0 z-[var(--tp-z-drawer)] w-[336px] max-w-[336px] print:hidden flex flex-col transition-transform duration-300 ease-in-out ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -28,6 +38,8 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
             <FileText className="w-3.5 h-3.5 shrink-0 text-[var(--tp-accent)]" />
             <span className="flex-1 truncate text-sm font-semibold text-[var(--tp-text-primary)]">{t("editor.panels.notes")}</span>
             <button
+              type="button"
+              disabled={!notes.trim()}
               onClick={() => {
                 if (!notes.trim()) return;
                 void ask(t("editor.panels.clearNotesConfirm"), {
@@ -43,18 +55,16 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
               }}
               title={t("editor.panels.clearNotes")}
               aria-label={t("editor.panels.clearNotes")}
-              className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
-                notes.trim()
-                  ? "text-[var(--tp-text-muted)] hover:bg-[var(--tp-bg-4)] hover:text-red-400"
-                  : "text-[var(--tp-border-strong)] cursor-default pointer-events-none"
-              }`}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors text-[var(--tp-text-muted)] hover:bg-[var(--tp-bg-4)] hover:text-red-400 disabled:text-[var(--tp-border-strong)] disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-[var(--tp-border-strong)]"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={() => onClose()}
               className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
               title={t("editor.panels.closeNotes")}
+              aria-label={t("editor.panels.closeNotes")}
             >
               <X className="w-3.5 h-3.5" />
             </button>

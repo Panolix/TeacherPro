@@ -1874,14 +1874,14 @@ export function MindmapView() {
 
       {materialPreview && (
         <div
-          className="fixed inset-0 z-[79] bg-black/60 flex items-center justify-center p-6"
-          onClick={() => setMaterialPreviewState(null)}
+          className="fixed inset-0 z-[var(--tp-z-modal)] bg-black/60 flex items-center justify-center p-6"
+          onMouseDown={() => setMaterialPreviewState(null)}
         >
           <div
             ref={materialPreviewRef}
             tabIndex={-1}
             className="tp-preview-surface w-full max-w-5xl max-h-[88vh] bg-[#151515] border border-[#333] rounded-xl shadow-2xl overflow-hidden"
-            onClick={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
           >
             <div className="h-11 border-b border-[#333] px-4 flex items-center justify-between">
               <div className="text-sm text-gray-200 font-medium truncate">{materialPreview.title}</div>
@@ -1928,7 +1928,7 @@ export function MindmapView() {
 
       {pdfPreviewUrl && (
         <div
-          className="fixed inset-0 z-[78] bg-black/65 p-6 flex items-center justify-center print:hidden pdf-preview-modal"
+          className="fixed inset-0 z-[var(--tp-z-modal)] bg-black/65 p-6 flex items-center justify-center print:hidden pdf-preview-modal"
           onMouseDown={handlePdfPreviewBackdropMouseDown}
         >
           <div

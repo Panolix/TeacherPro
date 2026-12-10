@@ -180,7 +180,10 @@ export function VaultItemPreviewModal({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
     };
     window.addEventListener("keydown", onKey, true);
     requestAnimationFrame(() => modalRef.current?.focus());
@@ -218,7 +221,7 @@ export function VaultItemPreviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-[80] bg-black/65 p-6 flex items-center justify-center"
+      className="fixed inset-0 z-[var(--tp-z-modal)] bg-black/65 p-6 flex items-center justify-center"
       onMouseDown={onClose}
     >
       <div
@@ -246,9 +249,11 @@ export function VaultItemPreviewModal({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 text-gray-400 hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-md"
             title={t("materialPreview.close")}
+            aria-label={t("materialPreview.close")}
           >
             <X className="w-4 h-4" />
           </button>
