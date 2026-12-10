@@ -1,7 +1,7 @@
 {
   "name": "teacherpro",
   "private": true,
-  "version": "2.14.1",
+  "version": "2.14.2",
   "license": "CC-BY-NC-SA-4.0",
   "type": "module",
   "scripts": {
@@ -17,6 +17,7 @@
     "test": "vitest run",
     "lint": "eslint src",
     "qa:method-bank": "node scripts/method-bank-qa-checklist.mjs",
+    "build:method-bank": "node scripts/build-method-bank.mjs",
     "fetch:engines": "node scripts/fetch-engines.mjs"
   },
   "dependencies": {

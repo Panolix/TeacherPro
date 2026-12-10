@@ -7,6 +7,9 @@ const root = process.cwd();
 
 const requiredFiles = [
   "public/method-bank.json",
+  "public/method-bank.de.json",
+  "scripts/method-bank-source.json",
+  "scripts/build-method-bank.mjs",
   "src/components/Editor.tsx",
   "docs/METHOD_BANK_SPEC.md",
   "docs/METHOD_BANK_UI_UX.md",
@@ -50,6 +53,35 @@ if (existsSync(editorPath)) {
     if (!ok) {
       hasFailure = true;
     }
+  }
+}
+
+const dePath = join(root, "public/method-bank.de.json");
+const enPath = join(root, "public/method-bank.json");
+if (existsSync(dePath) && existsSync(enPath)) {
+  const readBank = (path) => JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
+  const deBank = readBank(dePath);
+  const enBank = readBank(enPath);
+  const deIds = new Set(deBank.map((entry) => entry.id));
+  const enIds = new Set(enBank.map((entry) => entry.id));
+
+  logCheck(deBank.length === enBank.length, "German and English banks have the same entry count");
+  logCheck(
+    deIds.size === enIds.size && [...deIds].every((id) => enIds.has(id)),
+    "German and English banks have identical IDs",
+  );
+  logCheck(
+    deBank.every((entry) => !("tags" in entry)) && enBank.every((entry) => !("tags" in entry)),
+    "Method bank entries no longer carry tags",
+  );
+  if (
+    deBank.length !== enBank.length ||
+    deIds.size !== enIds.size ||
+    ![...deIds].every((id) => enIds.has(id)) ||
+    deBank.some((entry) => "tags" in entry) ||
+    enBank.some((entry) => "tags" in entry)
+  ) {
+    hasFailure = true;
   }
 }
 

@@ -28,7 +28,7 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
     if (!normalizedSearch) {
       return true;
     }
-    const searchable = `${entry.title}\n${entry.summary}\n${entry.description}\n${entry.duration}\n${entry.tags.join(" ")}`.toLowerCase();
+    const searchable = `${entry.title}\n${entry.summary}\n${entry.description}\n${entry.duration}`.toLowerCase();
     return searchable.includes(normalizedSearch);
   });
 
@@ -176,16 +176,6 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
                   </span>
                 </div>
                 <p className="text-[12px] leading-relaxed text-[var(--tp-text-muted)]">{selectedItem.description}</p>
-                <div className="flex flex-wrap gap-1">
-                  {selectedItem.tags.map((tag) => (
-                    <span
-                      key={`${selectedItem.id}-${tag}`}
-                      className="rounded-full border border-[var(--tp-border-strong)] px-2 py-0.5 text-[11px] text-[var(--tp-text-muted)]"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
                 <button
                   type="button"
                   onClick={() => onInsert(selectedItem)}

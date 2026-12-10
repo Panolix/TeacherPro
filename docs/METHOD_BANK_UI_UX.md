@@ -45,14 +45,13 @@ This keeps scan speed high and prevents deep nesting in an already narrow dock.
 
 Teachers need both quick scanning and deep detail. The dock uses a split disclosure model:
 * **Top:** dense list for fast scanning.
-* **Bottom:** detail pane for full description and tags of the selected method.
+* **Bottom:** detail pane for the full description of the selected method.
 
 ### Selection State
 Clicking a list item updates the detail pane with:
 * `title`
 * `type`
 * `description`
-* `tags`
 
 Double-clicking a list row inserts the method title into the active lesson-table body row and mapped lesson-table column.
 If the cursor is outside a lesson-table body row, insertion is ignored.

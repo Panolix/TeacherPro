@@ -10,7 +10,7 @@ The primary goal is to **reduce cognitive load during lesson preparation** and *
 Teachers (especially new ones) often stare at a blank lesson plan table wondering how to effectively teach a concept. Instead of opening a browser to Google "good closing activities," the Method Bank provides a curated, searchable, and draggable library of high-yield strategies right next to their active editor.
 
 ## 🗂️ Data Structure & Content
-The Method Bank is powered by a local JSON seed file (`public/method-bank.json`) and is designed to move to user-vault customization in a later phase. It is seeded with 80+ research-backed concepts categorized into three distinct pillars:
+The Method Bank is powered by a local JSON seed file (`public/method-bank.json` for English and `public/method-bank.de.json` for German) and is designed to move to user-vault customization in a later phase. Both files are generated from one shared source, `scripts/method-bank-source.json`, with `npm run build:method-bank`. The bank is seeded with 100+ concepts categorized into three distinct pillars:
 
 1. **Lesson Phases:** The chronological building blocks of a lesson (e.g., *Anticipatory Set/Hook, Guided Practice, 5E Explore Phase*).
 2. **Social Forms:** How students are physically and socially grouped (e.g., *Plenum/Whole Class, Turn-and-Talk, Station Work, Jigsaw Groups*).
@@ -24,8 +24,7 @@ The Method Bank is powered by a local JSON seed file (`public/method-bank.json`)
   "title": "Think-Pair-Share",
   "summary": "Individual thinking, partner discussion, and whole-class sharing.",
   "description": "Students think silently about a prompt, discuss it with a partner, and then share insights with the whole class. High engagement and low barrier for entry.",
-  "duration": "5-10m",
-  "tags": ["Discussion", "Active Learning", "Universal"]
+  "duration": "5-10m"
 }
 ```
 
@@ -37,10 +36,10 @@ The Method Bank is powered by a local JSON seed file (`public/method-bank.json`)
 *   **Behavior:** Clicking Method Bank opens a **left-side slide-out dock**, reusing the same dock region and transition model as AI Chat and Notes.
 *   **Mutual exclusivity:** Only one of these three docks can be open at a time.
 *   **Components:**
-  *   Search input (title/summary/description/tags).
+  *   Search input (title/summary/description).
   *   Type filters (`Phase`, `Social`, `Method`) where no active chip means all methods.
   *   Scrollable compact method list.
-  *   Detail pane for selected method with tags.
+  *   Detail pane for the selected method with its full description.
 *   **Interaction (Double-Click Insert):**
   *   Double-clicking a method row inserts the method `title` as plain text (v1 behavior).
 *   In lesson-table body-row context, insertion targets the mapped column (`Phase` / `LTA` / `Social Form`) of the active row.
@@ -68,5 +67,5 @@ When tasked with building this out in React/Tauri:
 1. Review `src/components/Editor.tsx` for the current dock model; Method Bank follows the same left-dock architecture as AI Chat/Notes.
 2. Keep action-button ordering stable: AI Chat first, Notes second, Method Bank third.
 3. Method and material insertion in the lesson editor are currently double-click-first; drag/drop insertion is intentionally disabled for this interaction model.
-4. Runtime seed file is loaded from `public/method-bank.json`.
+4. Runtime seed file is loaded from `public/method-bank.json` (English) or `public/method-bank.de.json` (German).
 5. Ensure the UI remains dark, compact, and high-readability for dense planning workflows.

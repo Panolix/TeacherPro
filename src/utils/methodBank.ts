@@ -7,7 +7,6 @@ export interface MethodBankItem {
   summary: string;
   description: string;
   duration: string;
-  tags: string[];
 }
 
 export interface MethodDropPayload {
@@ -44,13 +43,6 @@ export function normalizeMethodBankItem(raw: unknown): MethodBankItem | null {
     return null;
   }
 
-  const tags = Array.isArray(candidate.tags)
-    ? candidate.tags
-        .filter((tag): tag is string => typeof tag === "string")
-        .map((tag) => tag.trim())
-        .filter(Boolean)
-    : [];
-
   return {
     id,
     type,
@@ -58,7 +50,6 @@ export function normalizeMethodBankItem(raw: unknown): MethodBankItem | null {
     summary,
     description,
     duration,
-    tags,
   };
 }
 

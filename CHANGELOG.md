@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.14.2] - 2026-12-10
+
+### Changed
+- Method Bank now generates both locale files from one source (`scripts/method-bank-source.json`, `npm run build:method-bank`), grew to 101 entries (23 phases, 13 social forms, 65 methods) with German core methods and English language-teaching routines, fixed the duplicate `method-tableau` ID, and dropped the unused `tags` field from the schema and UI.
+
+### Fixed
+- Corrected method-bank content and translations: removed the misplaced "Advance Organizer" from the Hook, fixed the Turn-and-Talk summary, reworded Snowball, Socratic Seminar, Case Study, and Whip Around, aligned the Traffic Light descriptions across languages, fixed the 5E German quotation marks, localized durations, and removed duplicate IDs.
+
 ## [2.14.1] - 2026-12-10
 
 ### Changed

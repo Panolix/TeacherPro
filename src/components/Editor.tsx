@@ -2107,7 +2107,6 @@ export function Editor() {
           summary: "",
           description: "",
           duration: time,
-          tags: [],
         }));
       }
       const normalizedQuery = query.trim().toLowerCase();
@@ -2122,7 +2121,7 @@ export function Editor() {
           return (
             entry.title.toLowerCase().includes(normalizedQuery) ||
             entry.summary.toLowerCase().includes(normalizedQuery) ||
-            entry.tags.some((tag) => tag.toLowerCase().includes(normalizedQuery))
+            entry.description.toLowerCase().includes(normalizedQuery)
           );
         })
         .slice(0, 30);
