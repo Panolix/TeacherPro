@@ -5,9 +5,9 @@
 ![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue.svg)
 
 TeacherPro is a desktop app for planning lessons. It combines a lesson-plan
-editor, a weekly calendar, note-taking, a method bank and mindmaps in one
-window, and keeps everything in a folder you choose on your own disk — no
-account, no cloud, no subscription.
+editor, a weekly calendar, note-taking, a bilingual method bank, mindmaps, and
+optional local AI tools in one window, keeping everything in a folder you choose
+on your own disk — no account, no cloud, no subscription.
 
 It's built with Tauri (Rust) and React, and the interface is available in
 English and German. I made it for my own teaching work and use it daily; it's
@@ -24,24 +24,24 @@ shared here in case it's useful to someone else.
     <td align="center" width="50%">
       <img src="public/screenshot1.png" alt="Weekly planner" width="100%"><br>
       <b>Weekly planner</b><br>
-      <sub>Lessons grouped by day, colour-coded by subject. Drag to reschedule, or select several and move them to the trash.</sub>
+      <sub>Lessons grouped by day, colour-coded by subject. Drag to reschedule or reorder, or select several and move them to the trash.</sub>
     </td>
     <td align="center" width="50%">
       <img src="public/screenshot3.png" alt="Lesson plan editor" width="100%"><br>
       <b>Lesson plan editor</b><br>
-      <sub>Rich-text editing with a lesson metadata row and the usual pedagogy table: time, phase, activity, social form, media.</sub>
+      <sub>Rich-text editing on a print-matched sheet with lesson metadata, topic title, and pedagogy table columns: time, phase, activity, social form, media.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
       <img src="public/screenshot2.png" alt="Mindmap" width="100%"><br>
       <b>Mindmaps</b><br>
-      <sub>Infinite canvas for curriculum maps. Nodes can be renamed, coloured and linked; materials can be attached from the sidebar.</sub>
+      <sub>Infinite canvas for curriculum maps. Nodes support four-sided connections, custom colours, undo/redo, and linked material files from the sidebar.</sub>
     </td>
     <td align="center" width="50%">
       <img src="public/screenshot4.png" alt="Method bank" width="100%"><br>
       <b>Method bank</b><br>
-      <sub>A searchable list of teaching phases, social forms and methods. Double-click an entry to drop it into the current lesson row.</sub>
+      <sub>Searchable list of 101 teaching phases, social forms, and methods in English and German. Insert via double-click, drag-and-drop, or <code>/</code> in table cells.</sub>
     </td>
   </tr>
 </table>
@@ -49,72 +49,112 @@ shared here in case it's useful to someone else.
 ## How it works
 
 Everything lives in a **vault** — a normal folder you pick on first launch.
-Lessons and mindmaps are JSON files, materials stay where you put them, and the
-trash is just a `Trash` folder inside the vault. Because it's all plain files,
-you can back the vault up, sync it with Dropbox or put it on a USB stick.
-Avoid editing the same vault from two machines at the same time: the app has
-no merge or conflict detection, and simultaneous autosaves can overwrite each
-other.
+TeacherPro creates `Lesson Plans`, `Mindmaps`, `Materials`, `Exports`, and
+`Trash` subfolders automatically. Lessons and mindmaps are plain JSON files,
+materials stay where you put them, and UI settings are mirrored to
+`.teacherpro/ui-settings.backup.json` inside the vault so preferences survive
+moving between devices. Because it's all plain files, you can back the vault up,
+sync it with Dropbox/ownCloud, or put it on a USB stick. Avoid editing the same
+vault from two machines at the same time: the app has no merge or conflict
+detection, and simultaneous autosaves can overwrite each other.
 
 ## What's included
 
-**Lessons.** A rich-text editor with headings, lists, checklists, quotes,
-links, tables, colours and highlights. There are a dozen bundled fonts so
-documents look the same on every machine. Lesson tables are set up for the
-typical pedagogy columns (time, phase, activity, social form, media) and can
-grow rows or columns as needed. Lessons autosave; `Ctrl/Cmd+S` saves on demand.
+**Lessons.** A rich-text TipTap editor on a print-matched A4 landscape sheet
+with headings, lists, checklists, quotes, links, tables, alignment, subscript/superscript,
+text/underline colours, multicolor highlights, and a dozen bundled fonts (plus
+system fonts) so documents look consistent across machines. The metadata header
+tracks **Class**, **Period**, **Room**, **Planned For** (with a calendar picker),
+and **Subject** (backed by up to 4 custom colour-coded subjects in Settings, or
+free text), followed by an editable **Topic** line used as the lesson title
+throughout the app and for naming new placeholder drafts. Lesson tables come with
+pedagogy columns (time, phase, activity, social form, media) with configurable
+default rows (`1–12`), custom table sizing, and a right-click table menu
+(insert/delete rows or columns, merge/split cells, header toggles). Lessons
+autosave with rolling backup snapshots (`.bak-1`/`.bak-2`), live save-state status,
+and fit-to-width or manual zoom controls (`50%–200%`) in the status bar.
 
-**Notes.** Every lesson has a notes drawer that saves with it. Notes stay out
-of PDF export unless you add them to the lesson itself.
+**Notes.** Every lesson has a dedicated notes drawer that saves with it, is
+included in search, and stays out of PDF exports unless you add it to the lesson
+itself.
 
-**Method bank.** Comes with a built-in set of phases, social forms and
-methods, searchable and insertable into lesson tables from a side panel or via
-`/` inside a table cell.
+**Method bank & `/` quick picker.** Ships with a unified bilingual set of **101
+entries** (23 phases, 13 social forms, 65 methods) in English and German. Filter
+by type or search in the side panel, double-click or drag an entry into a lesson
+table row, or type `/` inside any lesson-table body cell to get column-aware
+suggestions (`Time`, `Phase`, `Method`, `Social Form`) with keyboard navigation.
 
-**Mindmaps.** A node-based canvas for mapping out a unit or a topic. Nodes can
-be colour-coded, renamed, connected, and materials attached from the sidebar.
+**Mindmaps.** A node-based canvas for mapping out units or topics. Nodes have
+four-sided connection handles, support preset and custom hex colour pickers with
+automatic text-contrast adjustment, full undo/redo (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Y`),
+and material files can be dragged directly from the sidebar to create linked
+material nodes that preview, open, or reveal on click.
 
-**Calendar.** A week view of all planned lessons. Click a card to open the
-lesson, drag it to another day to reschedule it.
+**Calendar.** A week view of planned lessons grouped by day with colour-coded
+subject badges, class/period/room/topic pills, custom per-day ordering,
+drag-to-reschedule between days, quick `+ Add` lesson creation, lesson
+duplication, and multi-select bulk move to trash.
 
-**Search and trash.** The sidebar search field filters lessons and mindmaps by
-name and folder. Materials and trash are browsed separately. Deleted items go
-to the vault's trash where they can be restored or deleted permanently.
+**Explorer, search, recents, and previews.** A unified folder tree shows lessons
+and mindmaps together alongside a separate Materials tree. Files can be renamed,
+duplicated, reordered inside folders, or dragged between folders. A dedicated
+**Recents** panel tracks your last opened documents, and the **Search** panel
+indexes full lesson and mindmap content (with snippet previews) across lessons,
+mindmaps, materials, and trash. Clicking material links or sidebar items opens
+a unified in-app preview modal for PDFs, images (including `.avif` and safe
+in-app `.svg` viewing), and text/code files. Deleted items move to the vault's
+`Trash` with original-folder restore tracking and configurable auto-clear retention.
 
 **Printing and PDF.** Lessons and mindmaps print through the native print
-dialog and export as PDF into an `Exports` folder. The exported page matches
-what's on screen, including table borders and colours.
+dialog (`Ctrl/Cmd+P`) or a print preview modal, and export as PDF into an
+`Exports` folder matching what's on screen, including table borders and colours.
 
-**Shortcuts.** `Ctrl/Cmd+S` save, `Esc` close panels, `Ctrl/Cmd+B/I/U` basic
-formatting, `Ctrl/Cmd+E/L/R/J` alignment, `Ctrl/Cmd+K` link, `Ctrl/Cmd+P`
-print, `Ctrl/Cmd+Shift+V` paste as plain text.
+**Shortcuts.**
+- `Ctrl/Cmd+S` — save now
+- `Ctrl/Cmd+P` — print / PDF print flow
+- `Ctrl/Cmd+=` / `-` / `0` — zoom lesson paper in, out, or reset to Fit
+- `Ctrl/Cmd+Z` / `Y` (`Shift+Z`) — undo / redo in editor & mindmaps
+- `Ctrl/Cmd+B` / `I` / `U` — bold, italic, underline
+- `Ctrl/Cmd+E` / `L` / `R` / `J` — text alignment
+- `Ctrl/Cmd+K` — insert/edit link
+- `Ctrl/Cmd+Shift+V` — paste as plain text
+- `/` (inside lesson table body cells) — quick-insert time, phase, method, or social form
+- `Esc` — close active popovers, side panels, and modals
 
 ## Local AI
 
 AI is optional and runs entirely on your machine. TeacherPro starts its own
-`llama-server` process when needed and shuts it down with the app — there is no
-Ollama install, no runtime to set up and nothing sent to the internet.
+`llama-server` process lazily when needed and shuts it down with the app —
+there is no Ollama install, no runtime to set up, and nothing sent to the
+internet.
 
-- **Models** are downloaded in Settings → AI Features as GGUF files from
-  Hugging Face and verified with SHA-256 when downloaded. The catalog runs from
-  a 2B model for older laptops up to 31B, plus a 35B-A3B mixture-of-experts
-  model for machines with a large GPU. A hardware probe recommends a model for
-  the detected GPU and memory.
-- **Chat** streams token by token, supports thinking models, and can be stopped
-  mid-answer. The rewrite/translate actions in the editor use the same engine.
-- **Knowledge bases.** You can import PDFs into subject databases. They're
-  chunked and embedded locally (IBM Granite Embedding 311M Multilingual R2, CPU
-  only) and stored in a single SQLite index per vault. Search combines vector
-  similarity with keyword search, and answers cite the source file and page
-  number; you can scope the search to a subject, class, topic or a single PDF.
-- **Lesson drafts.** The sparkle button in the chat panel can generate a full
-  lesson table from a topic, duration and the selected knowledge-base content.
+- **Models & hardware recommendations.** Models are downloaded in Settings →
+  AI Features as GGUF files from Hugging Face and verified with SHA-256. The
+  catalog spans `2B`–`35B A3B` models across Qwen (`3.5` / `3.6` / `3.8`), Gemma `4`,
+  and Ministral `3`, with per-model capability and translation-quality badges.
+  A hardware probe recommends a model for the detected GPU/RAM, and you can
+  pick separate models for **Chat** and **Rewrite/Translate** plus context size,
+  temperature, custom system prompt, thinking mode (model-aware), and target
+  translation language.
+- **Chat & inline editing.** Streams token by token (including collapsible
+  reasoning blocks on thinking models), can be stopped mid-answer, and displays
+  a live **context-budget bar** (`Lesson`, `History`, `RAG`, `System`, `User`,
+  `Free`). Selected text in the editor can be rewritten (multiple tones) or
+  translated via the toolbar or right-click menu.
+- **Knowledge bases (Subject DBs).** Import PDFs into per-subject databases
+  organized by subject, grade/class, and topic. They're chunked and embedded
+  locally (**IBM Granite Embedding 311M Multilingual R2**, CPU) and stored in a
+  single SQLite index per vault combining dense vector similarity with FTS keyword
+  search. Chat answers cite the source file and page number, and you can scope
+  queries to a subject, grade, topic, or individual PDF.
+- **Lesson drafts.** The sparkle button in the chat panel generates a structured
+  lesson table from a topic, duration, and any attached knowledge-base scope.
 - **CUDA (optional).** On NVIDIA machines a separate acceleration pack can be
-  installed from Settings to run the chat model on the GPU. Without it the app
-  uses the bundled Vulkan build; either way it falls back cleanly if something
-  fails.
-- **Benchmark.** Settings can measure prompt and decode speed for the selected
-  model on demand; it runs only when clicked.
+  installed from Settings to run chat/draft inference on the GPU. Without it, the
+  app uses the bundled Vulkan build (or Metal on macOS) and falls back cleanly if
+  needed.
+- **Benchmark.** Settings can measure prompt and decode speed (`tok/s`) for the
+  selected model on demand.
 
 AI settings live in Settings → AI Features. Nothing AI-related is enabled by
 default, and disabling it leaves the rest of the app untouched.
@@ -167,12 +207,13 @@ pin there and regenerate the checksum with
 
 ## Releases
 
-Releases are tag-driven. Write the notes in
+Releases are tag-driven. Sync versions across manifests with
+`npm run sync:version <X.Y.Z>`, write the notes in
 `release-notes/RELEASE_NOTES_vX.Y.Z.md`, then push a matching tag:
 
 ```bash
-git tag v2.10.1
-git push origin v2.10.1
+git tag v2.14.3
+git push origin v2.14.3
 ```
 
 The Release workflow builds the Windows, macOS and Linux installers and
@@ -181,8 +222,9 @@ an existing version from the Actions tab.
 
 ## Documentation
 
-- [docs/FEATURE_TRACKER.md](docs/FEATURE_TRACKER.md) — implementation notes for maintainers
+- [CHANGELOG.md](CHANGELOG.md) — version-by-version change history
 - [release-notes/](release-notes/) — notes for every release
+- [docs/FEATURE_TRACKER.md](docs/FEATURE_TRACKER.md) — historical implementation notes
 
 ## Third-party models
 
