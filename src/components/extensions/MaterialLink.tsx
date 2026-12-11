@@ -1,6 +1,6 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { ReactNodeViewRenderer, NodeViewProps, NodeViewWrapper } from "@tiptap/react";
-import { File, ExternalLink, Trash2, Folder, Eye, FolderOpen, X } from "lucide-react";
+import { File, ExternalLink, Trash2, Folder, Eye, FolderOpen } from "lucide-react";
 import { join } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
 import { exists, readFile, readTextFile } from "@tauri-apps/plugin-fs";
@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAppStore } from "../../store";
 import { useTranslation } from "../../i18n/useTranslation";
+import { FilePreviewBody, PreviewDialog } from "../ui/PreviewDialog";
 
 interface LinkContextMenuState {
   x: number;
@@ -41,7 +42,6 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<LinkContextMenuState | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
-  const previewModalRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return () => {
@@ -52,15 +52,13 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
   }, [previewBlobUrl]);
 
   useEffect(() => {
+    if (!contextMenu) {
+      return;
+    }
     const closeMenu = () => setContextMenu(null);
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setContextMenu(null);
-        setPreviewOpen(false);
-        if (previewBlobUrl) {
-          URL.revokeObjectURL(previewBlobUrl);
-          setPreviewBlobUrl(null);
-        }
       }
     };
 
@@ -72,23 +70,13 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
       closeMenu();
     };
     window.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", closeOnEscape, true);
+    window.addEventListener("keydown", closeOnEscape);
 
     return () => {
       window.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", closeOnEscape, true);
+      window.removeEventListener("keydown", closeOnEscape);
     };
-  }, [previewBlobUrl]);
-
-  useEffect(() => {
-    if (!previewOpen) {
-      return;
-    }
-
-    requestAnimationFrame(() => {
-      previewModalRef.current?.focus();
-    });
-  }, [previewOpen]);
+  }, [contextMenu]);
 
   const extension = useMemo(() => {
     const ext = fileName.split(".").pop();
@@ -104,7 +92,7 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
       return "pdf";
     }
 
-    if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(extension)) {
+    if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif"].includes(extension)) {
       return "image";
     }
 
@@ -288,53 +276,26 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
         document.body
       )}
 
-      {previewOpen && createPortal(
-        <div
-          className="fixed inset-0 z-[var(--tp-z-modal)] bg-black/60 flex items-center justify-center p-6"
-          onMouseDown={() => {
-            closeContextMenu();
-            closePreview();
-          }}
-        >
-          <div
-            ref={previewModalRef}
-            tabIndex={-1}
-            className="w-full max-w-5xl max-h-[88vh] bg-[#151515] border border-[#333] rounded-xl shadow-2xl overflow-hidden"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <div className="h-11 border-b border-[#333] px-4 flex items-center justify-between">
-              <div className="text-sm text-gray-200 font-medium truncate">{fileName}</div>
-              <button
-                onClick={closePreview}
-                className="p-1 text-gray-400 hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 h-[calc(88vh-44px)] overflow-auto">
-              {previewError && <div className="text-sm text-red-300">{previewError}</div>}
-
-              {!previewError && previewKind === "pdf" && previewHtmlSrc && (
-                <iframe src={previewHtmlSrc} className="w-full h-full min-h-[70vh] rounded-md bg-white" title={fileName} />
-              )}
-
-              {!previewError && previewKind === "image" && previewHtmlSrc && (
-                <div className="w-full h-full flex items-center justify-center">
-                  <img src={previewHtmlSrc} alt={fileName} className="max-w-full max-h-[72vh] object-contain rounded-md" />
-                </div>
-              )}
-
-              {!previewError && previewKind === "text" && (
-                <pre className="whitespace-pre-wrap break-words text-sm text-gray-200 leading-relaxed bg-[#101010] border border-[#2d2d2d] rounded-md p-4">
-                  {previewText || t('editor.materialLink.emptyFile')}
-                </pre>
-              )}
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+      <PreviewDialog
+        open={previewOpen}
+        onClose={() => {
+          closeContextMenu();
+          closePreview();
+        }}
+        title={fileName}
+        closeLabel={t("materialPreview.close")}
+        size="5xl"
+        reclaimIframeFocus={previewKind === "pdf"}
+      >
+        <FilePreviewBody
+          title={fileName}
+          kind={previewKind}
+          src={previewHtmlSrc}
+          text={previewText}
+          error={previewError}
+          emptyFileLabel={t("editor.materialLink.emptyFile")}
+        />
+      </PreviewDialog>
     </NodeViewWrapper>
   );
 };

@@ -6,7 +6,6 @@
 //! Weights auto-download on first RAG index into app_data_dir/emb-models/ —
 //! never bundled, never a separate process, never touches the GPU.
 
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
@@ -16,6 +15,7 @@ use serde::Serialize;
 use tauri::Emitter;
 use tauri::Manager;
 
+use super::http_download::{download_verified_file, part_path, VerifiedDownload};
 use super::lock_unpoisoned;
 
 /// Stored in the SubjectDB `meta` table; changing it triggers a re-index.
@@ -96,8 +96,6 @@ fn emit_failed(app: &tauri::AppHandle, file: &str, error: &str) {
     );
 }
 
-const EMB_DL_MAX_ATTEMPTS: u32 = 8;
-const EMB_DL_CHUNK: usize = 256 * 1024;
 const EMB_DL_EMIT_EVERY: u64 = 5 * 1024 * 1024; // throttle progress events to ~5 MB steps
 
 static EMB_DOWNLOAD_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
@@ -106,14 +104,6 @@ static EMB_DOWNLOAD_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
         .timeout_read(Duration::from_secs(120))
         .build()
 });
-
-fn sha256_file(path: &Path) -> Result<String, String> {
-    use sha2::{Digest, Sha256};
-    let mut fh = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let mut hasher = Sha256::new();
-    std::io::copy(&mut fh, &mut hasher).map_err(|e| e.to_string())?;
-    Ok(format!("{:x}", hasher.finalize()))
-}
 
 /// Download `url` into `dest` with resume + retry + SHA-256 verification, then
 /// atomic rename. Never leaves a partial file behind that could later be
@@ -127,168 +117,47 @@ fn download_if_missing(
     if dest.is_file() {
         return Ok(());
     }
-    let mut part_name = dest.as_os_str().to_os_string();
-    part_name.push(".part");
-    let part = PathBuf::from(part_name);
+    let part = part_path(dest);
     let file_label = dest
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "embedding model file".to_string());
 
-    let mut attempt: u32 = 0;
-    loop {
-        attempt += 1;
-        let existing = if part.is_file() {
-            std::fs::metadata(&part).map_err(|e| e.to_string())?.len()
-        } else {
-            0
-        };
-
-        let request = EMB_DOWNLOAD_AGENT.get(url).set("User-Agent", "teacherpro-fetch");
-        let request = if existing > 0 {
-            request.set("Range", &format!("bytes={existing}-"))
-        } else {
-            request
-        };
-
-        let response = match request.call() {
-            Ok(r) => r,
-            Err(ureq::Error::Status(416, _)) if existing > 0 => {
-                // The .part file is at/over the remote size. If its content is
-                // already valid, finalize it; otherwise drop it and download
-                // from scratch on the next attempt.
-                if sha256_file(&part).map(|h| h == sha).unwrap_or(false) {
-                    std::fs::rename(&part, dest).map_err(|e| {
-                        let msg = format!("Failed to finalize {file_label}: {e}");
-                        emit_failed(app, &file_label, &msg);
-                        msg
-                    })?;
-                    emit_progress(app, &file_label, "completed", 0, 0);
-                    return Ok(());
-                }
-                let _ = std::fs::remove_file(&part);
-                if attempt >= EMB_DL_MAX_ATTEMPTS {
-                    let msg = format!(
-                        "Embedding-model download failed after {attempt} attempts (HTTP 416)"
-                    );
-                    emit_failed(app, &file_label, &msg);
-                    return Err(msg);
-                }
-                std::thread::sleep(Duration::from_millis(400 * u64::from(attempt.min(4))));
-                continue;
+    let mut last_emit: Option<u64> = None;
+    let result = download_verified_file(
+        VerifiedDownload {
+            agent: &EMB_DOWNLOAD_AGENT,
+            url,
+            size_hint: 0,
+            part: &part,
+            dest,
+            sha,
+            cancel: None,
+        },
+        |received, total| {
+            let should_emit = match last_emit {
+                None => true,
+                Some(prev) => received.saturating_sub(prev) >= EMB_DL_EMIT_EVERY,
+            };
+            if should_emit {
+                last_emit = Some(received);
+                emit_progress(app, &file_label, "downloading", received, total);
             }
-            Err(e) => {
-                let msg = format!("Embedding-model download failed: {e}");
-                emit_failed(app, &file_label, &msg);
-                return Err(msg);
-            }
-        };
+        },
+        || emit_progress(app, &file_label, "verifying", 0, 0),
+    );
 
-        let resumed = response.status() == 206;
-        if response.status() == 200 {
-            let _ = std::fs::remove_file(&part);
-        } else if !resumed {
-            return Err(format!("Unexpected HTTP status: {}", response.status()));
+    match result {
+        Ok(()) => {
+            emit_progress(app, &file_label, "completed", 0, 0);
+            Ok(())
         }
-
-        let total = response
-            .header("content-range")
-            .and_then(|h| h.rsplit('/').next()?.trim().parse::<u64>().ok())
-            .or_else(|| {
-                response
-                    .header("content-length")
-                    .and_then(|l| l.parse::<u64>().ok())
-                    .map(|len| {
-                        if resumed {
-                            len.saturating_add(existing)
-                        } else {
-                            len
-                        }
-                    })
-            })
-            .unwrap_or(0);
-
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(resumed)
-            .write(true)
-            .truncate(!resumed)
-            .open(&part)
-            .map_err(|e| format!("Failed to open part file: {e}"))?;
-
-        let mut received = if resumed { existing } else { 0 };
-        let mut last_emit = received.saturating_sub(EMB_DL_EMIT_EVERY);
-        emit_progress(app, &file_label, "downloading", received, total);
-
-        let mut reader = response.into_reader();
-        let mut buffer = vec![0u8; EMB_DL_CHUNK];
-        let mut read_failed: Option<String> = None;
-        let mut clean_eof = false;
-        loop {
-            match reader.read(&mut buffer) {
-                Ok(0) => {
-                    clean_eof = true;
-                    break;
-                }
-                Ok(n) => {
-                    if file.write_all(&buffer[..n]).is_err() {
-                        read_failed = Some("Embedding-model write failed".to_string());
-                        break;
-                    }
-                    received += n as u64;
-                    if received.saturating_sub(last_emit) >= EMB_DL_EMIT_EVERY {
-                        last_emit = received;
-                        emit_progress(app, &file_label, "downloading", received, total);
-                    }
-                }
-                Err(e) => {
-                    // Connection dropped mid-stream: keep the .part file and
-                    // retry with an HTTP Range resume (next attempt, same call).
-                    read_failed = Some(format!("Embedding-model read failed (will resume): {e}"));
-                    break;
-                }
-            }
+        Err(msg) => {
+            let formatted = format!("Embedding-model download failed for {file_label}: {msg}");
+            emit_failed(app, &file_label, &formatted);
+            Err(formatted)
         }
-        drop(reader);
-        drop(file);
-
-        let current = std::fs::metadata(&part).map_err(|e| e.to_string())?.len();
-        // A clean EOF means the response body ended normally (Content-Length
-        // reached, chunked terminator, or a small file served without a
-        // Content-Length header) — the file is complete. Only read errors are
-        // worth retrying; a Range resume against a complete file yields HTTP 416.
-        if clean_eof {
-            break;
-        }
-        if attempt >= EMB_DL_MAX_ATTEMPTS {
-            let msg = read_failed.unwrap_or_else(|| {
-                format!(
-                    "Embedding-model download incomplete after {attempt} attempts ({current}/{total} bytes)"
-                )
-            });
-            emit_failed(app, &file_label, &msg);
-            return Err(msg);
-        }
-        std::thread::sleep(Duration::from_millis(400 * u64::from(attempt.min(4))));
     }
-
-    emit_progress(app, &file_label, "verifying", 0, 0);
-    let actual = sha256_file(&part)?;
-    if actual != sha {
-        let _ = std::fs::remove_file(&part);
-        let msg = format!(
-            "Embedding-model checksum mismatch for {file_label}: expected {sha}, got {actual}"
-        );
-        emit_failed(app, &file_label, &msg);
-        return Err(msg);
-    }
-    std::fs::rename(&part, dest).map_err(|e| {
-        let msg = format!("Failed to finalize {file_label}: {e}");
-        emit_failed(app, &file_label, &msg);
-        msg
-    })?;
-    emit_progress(app, &file_label, "completed", 0, 0);
-    Ok(())
 }
 
 fn embed_model_static() -> &'static Mutex<Option<TextEmbedding>> {

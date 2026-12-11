@@ -33,10 +33,10 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex flex-col h-full border-r border-[var(--tp-border-strong)] bg-[var(--tp-panel-elevated)] shadow-2xl">
-          <div className="flex shrink-0 items-center gap-2 border-b border-[var(--tp-border-strong)] px-3 py-2">
+        <div className="flex flex-col h-full border-r border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] shadow-2xl">
+          <div className="flex shrink-0 items-center gap-2 border-b border-[var(--tp-b-2)] px-3 py-2">
             <FileText className="w-3.5 h-3.5 shrink-0 text-[var(--tp-accent)]" />
-            <span className="flex-1 truncate text-sm font-semibold text-[var(--tp-text-primary)]">{t("editor.panels.notes")}</span>
+            <span className="flex-1 truncate text-sm font-semibold text-[var(--tp-t-1)]">{t("editor.panels.notes")}</span>
             <button
               type="button"
               disabled={!notes.trim()}
@@ -55,14 +55,14 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
               }}
               title={t("editor.panels.clearNotes")}
               aria-label={t("editor.panels.clearNotes")}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors text-[var(--tp-text-muted)] hover:bg-[var(--tp-bg-4)] hover:text-red-400 disabled:text-[var(--tp-border-strong)] disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-[var(--tp-border-strong)]"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-red-400 disabled:text-[var(--tp-b-2)] disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-[var(--tp-b-2)]"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => onClose()}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
               title={t("editor.panels.closeNotes")}
               aria-label={t("editor.panels.closeNotes")}
             >
@@ -70,12 +70,12 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
             </button>
           </div>
 
-          <div className="flex-1 p-3 bg-[var(--tp-app-bg)]">
+          <div className="flex-1 p-3 bg-[var(--tp-bg-app)]">
             <textarea
               value={notes}
               aria-label={t("editor.panels.notes")}
               onChange={(event) => onChange(event.target.value)}
-              className="h-full w-full resize-none overflow-y-auto rounded-lg border border-[var(--tp-border-strong)] bg-[var(--tp-panel-elevated)] px-3 py-3 text-sm leading-relaxed text-[var(--tp-text-primary)] outline-none focus:border-[var(--tp-accent)] [scrollbar-width:thin] [scrollbar-color:#3a3a3a_#161616] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[#161616] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#3a3a3a]"
+              className="h-full w-full resize-none overflow-y-auto rounded-lg border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] px-3 py-3 text-sm leading-relaxed text-[var(--tp-t-1)] outline-none focus:border-[var(--tp-accent)] [scrollbar-width:thin] [scrollbar-color:#3a3a3a_#161616] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[#161616] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#3a3a3a]"
             />
           </div>
         </div>

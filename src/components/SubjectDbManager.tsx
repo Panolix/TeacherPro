@@ -255,8 +255,8 @@ export function SubjectDbManager() {
   ) => (
     <div key={key} className="flex items-center justify-between px-3 py-1.5 gap-2">
       <div className="flex items-center gap-2 min-w-0">
-        <File className="w-3.5 h-3.5 shrink-0 text-[var(--tp-text-muted)]" />
-        <span className="text-[12.5px] text-[var(--tp-text-primary)] truncate">{file.name}</span>
+        <File className="w-3.5 h-3.5 shrink-0 text-[var(--tp-t-3)]" />
+        <span className="text-[12.5px] text-[var(--tp-t-1)] truncate">{file.name}</span>
         {file.is_embedded && (
           <span className="text-[11px] text-emerald-400 shrink-0">{t("subjectDb.embedded")}</span>
         )}
@@ -268,7 +268,7 @@ export function SubjectDbManager() {
         <span className="h-7 w-7 shrink-0" />
         <span className="h-7 w-7 shrink-0" />
         <button onClick={onDelete}
-          className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
+          className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
           title={t("common.delete")}>
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -277,7 +277,7 @@ export function SubjectDbManager() {
   );
 
   if (!vaultPath) {
-    return <div className="flex items-center justify-center h-32 text-sm text-[var(--tp-text-muted)]">{t("subjectDb.noVault")}</div>;
+    return <div className="flex items-center justify-center h-32 text-sm text-[var(--tp-t-3)]">{t("subjectDb.noVault")}</div>;
   }
 
   return (
@@ -286,7 +286,7 @@ export function SubjectDbManager() {
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
         <div className="flex items-center gap-2">
           <Database className="w-4 h-4 text-[var(--tp-accent)]" />
-          <span className="text-sm font-semibold text-[var(--tp-text-primary)]">{t("subjectDb.title")}</span>
+          <span className="text-sm font-semibold text-[var(--tp-t-1)]">{t("subjectDb.title")}</span>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={() => startAdding({ type: "subject" })}
@@ -303,26 +303,26 @@ export function SubjectDbManager() {
 
       {/* Inline add form for new subject */}
       {adding?.type === "subject" && (
-        <div className="mb-3 px-3 py-2 rounded-lg border border-[var(--tp-border-strong)] bg-[var(--tp-panel-muted)] flex items-center gap-2">
+        <div className="mb-3 px-3 py-2 rounded-lg border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] flex items-center gap-2">
           <Folder className="w-4 h-4 shrink-0 text-[var(--tp-accent)]" />
           <input type="text" value={inputValue} onChange={(e) => setInputValue(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") void confirmAdd(); if (e.key === "Escape") cancelAdding(); }}
             placeholder={t("subjectDb.newSubjectPlaceholder")}
-            className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--tp-text-primary)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
+            className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--tp-t-1)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
           <button onClick={confirmAdd} disabled={!inputValue.trim()}
             className="tp-action-btn px-2 py-1 rounded text-[12.5px] font-medium disabled:opacity-40">{t("common.ok")}</button>
-          <button onClick={cancelAdding} className="text-[var(--tp-text-muted)] hover:text-[var(--tp-text-primary)] text-[12.5px]">✕</button>
+          <button onClick={cancelAdding} className="text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] text-[12.5px]">✕</button>
         </div>
       )}
 
       {/* Progress bar */}
       {importing && (
-        <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--tp-panel-muted)] text-[12.5px] space-y-1">
+        <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--tp-bg-2)] text-[12.5px] space-y-1">
           <div className="flex items-center gap-2">
             <Loader2 className="w-3 h-3 animate-spin text-[var(--tp-accent)]" />
-            <span className="text-[var(--tp-text-muted)]">{t("subjectDb.importing")}</span>
+            <span className="text-[var(--tp-t-3)]">{t("subjectDb.importing")}</span>
           </div>
-          {progressMsg && <p className="text-[11px] text-[var(--tp-text-muted)] pl-5 truncate">{progressMsg}</p>}
+          {progressMsg && <p className="text-[11px] text-[var(--tp-t-3)] pl-5 truncate">{progressMsg}</p>}
           <div className="w-full h-1.5 rounded-full bg-gray-700 overflow-hidden">
             <div className="h-full bg-[var(--tp-accent)] rounded-full animate-pulse" style={{ width: "80%" }} />
           </div>
@@ -331,7 +331,7 @@ export function SubjectDbManager() {
 
       {/* Result/Error */}
       {importResult && (
-        <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--tp-panel-muted)] text-[12.5px]">
+        <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--tp-bg-2)] text-[12.5px]">
           <p className="text-green-400 flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             {t("subjectDb.result.imported", { chunks: importResult.total_chunks, files: importResult.processed_files })}
@@ -353,7 +353,7 @@ export function SubjectDbManager() {
 
       {/* Empty state */}
       {subjectDatabases.length === 0 && !importing && (
-        <div className="flex flex-col items-center justify-center h-32 text-[12.5px] text-[var(--tp-text-muted)]">
+        <div className="flex flex-col items-center justify-center h-32 text-[12.5px] text-[var(--tp-t-3)]">
           <Database className="w-6 h-6 mb-2 opacity-40" />
           <p className="text-center max-w-xs leading-relaxed">{t("subjectDb.noDatabases")}</p>
         </div>
@@ -362,36 +362,36 @@ export function SubjectDbManager() {
       {/* ── Tree ── */}
       <div className="space-y-2">
         {subjectDatabases.map((subject) => (
-          <div key={subject.subject} className="rounded-lg border border-[var(--tp-border-strong)] bg-[var(--tp-panel-muted)] overflow-hidden">
+          <div key={subject.subject} className="rounded-lg border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] overflow-hidden">
             {/* Subject row */}
-            <div className="flex items-center justify-between px-3 py-2.5 bg-[var(--tp-panel-elevated)] gap-2">
+            <div className="flex items-center justify-between px-3 py-2.5 bg-[var(--tp-bg-1)] gap-2">
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <button onClick={() => toggleSubject(subject.subject)}
                   title={t("subjectDb.toggleFolder")}
-                  className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-text-primary)] transition-colors">
+                  className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] transition-colors">
                   {expandedSubjects[subject.subject]
                     ? <ChevronDown className="w-4 h-4" />
                     : <ChevronRight className="w-4 h-4" />}
                 </button>
                 <Folder className="w-4 h-4 shrink-0 text-[var(--tp-accent)]" />
-                <span className="text-sm font-medium text-[var(--tp-text-primary)] truncate">{subject.subject}</span>
-                <span className="text-[11px] text-[var(--tp-text-muted)]">
+                <span className="text-sm font-medium text-[var(--tp-t-1)] truncate">{subject.subject}</span>
+                <span className="text-[11px] text-[var(--tp-t-3)]">
                   {subject.grades.reduce((s, g) => s + g.topics.reduce((a, t) => a + t.chunk_count, 0), 0)} chunks
                 </span>
               </div>
               <div className="flex items-center gap-0.5 shrink-0">
                 <button onClick={() => startAdding({ type: "grade", subject: subject.subject })}
-                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
+                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
                   title={t("subjectDb.addSubfolder")}>
                   <FolderPlus className="w-3.5 h-3.5" />
                 </button>
                 <button onClick={() => handleAddPdfsToSubject(subject.subject)}
-                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
+                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
                   title={t("subjectDb.addPdfs")}>
                   <Upload className="w-3.5 h-3.5" />
                 </button>
                 <button onClick={() => handleDeleteSubject(subject.subject)}
-                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
+                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
                   title={t("common.delete")}>
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -409,16 +409,16 @@ export function SubjectDbManager() {
             {expandedSubjects[subject.subject] && (
               <div className="pl-3 py-1">
                 {adding?.type === "grade" && adding.subject === subject.subject && (
-                  <div className="flex items-center gap-2 mx-3 mb-1 px-2 py-1.5 rounded-md bg-[var(--tp-panel-elevated)] border border-[var(--tp-border-strong)]">
+                  <div className="flex items-center gap-2 mx-3 mb-1 px-2 py-1.5 rounded-md bg-[var(--tp-bg-1)] border border-[var(--tp-b-2)]">
                     <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--tp-accent)]" />
                     <input type="text" value={inputValue} onChange={(e) => setInputValue(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter") void confirmAdd(); if (e.key === "Escape") cancelAdding(); }}
                       placeholder={t("subjectDb.newGradePlaceholder")}
-                      className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--tp-text-primary)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
+                      className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--tp-t-1)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
                     <button onClick={confirmAdd} disabled={!inputValue.trim()}
                       className="tp-action-btn px-1.5 py-0.5 rounded text-[11px] font-medium disabled:opacity-40">{t("common.ok")}</button>
                     <button onClick={cancelAdding}
-                      className="text-[var(--tp-text-muted)] hover:text-[var(--tp-text-primary)] text-[11px]">✕</button>
+                      className="text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] text-[11px]">✕</button>
                   </div>
                 )}
 
@@ -431,30 +431,30 @@ export function SubjectDbManager() {
                         <div className="flex items-center gap-2 min-w-0 flex-1">
                           <button onClick={() => toggleGrade(gradeKey)}
                             title={t("subjectDb.toggleFolder")}
-                            className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-text-primary)] transition-colors">
+                            className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] transition-colors">
                             {expandedGrades[gradeKey]
                               ? <ChevronDown className="w-3.5 h-3.5" />
                               : <ChevronRight className="w-3.5 h-3.5" />}
                           </button>
-                          <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--tp-text-muted)]" />
-                          <span className="text-[12.5px] font-medium text-[var(--tp-text-primary)] truncate">{grade.name}</span>
-                          <span className="text-[11px] text-[var(--tp-text-muted)]">
+                          <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--tp-t-3)]" />
+                          <span className="text-[12.5px] font-medium text-[var(--tp-t-1)] truncate">{grade.name}</span>
+                          <span className="text-[11px] text-[var(--tp-t-3)]">
                             {grade.topics.reduce((s, t) => s + t.chunk_count, 0)} chunks
                           </span>
                         </div>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <button onClick={() => startAdding({ type: "topic", subject: subject.subject, grade: grade.name })}
-                            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
+                            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
                             title={t("subjectDb.addSubfolder")}>
                             <FolderPlus className="w-3.5 h-3.5" />
                           </button>
                           <button onClick={() => handleAddPdfsToGrade(subject.subject, grade.name)}
-                            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
+                            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
                             title={t("subjectDb.addPdfs")}>
                             <Upload className="w-3.5 h-3.5" />
                           </button>
                           <button onClick={() => handleDeleteGrade(subject.subject, grade.name)}
-                            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
+                            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
                             title={t("common.delete")}>
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -472,16 +472,16 @@ export function SubjectDbManager() {
                       {expandedGrades[gradeKey] && (
                         <div className="pl-6 py-0.5 space-y-0.5">
                           {adding?.type === "topic" && adding.subject === subject.subject && adding.grade === grade.name && (
-                            <div className="flex items-center gap-2 mx-2 mb-0.5 px-2 py-1 rounded-md bg-[var(--tp-panel-elevated)] border border-[var(--tp-border-strong)]">
+                            <div className="flex items-center gap-2 mx-2 mb-0.5 px-2 py-1 rounded-md bg-[var(--tp-bg-1)] border border-[var(--tp-b-2)]">
                               <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--tp-accent)]" />
                               <input type="text" value={inputValue} onChange={(e) => setInputValue(e.target.value)}
                                 onKeyDown={(e) => { if (e.key === "Enter") void confirmAdd(); if (e.key === "Escape") cancelAdding(); }}
                                 placeholder={t("subjectDb.newTopicPlaceholder")}
-                                className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--tp-text-primary)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
+                                className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--tp-t-1)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
                               <button onClick={confirmAdd} disabled={!inputValue.trim()}
                                 className="tp-action-btn px-1.5 py-0.5 rounded text-[11px] font-medium disabled:opacity-40">{t("common.ok")}</button>
                               <button onClick={cancelAdding}
-                                className="text-[var(--tp-text-muted)] hover:text-[var(--tp-text-primary)] text-[11px]">✕</button>
+                                className="text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] text-[11px]">✕</button>
                             </div>
                           )}
 
@@ -497,7 +497,7 @@ export function SubjectDbManager() {
                                     <button
                                       onClick={() => toggleTopic(topicKey)}
                                       title={t("subjectDb.toggleFolder")}
-                                      className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-text-primary)] transition-colors"
+                                      className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] transition-colors"
                                     >
                                       {expandedTopics[topicKey]
                                         ? <ChevronDown className="w-3.5 h-3.5" />
@@ -506,9 +506,9 @@ export function SubjectDbManager() {
                                   ) : (
                                     <span className="h-6 w-6 shrink-0" />
                                   )}
-                                  <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--tp-text-muted)]" />
-                                  <span className="text-[12.5px] font-medium text-[var(--tp-text-primary)] truncate">{topic.name}</span>
-                                  <span className="text-[11px] text-[var(--tp-text-muted)]">
+                                  <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--tp-t-3)]" />
+                                  <span className="text-[12.5px] font-medium text-[var(--tp-t-1)] truncate">{topic.name}</span>
+                                  <span className="text-[11px] text-[var(--tp-t-3)]">
                                     {topic.chunk_count > 0 ? `${topic.chunk_count} chunks` : t("subjectDb.notEmbedded")}
                                   </span>
                                   {topic.pending_pdfs > 0 && (
@@ -520,12 +520,12 @@ export function SubjectDbManager() {
                                 <div className="flex items-center gap-0.5 shrink-0">
                                   <span className="h-7 w-7 shrink-0" />
                                   <button onClick={() => handleAddPdfsToTopic(subject.subject, grade.name, topic.name)}
-                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
                                     title={t("subjectDb.addPdfs")}>
                                     <Upload className="w-3.5 h-3.5" />
                                   </button>
                                   <button onClick={() => handleDeleteTopic(subject.subject, grade.name, topic.name)}
-                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
                                     title={t("common.delete")}>
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -552,7 +552,7 @@ export function SubjectDbManager() {
       </div>
 
       {/* Footer */}
-      <div className="mt-4 pt-3 border-t border-[var(--tp-border-strong)] text-[11px] text-[var(--tp-text-muted)] leading-relaxed">
+      <div className="mt-4 pt-3 border-t border-[var(--tp-b-2)] text-[11px] text-[var(--tp-t-3)] leading-relaxed">
         <p><Database className="w-2.5 h-2.5 inline-block mr-1" />{t("subjectDb.folderHint")}</p>
       </div>
     </div>

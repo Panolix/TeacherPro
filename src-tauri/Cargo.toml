@@ -1,6 +1,6 @@
 [package]
 name = "TeacherPro"
-version = "2.14.2"
+version = "2.14.3"
 description = "TeacherPro desktop app"
 authors = ["Panagiotis Smponias"]
 edition = "2021"

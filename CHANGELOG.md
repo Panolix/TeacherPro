@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.14.3] - 2026-12-11
+
+### Changed
+- Decomposed `src/store.ts` into domain slices (`src/store/uiSlice.ts`, `aiSlice.ts`, `vaultSlice.ts`, `editorSlice.ts`, `calendarSlice.ts`, `types.ts`, `helpers.ts`), extracted subcomponents and hooks from `Editor.tsx` into `src/components/editor/`, from `SidebarMinimal.tsx` into `src/components/sidebar/`, and pure helpers from `MindmapView.tsx` into `src/components/mindmap/mindmapUtils.tsx`.
+- Consolidated all preview modals (`MaterialPreviewModal`, `LessonPdfPreviewModal`, `VaultItemPreviewModal`, `MindmapView` previews, `MaterialLink`) onto a shared `PreviewDialog` / `FilePreviewBody` shell on `src/components/ui/Dialog.tsx`, synced `.bmp`/`.ico`/`.avif` image preview extensions in `MaterialLink`, and migrated remaining legacy CSS tokens in `.tsx` components to `--tp-bg-*`, `--tp-b-*`, and `--tp-t-*`.
+- Extracted shared `.part` download, HTTP `416` resume, and SHA-256 verification helpers into `src-tauri/src/ai/http_download.rs` used by both `downloader.rs` and `embeddings.rs`.
+- Updated 18 `@tiptap/*` dependencies from `3.32.0` to `3.35.1` (#14).
+
+### Fixed
+- Auto-scroll the highlighted option into view (`scrollIntoView({ block: "nearest" })`) when navigating the lesson table `/` method/time slash menu (`SlashMethodMenu`) with `ArrowDown` or `ArrowUp`.
+- Guarded `moveVaultPath` against missing source entries and remapped `recents` with `extractBaseName(newPath)` when a destination name collision triggers a unique suffix.
+
 ## [2.14.2] - 2026-12-10
 
 ### Changed

@@ -1,23 +1,17 @@
-import { useState, useCallback, useMemo, useRef } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { GripVertical } from "lucide-react";
 import {
   FolderOpen,
-  Settings,
   FileText,
   Network,
-  Calendar,
-  Search,
-  Clock,
   PanelLeft,
   FolderPlus,
   ChevronRight,
-  X,
   Pencil,
   Copy,
   Trash2,
   Move,
   Plus,
-  Trash,
   RotateCcw,
 } from "lucide-react";
 import { Eye, ExternalLink, FolderOpen as FolderRevealIcon } from "lucide-react";
@@ -35,100 +29,23 @@ import { Button } from "./ui/Button";
 import { ContextMenu, useContextMenu, type ContextMenuEntry } from "./ContextMenu";
 import { MaterialPreviewModal } from "./MaterialPreviewModal";
 import { VaultItemPreviewModal } from "./VaultItemPreviewModal";
+import { stripTrashEntryName, type TrashSection } from "../utils/trash";
 import {
-  stripTrashEntryName,
-  TRASH_SECTIONS,
-  type TrashSection,
-} from "../utils/trash";
-
-// Types for panel switching
-type PanelType = "explorer" | "search" | "recent" | "calendar" | "trash";
-
-type SidebarSearchResult =
-  | {
-      kind: "lesson" | "mindmap";
-      name: string;
-      relativePath: string;
-      folderPath: string;
-      snippet?: string;
-    }
-  | {
-      kind: "material";
-      name: string;
-      relativePath: string;
-      folderPath: string;
-    }
-  | {
-      kind: "trash";
-      itemType: "lesson" | "mindmap";
-      name: string;
-      relativePath: string;
-      displayName: string;
-      section: TrashSection;
-    }
-  | {
-      kind: "trash-material";
-      name: string;
-      relativePath: string;
-      displayName: string;
-      section: "Materials";
-    };
-
-// Icons for file types
-const LessonIcon = () => (
-  <svg className="w-4 h-4 shrink-0 text-green-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-    <polyline points="14 2 14 8 20 8"/>
-  </svg>
-);
-
-const MindmapIcon = () => (
-  <svg className="w-4 h-4 shrink-0 text-purple-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <circle cx="12" cy="12" r="3"/>
-    <path d="M12 2v4M12 18v4"/>
-  </svg>
-);
-
-const getVaultFolderPath = (relativePath: string): string => {
-  const slash = relativePath.lastIndexOf("/");
-  return slash >= 0 ? relativePath.slice(0, slash) : "";
-};
-
-const vaultItemOrderKey = (root: VaultRoot, relativePath: string): string =>
-  `${root}:${relativePath}`;
-
-const getSidebarFileRows = (folderPath: string): HTMLElement[] =>
-  Array.from(document.querySelectorAll<HTMLElement>("[data-vault-file-key]")).filter(
-    (row) => row.dataset.vaultFileFolder === folderPath,
-  );
-
-const getSidebarInsertIndex = (folderPath: string, clientY: number): number => {
-  const rows = getSidebarFileRows(folderPath);
-  for (let index = 0; index < rows.length; index += 1) {
-    const rect = rows[index].getBoundingClientRect();
-    if (clientY < rect.top + rect.height / 2) {
-      return index;
-    }
-  }
-  return rows.length;
-};
-
-const getSidebarFileKeys = (folderPath: string): string[] =>
-  getSidebarFileRows(folderPath)
-    .map((row) => row.dataset.vaultFileKey || "")
-    .filter(Boolean);
-
-const FolderIcon = ({ expanded }: { expanded?: boolean }) => (
-  expanded ? (
-    <svg className="w-4 h-4 shrink-0 text-amber-500" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-    </svg>
-  ) : (
-    <svg className="w-4 h-4 shrink-0 text-amber-500" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2z"/>
-    </svg>
-  )
-);
+  buildUnifiedTreeData,
+  computeSidebarSearchResults,
+  FolderIcon,
+  getVaultFolderPath,
+  LessonIcon,
+  MindmapIcon,
+  vaultItemOrderKey,
+  type PanelType,
+  type UnifiedNode,
+} from "./sidebar/sidebarTreeSearch";
+import { useSidebarMouseDrag } from "./sidebar/useSidebarMouseDrag";
+import { SidebarRail } from "./sidebar/SidebarRail";
+import { SidebarSearchPanel } from "./sidebar/SidebarSearchPanel";
+import { SidebarRecentPanel } from "./sidebar/SidebarRecentPanel";
+import { SidebarTrashPanel } from "./sidebar/SidebarTrashPanel";
 
 export function SidebarMinimal() {
   const {
@@ -228,175 +145,17 @@ export function SidebarMinimal() {
     material?: boolean; // materials are renamed via renameMaterialEntry, not renameVaultPath
   } | null>(null);
   const [renameInput, setRenameInput] = useState("");
-  const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
-  const [vaultItemDragActive, setVaultItemDragActive] = useState(false);
-  const [sidebarDropIndicator, setSidebarDropIndicator] = useState<{
-    folderPath: string;
-    index: number;
-  } | null>(null);
-  const sidebarDropIndicatorRef = useRef<{
-    folderPath: string;
-    index: number;
-  } | null>(null);
-  // Fallback for WKWebView/Safari: custom MIME types are stripped from dataTransfer in drop events
-  const vaultDragPayloadRef = useRef<{ root: VaultRoot; relativePath: string } | null>(null);
-
-  /**
-   * Mouse-based drag for sidebar file items ? folder drop targets.
-   * HTML5 dragstart on div elements is unreliable in WKWebView (Tauri/macOS).
-   */
-  const startSidebarMouseDrag = useCallback((
-    e: React.MouseEvent,
-    root: VaultRoot,
-    relativePath: string,
-    label: string,
-  ) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    let dragging = false;
-    let ghost: HTMLDivElement | null = null;
-    const sourceFolderPath = getVaultFolderPath(relativePath);
-    const sourceKey = vaultItemOrderKey(root, relativePath);
-    sidebarDropIndicatorRef.current = null;
-    setSidebarDropIndicator(null);
-
-    const findFolderPathAtPoint = (x: number, y: number): string | null => {
-      const els = document.querySelectorAll<HTMLElement>('[data-folder-path]');
-      for (const el of els) {
-        const r = el.getBoundingClientRect();
-        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
-          return el.getAttribute('data-folder-path');
-        }
-      }
-      return null;
-    };
-
-    const isInExplorerPanel = (x: number, y: number): boolean => {
-      const panel = document.querySelector<HTMLElement>('[data-explorer-panel]');
-      if (!panel) return false;
-      const r = panel.getBoundingClientRect();
-      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-    };
-
-    const onMouseMove = (ev: MouseEvent) => {
-      const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
-      if (!dragging && Math.sqrt(dx * dx + dy * dy) > 5) {
-        dragging = true;
-        setVaultItemDragActive(true);
-        vaultDragPayloadRef.current = { root, relativePath };
-        ghost = document.createElement('div');
-        Object.assign(ghost.style, {
-          position: 'fixed',
-          pointerEvents: 'none',
-          zIndex: '9999',
-          background: 'var(--tp-bg-3, #2a2a2a)',
-          border: '2px solid var(--tp-accent, #2d86a5)',
-          borderRadius: '6px',
-          padding: '4px 10px',
-          fontSize: '12px',
-          fontWeight: '600',
-          color: 'var(--tp-t-1, #fff)',
-          whiteSpace: 'nowrap',
-          boxShadow: '0 6px 20px rgba(0,0,0,0.6)',
-          opacity: '0.95',
-          userSelect: 'none',
-        });
-        ghost.textContent = label;
-        document.body.appendChild(ghost);
-      }
-
-      if (dragging && ghost) {
-        ghost.style.left = `${ev.clientX + 14}px`;
-        ghost.style.top = `${ev.clientY - 10}px`;
-
-        const hoveredFolder = findFolderPathAtPoint(ev.clientX, ev.clientY);
-        setDragOverFolder(hoveredFolder ? `unified:d:${hoveredFolder}:` : null);
-
-        let indicator: { folderPath: string; index: number } | null = null;
-        if (hoveredFolder === null && isInExplorerPanel(ev.clientX, ev.clientY)) {
-          const rows = getSidebarFileRows(sourceFolderPath);
-          if (rows.length > 0) {
-            const firstTop = rows[0].getBoundingClientRect().top;
-            const lastBottom = rows[rows.length - 1].getBoundingClientRect().bottom;
-            if (ev.clientY >= firstTop - 10 && ev.clientY <= lastBottom + 10) {
-              indicator = {
-                folderPath: sourceFolderPath,
-                index: getSidebarInsertIndex(sourceFolderPath, ev.clientY),
-              };
-            }
-          }
-        }
-
-        sidebarDropIndicatorRef.current = indicator;
-        setSidebarDropIndicator(indicator);
-      }
-    };
-
-    const onMouseUp = (ev: MouseEvent) => {
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-      if (ghost) { ghost.remove(); ghost = null; }
-      setDragOverFolder(null);
-      setVaultItemDragActive(false);
-
-      const dropIndicator = sidebarDropIndicatorRef.current;
-      sidebarDropIndicatorRef.current = null;
-      setSidebarDropIndicator(null);
-
-      const payload = vaultDragPayloadRef.current;
-      vaultDragPayloadRef.current = null;
-      if (!dragging || !payload) return;
-
-      let targetFolder = findFolderPathAtPoint(ev.clientX, ev.clientY);
-      if (targetFolder === null && !dropIndicator) {
-        const hoveredElement = document.elementFromPoint(
-          ev.clientX,
-          ev.clientY,
-        ) as HTMLElement | null;
-        const hoveredFileRow = hoveredElement?.closest<HTMLElement>(
-          "[data-vault-file-key]",
-        );
-        if (hoveredFileRow) {
-          targetFolder = hoveredFileRow.dataset.vaultFileFolder ?? "";
-        }
-      }
-
-      if (targetFolder !== null) {
-        // Dropping on a folder row (or a file row in another folder) moves
-        // the item into that folder; no insertion line is shown here.
-        moveVaultPath(payload.root, payload.relativePath, targetFolder);
-        return;
-      }
-
-      if (dropIndicator && dropIndicator.folderPath === sourceFolderPath) {
-        const keys = getSidebarFileKeys(sourceFolderPath);
-        const sourceIndex = keys.indexOf(sourceKey);
-
-        if (sourceIndex >= 0) {
-          const reordered = keys.filter((key) => key !== sourceKey);
-          let insertIndex = dropIndicator.index;
-          if (insertIndex > sourceIndex) insertIndex -= 1;
-          insertIndex = Math.max(0, Math.min(insertIndex, reordered.length));
-          reordered.splice(insertIndex, 0, sourceKey);
-
-          if (reordered.join("\n") !== keys.join("\n")) {
-            void setVaultItemOrder(sourceFolderPath, reordered);
-          }
-          return;
-        }
-      }
-
-      if (isInExplorerPanel(ev.clientX, ev.clientY)) {
-        // Dropped in the sidebar but not on any folder row ? move to root
-        moveVaultPath(payload.root, payload.relativePath, "");
-      }
-    };
-
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
-  }, [moveVaultPath, setVaultItemOrder]);
+  const {
+    dragOverFolder,
+    setDragOverFolder,
+    vaultItemDragActive,
+    sidebarDropIndicator,
+    vaultDragPayloadRef,
+    startSidebarMouseDrag,
+  } = useSidebarMouseDrag({
+    moveVaultPath,
+    setVaultItemOrder,
+  });
   const ctxMenu = useContextMenu();
 
   // Build a flat list of all folders for "Move to..." submenu
@@ -610,296 +369,32 @@ export function SidebarMinimal() {
     [createNewLesson, createNewMindmap, moveVaultPath, deleteVaultPath, allFolders],
   );
 
-  // ===== Unified folder tree (merge lesson + mindmap) =====
-  // The user expects ONE folder structure where lessons and mindmaps coexist.
-  // We merge `lessonTree` and `mindmapTree` so folders with the same relative
-  // path are combined; child files are tagged by their source root.
-  type UnifiedNode = {
-    name: string;
-    relativePath: string;
-    isDirectory: boolean;
-    fileType?: "lesson" | "mindmap";
-    children: UnifiedNode[];
-    // Which roots contain this folder (for delete/rename across roots)
-    roots: VaultRoot[];
-    fileIndex?: number;
-    isLastFile?: boolean;
-  };
+  const unifiedTree = useMemo(
+    () => buildUnifiedTreeData(lessonTree, mindmapTree, vaultItemOrder),
+    [lessonTree, mindmapTree, vaultItemOrder],
+  );
 
-  const buildUnifiedTree = useCallback((): UnifiedNode[] => {
-    const folderMap = new Map<string, UnifiedNode>();
-    const rootFiles: UnifiedNode[] = [];
-
-    const walk = (
-      entries: MaterialEntry[],
-      parent: UnifiedNode[],
-      parentFolderMap: Map<string, UnifiedNode>,
-      sourceRoot: VaultRoot,
-      fileType: "lesson" | "mindmap",
-    ) => {
-      for (const e of entries) {
-        if (e.isDirectory) {
-          const existing = parentFolderMap.get(e.relativePath);
-          if (existing) {
-            // Merge: ensure root list includes sourceRoot, recurse children
-            if (!existing.roots.includes(sourceRoot)) existing.roots.push(sourceRoot);
-            // Build a child folder map for the existing node so nested merges work
-            const childMap = new Map<string, UnifiedNode>();
-            for (const c of existing.children) {
-              if (c.isDirectory) childMap.set(c.relativePath, c);
-            }
-            walk(e.children, existing.children, childMap, sourceRoot, fileType);
-          } else {
-            const node: UnifiedNode = {
-              name: e.name,
-              relativePath: e.relativePath,
-              isDirectory: true,
-              children: [],
-              roots: [sourceRoot],
-            };
-            parent.push(node);
-            parentFolderMap.set(e.relativePath, node);
-            const childMap = new Map<string, UnifiedNode>();
-            walk(e.children, node.children, childMap, sourceRoot, fileType);
-          }
-        } else if (e.name.toLowerCase().endsWith(".json")) {
-          parent.push({
-            name: e.name,
-            relativePath: e.relativePath,
-            isDirectory: false,
-            fileType,
-            children: [],
-            roots: [sourceRoot],
-          });
-        }
-      }
-    };
-
-    walk(lessonTree, rootFiles, folderMap, "Lesson Plans", "lesson");
-    walk(mindmapTree, rootFiles, folderMap, "Mindmaps", "mindmap");
-
-    // Folders stay first. Files use the saved per-folder order; unlisted files
-    // fall back to alphabetical order.
-    const sortNode = (nodes: UnifiedNode[], folderPath: string) => {
-      const order = vaultItemOrder[folderPath] ?? [];
-      const orderIndex = new Map(order.map((key, index) => [key, index]));
-
-      nodes.sort((a, b) => {
-        if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
-
-        if (!a.isDirectory && !b.isDirectory) {
-          const aOrder = orderIndex.get(
-            vaultItemOrderKey(
-              a.fileType === "mindmap" ? "Mindmaps" : "Lesson Plans",
-              a.relativePath,
-            ),
-          );
-          const bOrder = orderIndex.get(
-            vaultItemOrderKey(
-              b.fileType === "mindmap" ? "Mindmaps" : "Lesson Plans",
-              b.relativePath,
-            ),
-          );
-
-          if (aOrder !== undefined || bOrder !== undefined) {
-            if (aOrder === undefined) return 1;
-            if (bOrder === undefined) return -1;
-            if (aOrder !== bOrder) return aOrder - bOrder;
-          }
-        }
-
-        return a.name.localeCompare(b.name);
-      });
-
-      const files = nodes.filter((n) => !n.isDirectory);
-      files.forEach((node, index) => {
-        node.fileIndex = index;
-        node.isLastFile = index === files.length - 1;
-      });
-
-      for (const n of nodes) if (n.isDirectory) sortNode(n.children, n.relativePath);
-    };
-    sortNode(rootFiles, "");
-
-    return rootFiles;
-  }, [lessonTree, mindmapTree, vaultItemOrder]);
-
-  const unifiedTree = useMemo(buildUnifiedTree, [buildUnifiedTree]);
-
-  // Walk tree collecting files with their folder paths
-  const searchResults = useMemo<SidebarSearchResult[]>(() => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) {
-      return [];
-    }
-
-    const results: SidebarSearchResult[] = [];
-    const matches = (value: string) => value.toLowerCase().includes(query);
-    const snippet = (text: string): string | undefined => {
-      const index = text.indexOf(query);
-      if (index < 0) {
-        return undefined;
-      }
-      const start = Math.max(0, index - 35);
-      const end = Math.min(text.length, index + query.length + 60);
-      return `${start > 0 ? "..." : ""}${text.slice(start, end).trim()}${end < text.length ? "..." : ""}`;
-    };
-
-    const walkVaultFiles = (
-      entries: MaterialEntry[],
-      type: "lesson" | "mindmap",
-      parentPath = "",
-    ) => {
-      for (const entry of entries) {
-        if (entry.isDirectory) {
-          walkVaultFiles(
-            entry.children,
-            type,
-            parentPath ? `${parentPath}/${entry.name}` : entry.name,
-          );
-          continue;
-        }
-        if (!entry.name.toLowerCase().endsWith(".json")) {
-          continue;
-        }
-
-        const folderPath = parentPath;
-        const contentIndex =
-          type === "lesson" ? lessonSearchIndex : mindmapSearchIndex;
-        const content = contentIndex[entry.relativePath] ?? "";
-        const contentMatch = query.length >= 2 && content.includes(query);
-        if (!matches(entry.name) && !matches(folderPath) && !contentMatch) {
-          continue;
-        }
-
-        results.push({
-          kind: type,
-          name: entry.name,
-          relativePath: entry.relativePath,
-          folderPath,
-          snippet: contentMatch ? snippet(content) : undefined,
-        });
-      }
-    };
-
-    walkVaultFiles(lessonTree, "lesson");
-    walkVaultFiles(mindmapTree, "mindmap");
-
-    const walkMaterials = (entries: MaterialEntry[], parentPath = "") => {
-      for (const entry of entries) {
-        if (entry.isDirectory) {
-          walkMaterials(
-            entry.children,
-            parentPath ? `${parentPath}/${entry.name}` : entry.name,
-          );
-          continue;
-        }
-        if (!matches(entry.name) && !matches(parentPath) && !matches(entry.relativePath)) {
-          continue;
-        }
-        results.push({
-          kind: "material",
-          name: entry.name,
-          relativePath: entry.relativePath,
-          folderPath: parentPath,
-        });
-      }
-    };
-    walkMaterials(materials);
-
-    const walkTrashFiles = (
-      entries: MaterialEntry[],
-      section: TrashSection,
-      itemType: "lesson" | "mindmap",
-    ) => {
-      for (const entry of entries) {
-        if (entry.isDirectory) {
-          walkTrashFiles(entry.children, section, itemType);
-          continue;
-        }
-        if (!entry.name.toLowerCase().endsWith(".json")) {
-          continue;
-        }
-        const displayName = stripTrashEntryName(entry.name, section);
-        if (!matches(displayName) && !matches(entry.relativePath)) {
-          continue;
-        }
-        results.push({
-          kind: "trash",
-          itemType,
-          name: displayName,
-          relativePath: entry.relativePath,
-          displayName,
-          section,
-        });
-      }
-    };
-
-    const walkTrashMaterials = (entries: MaterialEntry[]) => {
-      for (const entry of entries) {
-        if (entry.isDirectory) {
-          walkTrashMaterials(entry.children);
-          continue;
-        }
-        const displayName = stripTrashEntryName(entry.name, "Materials");
-        if (!matches(displayName) && !matches(entry.relativePath)) {
-          continue;
-        }
-        results.push({
-          kind: "trash-material",
-          name: displayName,
-          relativePath: entry.relativePath,
-          displayName,
-          section: "Materials",
-        });
-      }
-    };
-
-    for (const sectionEntry of trashEntries) {
-      if (
-        !sectionEntry.isDirectory ||
-        !(TRASH_SECTIONS as readonly string[]).includes(sectionEntry.name)
-      ) {
-        continue;
-      }
-      const section = sectionEntry.name as TrashSection;
-      if (section === "Materials") {
-        walkTrashMaterials(sectionEntry.children);
-        continue;
-      }
-      walkTrashFiles(
-        sectionEntry.children,
-        section,
-        section === "Mindmaps" ? "mindmap" : "lesson",
-      );
-    }
-
-    const rank = (item: SidebarSearchResult): number => {
-      const name = "displayName" in item ? item.displayName : item.name;
-      if (name.toLowerCase().startsWith(query)) return 0;
-      if (name.toLowerCase().includes(query)) return 1;
-      if ("folderPath" in item && item.folderPath.toLowerCase().includes(query)) return 2;
-      return 3;
-    };
-
-    results.sort((a, b) => {
-      const rankDiff = rank(a) - rank(b);
-      if (rankDiff !== 0) return rankDiff;
-      const aName = "displayName" in a ? a.displayName : a.name;
-      const bName = "displayName" in b ? b.displayName : b.name;
-      return aName.localeCompare(bName);
-    });
-
-    return results.slice(0, 40);
-  }, [
-    searchQuery,
-    lessonTree,
-    mindmapTree,
-    materials,
-    trashEntries,
-    lessonSearchIndex,
-    mindmapSearchIndex,
-  ]);
+  const searchResults = useMemo(
+    () =>
+      computeSidebarSearchResults({
+        searchQuery,
+        lessonTree,
+        mindmapTree,
+        materials,
+        trashEntries,
+        lessonSearchIndex,
+        mindmapSearchIndex,
+      }),
+    [
+      searchQuery,
+      lessonTree,
+      mindmapTree,
+      materials,
+      trashEntries,
+      lessonSearchIndex,
+      mindmapSearchIndex,
+    ],
+  );
 
   // selectedFolder is now just the unified folder path (e.g. "History+/Math").
   // Empty string means root.
@@ -1613,112 +1108,14 @@ export function SidebarMinimal() {
 
   return (
     <>
-      {/* MINIMAL ICON SIDEBAR - Always 56px */}
-      <div
-        className="print:hidden flex flex-col items-center py-4 gap-2 shrink-0 z-20"
-        style={{
-          width: "56px",
-          background: "var(--tp-bg-1)",
-          borderRight: "1px solid var(--tp-b-1)",
-        }}
-      >
-        {/* Brand icon */}
-        <img
-          src="/icon.png"
-          alt="TeacherPro"
-          className="w-8 h-8 rounded-md mb-2"
-        />
-
-        <div className="w-6 h-px bg-[var(--tp-b-1)] my-1" />
-
-        {/* Explorer */}
-        <button
-          onClick={() => handlePanelSwitch("explorer")}
-          title={t('sidebar.rail.explorer')}
-          className={`w-11 h-11 inline-flex items-center justify-center rounded-[10px] transition-all ${
-            activePanel === "explorer" && pushPanelOpen
-              ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
-              : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
-          }`}
-        >
-          <FolderOpen className="w-5 h-5" />
-        </button>
-
-        {/* Search */}
-        <button
-          onClick={() => handlePanelSwitch("search")}
-          title={t('sidebar.rail.search')}
-          className={`w-11 h-11 inline-flex items-center justify-center rounded-[10px] transition-all ${
-            activePanel === "search" && pushPanelOpen
-              ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
-              : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
-          }`}
-        >
-          <Search className="w-5 h-5" />
-        </button>
-
-        {/* Recent */}
-        <button
-          onClick={() => handlePanelSwitch("recent")}
-          title={t('sidebar.rail.recent')}
-          className={`w-11 h-11 inline-flex items-center justify-center rounded-[10px] transition-all ${
-            activePanel === "recent" && pushPanelOpen
-              ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
-              : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
-          }`}
-        >
-          <Clock className="w-5 h-5" />
-        </button>
-
-        {/* Calendar */}
-        <button
-          onClick={() => handlePanelSwitch("calendar")}
-          title={t('sidebar.rail.calendar')}
-          className={`w-11 h-11 inline-flex items-center justify-center rounded-[10px] transition-all ${
-            activePanel === "calendar" && pushPanelOpen
-              ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
-              : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
-          }`}
-        >
-          <Calendar className="w-5 h-5" />
-        </button>
-
-        <div className="flex-1" />
-
-        {/* Trash */}
-        <button
-          onClick={() => handlePanelSwitch("trash")}
-          title={trashTotalCount > 0 ? `${t('sidebar.rail.trash')} (${trashTotalCount})` : t('sidebar.rail.trash')}
-          className={`relative w-11 h-11 inline-flex items-center justify-center rounded-[10px] transition-all ${
-            activePanel === "trash" && pushPanelOpen
-              ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
-              : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
-          }`}
-        >
-          <Trash className="w-5 h-5" />
-          {trashTotalCount > 0 && (
-            <span
-              className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[11px] font-semibold flex items-center justify-center"
-              style={{ background: "var(--tp-accent)", color: "#fff" }}
-            >
-              {trashTotalCount}
-            </span>
-          )}
-        </button>
-
-        {/* Settings */}
-        <button
-          onClick={() => setSettingsOpen(true)}
-          title={t('sidebar.rail.settings')}
-          className={`w-11 h-11 inline-flex items-center justify-center rounded-[10px] transition-all ${
-            settingsOpen
-              ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
-              : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
-          }`}
-        >
-          <Settings className="w-5 h-5" />
-        </button>
-      </div>
+      <SidebarRail
+        activePanel={activePanel}
+        pushPanelOpen={pushPanelOpen}
+        trashTotalCount={trashTotalCount}
+        settingsOpen={settingsOpen}
+        onSelectPanel={handlePanelSwitch}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
 
       {/* PUSH PANEL - Slides in/out */}
       {vaultPath && (
@@ -1854,202 +1251,29 @@ export function SidebarMinimal() {
 
           {/* SEARCH PANEL */}
           {activePanel === "search" && (
-            <div className="flex-1 overflow-y-auto py-2">
-              <div className="px-3 pb-2">
-                <div
-                  className="flex items-center gap-2 px-3 py-2 rounded-md transition-colors focus-within:border-[var(--tp-accent)]"
-                  style={{
-                    background: "var(--tp-bg-2)",
-                    border: "1px solid var(--tp-b-2)",
-                  }}
-                >
-                  <Search className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--tp-t-3)" }} />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    aria-label={t('sidebar.search.placeholder')}
-                    placeholder={t('sidebar.search.placeholder')}
-                    className="flex-1 min-w-0 bg-transparent outline-none border-none text-[12.5px]"
-                    style={{ color: "var(--tp-t-1)" }}
-                  />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery("")}
-                      className="h-5 w-5 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
-              {searchQuery.trim() === "" ? (
-                <div className="px-3 py-4 text-center text-sm text-[var(--tp-t-3)]">
-                  {t('sidebar.search.typeToSearch')}
-                </div>
-              ) : searchResults.length === 0 ? (
-                <div className="px-3 py-4 text-center text-sm text-[var(--tp-t-3)]">
-                  {t('sidebar.search.noResults', { query: searchQuery })}
-                </div>
-              ) : (
-                <ul className="space-y-0.5 px-2 mt-2">
-                  {searchResults.map((item) => {
-                    const rawDisplayName = (
-                      "displayName" in item ? item.displayName : item.name
-                    );
-                    const displayName = (
-                      item.kind === "lesson"
-                        ? (lessonTopicIndex[item.relativePath] || "").trim() || rawDisplayName
-                        : rawDisplayName
-                    ).replace(/\.json$/i, "");
-                    let subtitle = "";
-                    let key = `${item.kind}-${item.relativePath}`;
-
-                    if (item.kind === "lesson" || item.kind === "mindmap") {
-                      const rootLabel =
-                        item.kind === "lesson"
-                          ? t('sidebar.sections.lessonPlans')
-                          : t('sidebar.sections.mindmaps');
-                      subtitle = item.folderPath
-                        ? `${rootLabel} / ${item.folderPath.split("/").join(" / ")}`
-                        : rootLabel;
-                    } else if (item.kind === "material") {
-                      subtitle = item.folderPath
-                        ? `${t('sidebar.sections.materials')} / ${item.folderPath.split("/").join(" / ")}`
-                        : t('sidebar.sections.materials');
-                    } else if (item.kind === "trash") {
-                      subtitle = `${t('sidebar.sections.trash')} / ${item.section}`;
-                      key += `-${item.section}`;
-                    } else if (item.kind === "trash-material") {
-                      subtitle = `${t('sidebar.sections.trash')} / ${t('sidebar.sections.materials')}`;
-                      key += `-${item.section}`;
-                    }
-
-                    return (
-                      <li key={key}>
-                        <button
-                          onClick={() => {
-                            if (item.kind === "lesson") {
-                              openLesson(item.relativePath);
-                            } else if (item.kind === "mindmap") {
-                              openMindmap(item.relativePath);
-                            } else if (item.kind === "material") {
-                              openMaterialPreview(item.relativePath);
-                            } else if (item.kind === "trash-material") {
-                              openMaterialPreview(
-                                item.relativePath,
-                                "Trash",
-                                item.displayName,
-                              );
-                            } else if (item.kind === "trash") {
-                              setVaultPreview({
-                                type: item.itemType,
-                                relativePath: item.relativePath,
-                                rootFolder: "Trash",
-                                displayName: item.displayName,
-                              });
-                            }
-                          }}
-                          className="tp-tree-row w-full flex items-start gap-2 px-2 py-1.5 text-left"
-                        >
-                          <div className="mt-0.5">
-                            {item.kind === "lesson" ? (
-                              <LessonIcon />
-                            ) : item.kind === "mindmap" ? (
-                              <MindmapIcon />
-                            ) : item.kind === "material" || item.kind === "trash-material" ? (
-                              <FileText className="w-4 h-4 shrink-0 text-amber-400/80" />
-                            ) : (
-                              <Trash2 className="w-4 h-4 shrink-0 text-[var(--tp-t-3)]" />
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-[var(--tp-font-body-sm)]">{displayName}</div>
-                            <div className="truncate text-[var(--tp-font-caption)]" style={{ color: "var(--tp-t-4)" }}>
-                              {subtitle}
-                            </div>
-                            {"snippet" in item && item.snippet && (
-                              <div
-                                className="mt-0.5 line-clamp-2 text-[var(--tp-font-caption)] leading-snug"
-                                style={{ color: "var(--tp-t-3)" }}
-                              >
-                                {item.snippet}
-                              </div>
-                            )}
-                          </div>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+            <SidebarSearchPanel
+              searchQuery={searchQuery}
+              onSearchQueryChange={setSearchQuery}
+              searchResults={searchResults}
+              lessonTopicIndex={lessonTopicIndex}
+              onOpenLesson={openLesson}
+              onOpenMindmap={openMindmap}
+              onOpenMaterialPreview={openMaterialPreview}
+              onOpenVaultPreview={setVaultPreview}
+            />
           )}
 
           {/* RECENT PANEL */}
           {activePanel === "recent" && (
-            <div className="flex-1 overflow-y-auto py-2">
-              <div className="px-3 pb-2 flex items-center justify-between">
-                <span className="text-[11px] uppercase tracking-wider text-[var(--tp-t-4)]">{t('sidebar.recent.title')}</span>
-                {recents.length > 0 && (
-                  <button
-                    onClick={clearRecents}
-                    aria-label={t('sidebar.tooltips.clearRecents')}
-                    title={t('sidebar.tooltips.clearRecents')}
-                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-              {recents.length === 0 ? (
-                <div className="px-3 py-6 text-center text-sm text-[var(--tp-t-3)]">
-                  {t('sidebar.recent.empty')}
-                </div>
-              ) : (
-                <ul className="space-y-0.5 px-2">
-                  {recents.map((r) => {
-                    const segs = r.relativePath.split("/");
-                    const fileStem = (segs[segs.length - 1] || "").replace(/\.json$/i, "");
-                    const name =
-                      r.type === "lesson"
-                        ? (lessonTopicIndex[r.relativePath] || "").trim() || fileStem
-                        : fileStem;
-                    const folderPath = segs.slice(0, -1).join(" / ");
-                    const root = r.type === "lesson" ? t('sidebar.sections.lessonPlans') : t('sidebar.sections.mindmaps');
-                    const breadcrumb = folderPath ? `${root} / ${folderPath}` : root;
-                    return (
-                      <li key={`${r.type}-${r.relativePath}`}>
-                        <button
-                          onClick={() => {
-                            if (r.type === "lesson") openLesson(r.relativePath);
-                            else openMindmap(r.relativePath);
-                          }}
-                          onContextMenu={(e) =>
-                            ctxMenu.open(
-                              e,
-                              buildFileMenu(
-                                r.type === "lesson" ? "Lesson Plans" : "Mindmaps",
-                                r.relativePath,
-                              ),
-                            )
-                          }
-                          className="tp-tree-row w-full flex items-start gap-2 px-2 py-1.5 text-left"
-                        >
-                          <div className="mt-0.5">
-                            {r.type === "lesson" ? <LessonIcon /> : <MindmapIcon />}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-[var(--tp-font-body-sm)]">{name}</div>
-                            <div className="truncate text-[var(--tp-font-caption)]" style={{ color: "var(--tp-t-4)" }}>{breadcrumb}</div>
-                          </div>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+            <SidebarRecentPanel
+              recents={recents}
+              lessonTopicIndex={lessonTopicIndex}
+              onClearRecents={clearRecents}
+              onOpenLesson={openLesson}
+              onOpenMindmap={openMindmap}
+              onOpenContextMenu={ctxMenu.open}
+              buildFileMenu={buildFileMenu}
+            />
           )}
 
           {/* CALENDAR PANEL */}
@@ -2061,65 +1285,16 @@ export function SidebarMinimal() {
 
           {/* TRASH PANEL */}
           {activePanel === "trash" && (
-            <div className="flex-1 overflow-y-auto py-2">
-              <div className="px-3 pb-2 flex items-center justify-between">
-                <span className="text-[11px] uppercase tracking-wider text-[var(--tp-t-4)]">
-                  {t('sidebar.trash.title', { count: trashTotalCount })}
-                </span>
-                {trashEntries.length > 0 && (
-                  <button
-                    onClick={async () => {
-                      if (!(await ask(t('sidebar.trash.emptyConfirm'), { kind: "warning" }))) return;
-                      // Each section's children already carry section name in relativePath
-                      for (const sec of trashEntries) {
-                        for (const child of sec.children) {
-                          await permanentlyDeleteTrashEntry(child.relativePath, child.isDirectory);
-                        }
-                      }
-                    }}
-                    title={t('sidebar.trash.emptyAll')}
-                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-              {trashEntries.length === 0 ? (
-                <div className="px-3 py-8 text-center text-sm text-[var(--tp-t-3)]">
-                  {t('sidebar.trash.empty')}
-                </div>
-              ) : (
-                <ul className="space-y-0.5 px-2">
-                  {trashEntries.map((section) => {
-                    const sectionKey = `trash-section:${section.name}`;
-                    const open = expandedTrashSections[sectionKey] ?? true;
-                    return (
-                      <li key={sectionKey} className="mb-2">
-                        <div
-                          role="button"
-                          tabIndex={0}
-                          onClick={() =>
-                            setExpandedTrashSections((prev) => ({ ...prev, [sectionKey]: !open }))
-                          }
-                          className="w-full flex items-center gap-1.5 px-2 py-1.5 text-[11px] rounded-md text-[var(--tp-t-4)] hover:text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] cursor-pointer transition-colors uppercase tracking-wider"
-                        >
-                          <ChevronRight
-                            className={`w-3.5 h-3.5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
-                          />
-                          <span className="font-semibold">{section.name}</span>
-                          <span className="ml-auto text-[11px]">{section.children.length}</span>
-                        </div>
-                        {open && (
-                          <ul className="space-y-0.5">
-                            {section.children.map((child) => renderTrashNode(child, 1, section.name))}
-                          </ul>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+            <SidebarTrashPanel
+              trashEntries={trashEntries}
+              trashTotalCount={trashTotalCount}
+              expandedTrashSections={expandedTrashSections}
+              onToggleTrashSection={(sectionKey) =>
+                setExpandedTrashSections((prev) => ({ ...prev, [sectionKey]: !(prev[sectionKey] ?? true) }))
+              }
+              onPermanentlyDelete={permanentlyDeleteTrashEntry}
+              renderTrashNode={renderTrashNode}
+            />
           )}
         </div>
       )}

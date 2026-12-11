@@ -1,0 +1,746 @@
+import {
+  readTextFile,
+  rename,
+  mkdir,
+  exists,
+} from "@tauri-apps/plugin-fs";
+import { join } from "@tauri-apps/api/path";
+import { enqueueDocumentWrite } from "../utils/documentWriteQueue";
+import {
+  isPlaceholderLessonFileName,
+  isValidVaultEntryName,
+  sanitizeLessonFileStem,
+} from "../utils/lessonFileName";
+import {
+  alertT,
+  backupDocumentBeforeWrite,
+  buildLessonSearchText,
+  buildMindmapSearchText,
+  duplicateLessonText,
+  ensureUniqueTargetPath,
+  extractBaseName,
+  flushBeforeDocumentChange,
+  lessonIdentityRegistry,
+  movePathToTrash,
+  normalizeLessonMetadata,
+  persistRecents,
+  relativePathForRoot,
+  relativePathWithin,
+  remapRecentPaths,
+  sameVaultPath,
+  stripLegacyLessonHeading,
+  writeTextFileAtomic,
+} from "./helpers";
+import type {
+  AppSlice,
+  EditorSlice,
+  LessonData,
+  LessonMetadata,
+  MindmapData,
+  SaveLessonOptions,
+} from "./types";
+
+export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
+  activeFilePath: null,
+  activeFileContent: null,
+  activeMindmapContent: null,
+  lastSavedAt: null,
+  documentSaveState: "idle",
+  setDocumentSaveState: (state) => {
+    if (get().documentSaveState !== state) {
+      set({ documentSaveState: state });
+    }
+  },
+  editorActions: null,
+  setEditorActions: (actions) => set({ editorActions: actions }),
+  mindmapActions: null,
+  setMindmapActions: (actions) => set({ mindmapActions: actions }),
+
+  createNewLesson: async (plannedDate?: Date, subFolder?: string) => {
+    const { vaultPath } = get();
+    if (!vaultPath) return;
+    if (!(await flushBeforeDocumentChange())) return;
+
+    try {
+      const { language } = get();
+      const now = new Date();
+      const dateToUse = plannedDate || now;
+      const candidateName = language === "de" ? "Stunde.json" : "Lesson.json";
+      const lessonPlansFolder = subFolder
+        ? await join(vaultPath, "Lesson Plans", ...subFolder.split("/").filter(Boolean))
+        : await join(vaultPath, "Lesson Plans");
+      // Ensure folder exists
+      if (!(await exists(lessonPlansFolder))) {
+        await mkdir(lessonPlansFolder, { recursive: true });
+      }
+      const filePath = await ensureUniqueTargetPath(lessonPlansFolder, candidateName);
+
+      const initialContent: LessonData = {
+        version: 1,
+        id: crypto.randomUUID(),
+        metadata: {
+          createdAt: now.toISOString(),
+          plannedFor: dateToUse.toISOString(),
+          subject: "",
+          className: "",
+          period: "",
+          room: "",
+          topic: "",
+        },
+        notes: "",
+        content: {
+          type: "doc",
+          content: [{ type: "paragraph" }],
+        },
+      };
+
+      await writeTextFileAtomic(filePath, JSON.stringify(initialContent, null, 2));
+      set({
+        activeFilePath: filePath,
+        activeFileContent: initialContent,
+        currentView: "editor",
+      });
+      await get().refreshVault();
+    } catch (error) {
+      console.error("Failed to create new lesson:", error);
+      alertT("alerts.createLesson", { error: String(error) });
+    }
+  },
+
+  duplicateLesson: async (fileName: string) => {
+    const { vaultPath, currentView } = get();
+    if (!vaultPath) return;
+    if (!(await flushBeforeDocumentChange())) return;
+
+    try {
+      const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
+      const sourcePath = await join(lessonPlansFolder, fileName);
+
+      const stem = fileName.replace(/\.json$/i, "");
+      const duplicateBaseName = `${stem} (Copy).json`;
+      const destinationPath = await ensureUniqueTargetPath(lessonPlansFolder, duplicateBaseName);
+      const duplicatedFileName =
+        relativePathWithin(destinationPath, lessonPlansFolder) ?? extractBaseName(destinationPath);
+
+      await enqueueDocumentWrite(async () => {
+        const sourceText = await readTextFile(sourcePath);
+        await writeTextFileAtomic(destinationPath, duplicateLessonText(sourceText));
+      });
+      await get().refreshVault();
+      // Duplicating from the weekly view should keep the user in the weekly
+      // view and simply show the new copy on the same day. From the editor,
+      // opening the duplicate is the useful behavior.
+      if (currentView !== "calendar") {
+        await get().openLesson(duplicatedFileName);
+      }
+    } catch (error) {
+      console.error("Failed to duplicate lesson:", error);
+      alertT("alerts.duplicateLesson", { error: String(error) });
+    }
+  },
+
+  deleteLesson: async (fileName: string) => {
+    const { vaultPath, activeFilePath } = get();
+    if (!vaultPath) return;
+    if (!(await flushBeforeDocumentChange())) return;
+
+    try {
+      const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
+      const filePath = await join(lessonPlansFolder, fileName);
+      // Extract just the basename for trash naming (handles nested paths like "Folder/Lesson.json")
+      const baseName = fileName.split("/").pop() || fileName;
+      const didMove = await enqueueDocumentWrite(() =>
+        movePathToTrash(vaultPath, filePath, "Lesson Plans", baseName),
+      );
+
+      if (!didMove) {
+        console.warn(`Skipped deleting lesson \"${fileName}\" because it no longer exists.`);
+      }
+
+      if (activeFilePath && relativePathWithin(activeFilePath, filePath) !== null) {
+        set({ activeFilePath: null, activeFileContent: null });
+      }
+      lessonIdentityRegistry.rebind(filePath, null);
+
+      await get().refreshVault();
+    } catch (error) {
+      console.error("Failed to delete lesson:", error);
+      alertT("alerts.deleteLesson", { error: String(error) });
+    }
+  },
+
+  renameLesson: async (oldFileName: string, newName: string) => {
+    const { vaultPath, activeFilePath } = get();
+    if (!vaultPath) return;
+    if (!(await flushBeforeDocumentChange())) return;
+
+    try {
+      const rawName = newName.trim();
+      if (!rawName) return;
+      if (!isValidVaultEntryName(rawName)) {
+        alertT("alerts.namePathSeparators");
+        return;
+      }
+
+      const oldSegments = oldFileName.split("/").filter(Boolean);
+      const oldBaseName = oldSegments.pop();
+      if (!oldBaseName) return;
+      const nextBaseName = rawName.toLowerCase().endsWith(".json") ? rawName : `${rawName}.json`;
+      const nextFileName = [...oldSegments, nextBaseName].join("/");
+      if (nextFileName === oldFileName) return;
+
+      const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
+      const oldPath = await join(lessonPlansFolder, ...oldSegments, oldBaseName);
+      const newPath = await join(lessonPlansFolder, ...oldSegments, nextBaseName);
+
+      if (await exists(newPath)) {
+        alertT("alerts.lessonNameExists");
+        return;
+      }
+
+      await enqueueDocumentWrite(() => rename(oldPath, newPath));
+      lessonIdentityRegistry.rebind(oldPath, newPath);
+
+      const nextRecents = remapRecentPaths(get().recents, "lesson", oldFileName, nextFileName);
+      set({ recents: nextRecents });
+      persistRecents(nextRecents);
+
+      if (activeFilePath && sameVaultPath(activeFilePath, oldPath)) {
+        set({ activeFilePath: newPath });
+      }
+
+      await get().refreshVault();
+    } catch (error) {
+      console.error("Failed to rename lesson:", error);
+      alertT("alerts.renameLesson", { error: String(error) });
+    }
+  },
+
+  saveActiveLesson: async (
+    content: any,
+    updatedMetadata?: Partial<LessonMetadata>,
+    updatedNotes?: string,
+    options?: SaveLessonOptions,
+  ): Promise<boolean> => {
+    const { activeFilePath, activeFileContent, vaultPath } = get();
+    if (!activeFilePath || !activeFileContent || !vaultPath) return true;
+    const allowRename = options?.allowRename ?? true;
+
+    return enqueueDocumentWrite(async () => {
+      try {
+        // A queued save can run after an earlier save renamed this lesson.
+        // Resolve the path again while the active document is still the same
+        // lesson; otherwise keep the captured path so an outgoing flush can
+        // never write into a newly opened document.
+        const liveState = get();
+        const capturedDocumentId = activeFileContent.id;
+        const baseFilePath =
+          capturedDocumentId &&
+          liveState.activeFilePath &&
+          liveState.activeFileContent?.id === capturedDocumentId
+            ? liveState.activeFilePath
+            : activeFilePath;
+
+        const nextNotes =
+          typeof updatedNotes === "string"
+            ? updatedNotes
+            : typeof activeFileContent.notes === "string"
+              ? activeFileContent.notes
+              : "";
+
+        const newLessonData: LessonData = {
+          ...activeFileContent,
+          metadata: {
+            ...activeFileContent.metadata,
+            ...updatedMetadata,
+          },
+          notes: nextNotes,
+          content: content,
+        };
+
+        let savePath = baseFilePath;
+        const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
+        const currentFileName = baseFilePath.split(/[\/\\]/).pop() || "";
+
+        // Preserve subfolder prefix (e.g. "History/") from the active file path.
+        // Compare with normalized separators so this also works on Windows,
+        // where join() returns backslash paths.
+        const normalizedPrefix =
+          lessonPlansFolder.replace(/\\/g, "/").replace(/\/+$/, "") + "/";
+        const normalizedActive = baseFilePath.replace(/\\/g, "/");
+        const relativeActive = normalizedActive.startsWith(normalizedPrefix)
+          ? normalizedActive.slice(normalizedPrefix.length)
+          : currentFileName;
+        const folderSlash = relativeActive.lastIndexOf("/");
+        const folderPrefix = folderSlash >= 0 ? relativeActive.slice(0, folderSlash + 1) : "";
+
+        // Placeholder files ("Stunde", "Lesson-2", legacy Untitled drafts) adopt
+        // the first real topic as their filename. After that the name is no
+        // longer a placeholder, so later topic edits stay deliberate — changing
+        // the file name remains a manual action.
+        let renamedFileName: string | null = null;
+        const topicStem = sanitizeLessonFileStem(newLessonData.metadata.topic || "");
+        if (allowRename && topicStem && isPlaceholderLessonFileName(currentFileName)) {
+          renamedFileName = `${folderPrefix}${topicStem}.json`;
+        } else if (allowRename && currentFileName.startsWith("Untitled-Lesson")) {
+          const dateStr = newLessonData.metadata.plannedFor
+            ? newLessonData.metadata.plannedFor.split("T")[0]
+            : newLessonData.metadata.createdAt.split("T")[0];
+          const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+          renamedFileName = `${folderPrefix}Lesson-${dateStr}-${id}.json`;
+        }
+
+        // Never recreate a file the user deleted or moved while this save was
+        // queued. saveLessonAtPath already had this guard; the autosave path
+        // used by the editor did not.
+        if (!(await exists(savePath))) {
+          console.warn("Lesson no longer exists; refusing to recreate it:", savePath);
+          return false;
+        }
+
+        await backupDocumentBeforeWrite(vaultPath, savePath);
+        await writeTextFileAtomic(savePath, JSON.stringify(newLessonData, null, 2));
+
+        // Rename only after the write succeeded, so a failed rename can never
+        // leave the document at a path the store does not know about.
+        if (renamedFileName) {
+          const requestedPath = await join(lessonPlansFolder, renamedFileName);
+          if (!sameVaultPath(requestedPath, savePath)) {
+            const targetPath = (await exists(requestedPath))
+              ? await ensureUniqueTargetPath(lessonPlansFolder, renamedFileName)
+              : requestedPath;
+            try {
+              const previousPath = savePath;
+              await rename(previousPath, targetPath);
+              savePath = targetPath;
+              lessonIdentityRegistry.rebind(previousPath, targetPath);
+            } catch (renameError) {
+              console.error("Rename failed, keeping the saved filename", renameError);
+            }
+          }
+        }
+
+        // Only touch the active-document state if the user is still on this
+        // lesson — an in-flight autosave must never clobber a newly opened file.
+        const currentActivePath = get().activeFilePath;
+        const stillOnLesson = !!currentActivePath && (
+          sameVaultPath(currentActivePath, baseFilePath) ||
+          sameVaultPath(currentActivePath, savePath)
+        );
+        if (stillOnLesson) {
+          set({ activeFileContent: newLessonData, activeFilePath: savePath });
+        }
+
+        const renamed = !sameVaultPath(savePath, baseFilePath);
+        if (renamed) {
+          const previousRelativePath = folderPrefix + currentFileName;
+          const nextRelativePath = folderPrefix + (extractBaseName(savePath) || "");
+          if (nextRelativePath !== previousRelativePath) {
+            const nextRecents = remapRecentPaths(
+              get().recents,
+              "lesson",
+              previousRelativePath,
+              nextRelativePath,
+            );
+            set({ recents: nextRecents });
+            persistRecents(nextRecents);
+          }
+        }
+
+        // Same-path saves only change one file's content: patch the search
+        // indexes directly instead of rescanning the whole vault. Renames
+        // change the tree, so they still get a full refresh.
+        if (!renamed) {
+          const relativeKey = folderPrefix + (extractBaseName(savePath) || "");
+          set((state) => ({
+            lessonSearchIndex: relativeKey
+              ? { ...state.lessonSearchIndex, [relativeKey]: buildLessonSearchText(newLessonData) }
+              : state.lessonSearchIndex,
+            lessonSubjectIndex:
+              relativeKey && state.lessonSubjectIndex[relativeKey] !== undefined
+                ? { ...state.lessonSubjectIndex, [relativeKey]: newLessonData.metadata.subject || "" }
+                : state.lessonSubjectIndex,
+            lessonClassIndex:
+              relativeKey && state.lessonClassIndex[relativeKey] !== undefined
+                ? { ...state.lessonClassIndex, [relativeKey]: newLessonData.metadata.className || "" }
+                : state.lessonClassIndex,
+            lessonPeriodIndex:
+              relativeKey && state.lessonPeriodIndex[relativeKey] !== undefined
+                ? { ...state.lessonPeriodIndex, [relativeKey]: newLessonData.metadata.period || "" }
+                : state.lessonPeriodIndex,
+            lessonRoomIndex:
+              relativeKey && state.lessonRoomIndex[relativeKey] !== undefined
+                ? { ...state.lessonRoomIndex, [relativeKey]: newLessonData.metadata.room || "" }
+                : state.lessonRoomIndex,
+            lessonTopicIndex:
+              relativeKey && state.lessonTopicIndex[relativeKey] !== undefined
+                ? { ...state.lessonTopicIndex, [relativeKey]: newLessonData.metadata.topic || "" }
+                : state.lessonTopicIndex,
+            lessonPlannedDateIndex: relativeKey
+              ? {
+                  ...state.lessonPlannedDateIndex,
+                  [relativeKey]: newLessonData.metadata.plannedFor || null,
+                }
+              : state.lessonPlannedDateIndex,
+          }));
+        } else {
+          await get().refreshVault();
+        }
+        set({ lastSavedAt: Date.now() });
+        return true;
+      } catch (error) {
+        console.error("Failed to save lesson:", error);
+        alertT("alerts.saveLesson", { error: String(error) });
+        return false;
+      }
+    });
+  },
+
+  saveLessonAtPath: async (
+    filePath: string,
+    lessonData: LessonData,
+    options?: { silent?: boolean },
+  ): Promise<boolean> => {
+    const { vaultPath } = get();
+    if (!vaultPath || !filePath) return false;
+
+    return enqueueDocumentWrite(async () => {
+      try {
+        // The outgoing lesson may have been deleted or renamed in the meantime —
+        // never resurrect a file the user got rid of.
+        if (!(await exists(filePath))) {
+          return false;
+        }
+
+        await backupDocumentBeforeWrite(vaultPath, filePath);
+        await writeTextFileAtomic(filePath, JSON.stringify(lessonData, null, 2));
+
+        // Patch the search indexes when the flushed path lives in Lesson Plans.
+        const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
+        const normalizedPrefix =
+          lessonPlansFolder.replace(/\\/g, "/").replace(/\/+$/, "") + "/";
+        const normalizedPath = filePath.replace(/\\/g, "/");
+        if (normalizedPath.startsWith(normalizedPrefix)) {
+          const relativeKey = normalizedPath.slice(normalizedPrefix.length);
+          set((state) => ({
+            lessonSearchIndex: relativeKey
+              ? { ...state.lessonSearchIndex, [relativeKey]: buildLessonSearchText(lessonData) }
+              : state.lessonSearchIndex,
+            lessonSubjectIndex: state.lessonSubjectIndex[relativeKey] !== undefined
+              ? { ...state.lessonSubjectIndex, [relativeKey]: lessonData.metadata?.subject || "" }
+              : state.lessonSubjectIndex,
+            lessonClassIndex: state.lessonClassIndex[relativeKey] !== undefined
+              ? { ...state.lessonClassIndex, [relativeKey]: lessonData.metadata?.className || "" }
+              : state.lessonClassIndex,
+            lessonPeriodIndex: state.lessonPeriodIndex[relativeKey] !== undefined
+              ? { ...state.lessonPeriodIndex, [relativeKey]: lessonData.metadata?.period || "" }
+              : state.lessonPeriodIndex,
+            lessonRoomIndex: state.lessonRoomIndex[relativeKey] !== undefined
+              ? { ...state.lessonRoomIndex, [relativeKey]: lessonData.metadata?.room || "" }
+              : state.lessonRoomIndex,
+            lessonTopicIndex: state.lessonTopicIndex[relativeKey] !== undefined
+              ? { ...state.lessonTopicIndex, [relativeKey]: lessonData.metadata?.topic || "" }
+              : state.lessonTopicIndex,
+            lessonPlannedDateIndex: {
+              ...state.lessonPlannedDateIndex,
+              [relativeKey]: lessonData.metadata?.plannedFor || null,
+            },
+          }));
+        }
+
+        // Echo the saved snapshot back to the store. The unmount/switch flush
+        // writes through this path, so without this the editor can remount from
+        // an older activeFileContent and overwrite the freshly saved text.
+        const currentActivePath = get().activeFilePath;
+        if (currentActivePath && sameVaultPath(currentActivePath, filePath)) {
+          set({ activeFileContent: lessonData });
+        }
+        set({ lastSavedAt: Date.now() });
+        return true;
+      } catch (error) {
+        console.error("Failed to flush lesson save:", error);
+        if (!options?.silent) {
+          alertT("alerts.saveLesson", { error: String(error) });
+        }
+        return false;
+      }
+    });
+  },
+
+  openLesson: async (fileName: string) => {
+    const { vaultPath } = get();
+    if (!vaultPath) return;
+    if (!(await flushBeforeDocumentChange())) return;
+
+    try {
+      const parts = fileName.split("/").filter(Boolean);
+      const filePath = await join(vaultPath, "Lesson Plans", ...parts);
+      const text = await readTextFile(filePath);
+      get().addRecent({ type: "lesson", relativePath: fileName });
+
+      if (fileName.toLowerCase().endsWith(".json")) {
+        const rawContent = JSON.parse(text);
+        let lessonData: LessonData;
+
+        if (rawContent.type === "doc" && !rawContent.version) {
+          lessonData = {
+            version: 1,
+            metadata: {
+              createdAt: new Date().toISOString(),
+              plannedFor: null,
+              subject: "",
+              className: "",
+              period: "",
+              room: "",
+              topic: "",
+            },
+            notes: "",
+            content: rawContent,
+          };
+        } else {
+          const rawLesson = rawContent as Partial<LessonData>;
+          const rawMetadata = (rawLesson.metadata ?? {}) as Partial<LessonMetadata>;
+          lessonData = {
+            ...(rawLesson as LessonData),
+            version: 1,
+            metadata: normalizeLessonMetadata(rawMetadata),
+            notes: typeof rawLesson.notes === "string" ? rawLesson.notes : "",
+            content: stripLegacyLessonHeading(rawLesson.content ?? { type: "doc", content: [] }),
+          };
+        }
+
+        set({
+          activeFilePath: filePath,
+          activeFileContent: lessonIdentityRegistry.identify(filePath, lessonData),
+          currentView: "editor",
+        });
+      }
+    } catch (error) {
+      console.error("Failed to open lesson:", error);
+    }
+  },
+
+  createNewMindmap: async (subFolder?: string) => {
+    const { vaultPath } = get();
+    if (!vaultPath) return;
+    if (!(await flushBeforeDocumentChange())) return;
+
+    try {
+      const candidateName = "Mindmap.json";
+      const mindmapsFolder = subFolder
+        ? await join(vaultPath, "Mindmaps", ...subFolder.split("/").filter(Boolean))
+        : await join(vaultPath, "Mindmaps");
+      if (!(await exists(mindmapsFolder))) {
+        await mkdir(mindmapsFolder, { recursive: true });
+      }
+      const filePath = await ensureUniqueTargetPath(mindmapsFolder, candidateName);
+
+      const initialContent: MindmapData = {
+        version: 1,
+        nodes: [
+          {
+            id: "1",
+            data: { label: "New Brainstorm" },
+            position: { x: 250, y: 150 },
+            style: { background: "#2d86a5", color: "white", border: "none", borderRadius: "8px", padding: "10px 20px", fontWeight: "bold" },
+          },
+        ],
+        edges: [],
+      };
+
+      await writeTextFileAtomic(filePath, JSON.stringify(initialContent, null, 2));
+      set({ activeFilePath: filePath, activeMindmapContent: initialContent, currentView: "mindmap" });
+      await get().refreshVault();
+    } catch (error) {
+      console.error("Failed to create mindmap:", error);
+      alertT("alerts.createMindmap", { error: String(error) });
+    }
+  },
+
+  deleteMindmap: async (fileName: string) => {
+    const { vaultPath, activeFilePath } = get();
+    if (!vaultPath) return;
+    if (!(await flushBeforeDocumentChange())) return;
+
+    try {
+      const mindmapsFolder = await join(vaultPath, "Mindmaps");
+      const filePath = await join(mindmapsFolder, fileName);
+      // Extract just the basename for trash naming (handles nested paths like "Folder/Mindmap.json")
+      const baseName = fileName.split("/").pop() || fileName;
+      await enqueueDocumentWrite(() =>
+        movePathToTrash(vaultPath, filePath, "Mindmaps", baseName),
+      );
+
+      if (activeFilePath && relativePathWithin(activeFilePath, filePath) !== null) {
+        set({ activeFilePath: null, activeMindmapContent: null });
+      }
+
+      await get().refreshVault();
+    } catch (error) {
+      console.error("Failed to delete mindmap:", error);
+      alertT("alerts.deleteMindmap", { error: String(error) });
+    }
+  },
+
+  renameMindmap: async (oldFileName: string, newName: string) => {
+    const { vaultPath, activeFilePath } = get();
+    if (!vaultPath) return;
+    if (!(await flushBeforeDocumentChange())) return;
+
+    try {
+      const rawName = newName.trim();
+      if (!rawName) return;
+      if (!isValidVaultEntryName(rawName)) {
+        alertT("alerts.namePathSeparators");
+        return;
+      }
+
+      const oldSegments = oldFileName.split("/").filter(Boolean);
+      const oldBaseName = oldSegments.pop();
+      if (!oldBaseName) return;
+      const nextBaseName = rawName.toLowerCase().endsWith(".json") ? rawName : `${rawName}.json`;
+      const nextFileName = [...oldSegments, nextBaseName].join("/");
+      if (nextFileName === oldFileName) return;
+
+      const mindmapsFolder = await join(vaultPath, "Mindmaps");
+      const oldPath = await join(mindmapsFolder, ...oldSegments, oldBaseName);
+      const newPath = await join(mindmapsFolder, ...oldSegments, nextBaseName);
+
+      if (await exists(newPath)) {
+        alertT("alerts.mindmapNameExists");
+        return;
+      }
+
+      await enqueueDocumentWrite(() => rename(oldPath, newPath));
+
+      if (activeFilePath && sameVaultPath(activeFilePath, oldPath)) {
+        set({ activeFilePath: newPath });
+      }
+
+      await get().refreshVault();
+    } catch (error) {
+      console.error("Failed to rename mindmap:", error);
+      alertT("alerts.renameMindmap", { error: String(error) });
+    }
+  },
+
+  saveActiveMindmap: async (nodes: any[], edges: any[]) => {
+    const { activeFilePath, vaultPath } = get();
+    if (!activeFilePath || !vaultPath) return;
+
+    return enqueueDocumentWrite(async () => {
+      try {
+        if (!(await exists(activeFilePath))) {
+          console.warn("Mindmap no longer exists; refusing to recreate it:", activeFilePath);
+          return;
+        }
+
+        const newMindmapData: MindmapData = {
+          version: 1,
+          nodes,
+          edges,
+        };
+
+        await backupDocumentBeforeWrite(vaultPath, activeFilePath);
+        await writeTextFileAtomic(activeFilePath, JSON.stringify(newMindmapData, null, 2));
+
+        const relativeKey = await relativePathForRoot(
+          vaultPath,
+          "Mindmaps",
+          activeFilePath,
+        );
+        if (relativeKey) {
+          set((state) => ({
+            mindmapSearchIndex: {
+              ...state.mindmapSearchIndex,
+              [relativeKey]: buildMindmapSearchText(newMindmapData),
+            },
+          }));
+        }
+
+        // Only update the active-document state if the user is still on this
+        // mindmap - an in-flight save must never clobber a newly opened file.
+        const currentActivePath = get().activeFilePath;
+        if (currentActivePath && sameVaultPath(currentActivePath, activeFilePath)) {
+          set({ activeMindmapContent: newMindmapData });
+        }
+        set({ lastSavedAt: Date.now() });
+      } catch (error) {
+        console.error("Failed to save mindmap:", error);
+        alertT("alerts.saveMindmap", { error: String(error) });
+      }
+    });
+  },
+
+  saveMindmapAtPath: async (
+    filePath: string,
+    nodes: any[],
+    edges: any[],
+    options?: { silent?: boolean },
+  ): Promise<boolean> => {
+    const { vaultPath } = get();
+    if (!vaultPath || !filePath) return false;
+
+    return enqueueDocumentWrite(async () => {
+      try {
+        // The outgoing mindmap may have been deleted or renamed in the meantime
+        // — never resurrect a file the user got rid of.
+        if (!(await exists(filePath))) {
+          return false;
+        }
+
+        const nextMindmapData: MindmapData = { version: 1, nodes, edges };
+        await backupDocumentBeforeWrite(vaultPath, filePath);
+        await writeTextFileAtomic(
+          filePath,
+          JSON.stringify(nextMindmapData, null, 2),
+        );
+
+        const relativeKey = await relativePathForRoot(vaultPath, "Mindmaps", filePath);
+        if (relativeKey) {
+          set((state) => ({
+            mindmapSearchIndex: {
+              ...state.mindmapSearchIndex,
+              [relativeKey]: buildMindmapSearchText(nextMindmapData),
+            },
+          }));
+        }
+
+        // Echo the saved graph back only if the user is still on this mindmap -
+        // an in-flight flush must never clobber a newly opened file.
+        const currentActivePath = get().activeFilePath;
+        if (currentActivePath && sameVaultPath(currentActivePath, filePath)) {
+          set({ activeMindmapContent: nextMindmapData });
+        }
+        set({ lastSavedAt: Date.now() });
+        return true;
+      } catch (error) {
+        console.error("Failed to flush mindmap save:", error);
+        if (!options?.silent) {
+          alertT("alerts.saveMindmap", { error: String(error) });
+        }
+        return false;
+      }
+    });
+  },
+
+  openMindmap: async (fileName: string) => {
+    const { vaultPath } = get();
+    if (!vaultPath) return;
+    if (!(await flushBeforeDocumentChange())) return;
+
+    try {
+      const parts = fileName.split("/").filter(Boolean);
+      const filePath = await join(vaultPath, "Mindmaps", ...parts);
+      const text = await readTextFile(filePath);
+      get().addRecent({ type: "mindmap", relativePath: fileName });
+
+      if (fileName.toLowerCase().endsWith(".json")) {
+        const content = JSON.parse(text) as MindmapData;
+        set({ activeFilePath: filePath, activeMindmapContent: content, currentView: "mindmap" });
+      }
+    } catch (error) {
+      console.error("Failed to open mindmap:", error);
+    }
+  },
+});

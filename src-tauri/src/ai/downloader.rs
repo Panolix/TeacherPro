@@ -2,7 +2,6 @@
 //! (docs/AI_V3_PLAN.md §3.4 / P0.5). Progress is polled via
 //! `ai_download_model_progress`; cancellation via `ai_download_model_cancel`.
 
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -12,6 +11,9 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use super::catalog::{self, ModelEntry};
+#[cfg(test)]
+use super::http_download::download_part_with_resume;
+use super::http_download::{download_verified_file, part_path, VerifiedDownload};
 use super::{engine, lock_unpoisoned, AiState};
 
 pub const DL_QUEUED: &str = "queued";
@@ -20,9 +22,6 @@ pub const DL_VERIFYING: &str = "verifying";
 pub const DL_COMPLETED: &str = "completed";
 pub const DL_FAILED: &str = "failed";
 pub const DL_CANCELLED: &str = "cancelled";
-
-const CHUNK_SIZE: usize = 256 * 1024;
-const MAX_ATTEMPTS: u32 = 8;
 
 static DOWNLOAD_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::AgentBuilder::new()
@@ -96,9 +95,7 @@ pub fn ai_download_model_start(
 
     let models_dir = catalog::models_dir(&app)?;
     let dest = models_dir.join(model.filename);
-    let mut part_name = dest.clone().into_os_string();
-    part_name.push(".part");
-    let part = PathBuf::from(part_name);
+    let part = part_path(&dest);
 
     let mtp_missing = model
         .mtp_file
@@ -210,24 +207,18 @@ pub fn ai_delete_model(
     }
 
     remove_file_if_present(&dest)?;
-
-    let mut part_name = dest.into_os_string();
-    part_name.push(".part");
-    remove_file_if_present(&PathBuf::from(part_name))?;
+    remove_file_if_present(&part_path(&dest))?;
 
     if let Some(mtp_file) = model.mtp_file {
         let mtp_dest = models_dir.join(mtp_file);
         remove_file_if_present(&mtp_dest)?;
-        let mut mtp_part_name = mtp_dest.into_os_string();
-        mtp_part_name.push(".part");
-        remove_file_if_present(&PathBuf::from(mtp_part_name))?;
+        remove_file_if_present(&part_path(&mtp_dest))?;
     }
 
     for legacy in model.legacy_filenames {
-        remove_file_if_present(&models_dir.join(legacy))?;
-        let mut part_name = models_dir.join(legacy).into_os_string();
-        part_name.push(".part");
-        remove_file_if_present(&PathBuf::from(part_name))?;
+        let legacy_path = models_dir.join(legacy);
+        remove_file_if_present(&legacy_path)?;
+        remove_file_if_present(&part_path(&legacy_path))?;
     }
 
     Ok(())
@@ -243,9 +234,7 @@ pub fn ai_delete_legacy_model(app: AppHandle, model_id: String) -> Result<(), St
     for legacy in model.legacy_filenames {
         let path = models_dir.join(legacy);
         remove_file_if_present(&path)?;
-        let mut part_name = path.into_os_string();
-        part_name.push(".part");
-        remove_file_if_present(&PathBuf::from(part_name))?;
+        remove_file_if_present(&part_path(&path))?;
     }
     Ok(())
 }
@@ -305,9 +294,7 @@ fn run_download(
                 return;
             }
         }
-        let mut mtp_part_name = mtp_dest.as_os_str().to_os_string();
-        mtp_part_name.push(".part");
-        let mtp_part = PathBuf::from(mtp_part_name);
+        let mtp_part = part_path(&mtp_dest);
         if !mtp_dest.is_file() {
             let mtp_base = if main_exists { 0 } else { model.size_bytes };
             if let Err(e) = download_verified(
@@ -330,201 +317,55 @@ fn run_download(
 fn download_verified(
     url: &str,
     size_hint: u64,
-    part: &PathBuf,
-    dest: &PathBuf,
+    part: &Path,
+    dest: &Path,
     sha: &str,
     job: &DownloadJob,
     base: u64,
 ) -> Result<(), String> {
-    perform_download(url, size_hint, part, job, base)?;
-    set_status(job, DL_VERIFYING);
-    match verify_sha256(part, sha) {
-        Ok(()) => std::fs::rename(part, dest)
-            .map_err(|e| format!("Failed to finalize {}: {e}", dest.display())),
-        Err(e) => {
-            let _ = std::fs::remove_file(part);
-            Err(format!("SHA-256 mismatch: {e}"))
-        }
-    }
+    set_status(job, DL_DOWNLOADING);
+    download_verified_file(
+        VerifiedDownload {
+            agent: &DOWNLOAD_AGENT,
+            url,
+            size_hint,
+            part,
+            dest,
+            sha,
+            cancel: Some(&job.cancel),
+        },
+        |received, total| {
+            let mut p = lock_unpoisoned(&job.progress);
+            p.total = base + total;
+            p.received = base + received;
+        },
+        || set_status(job, DL_VERIFYING),
+    )
 }
 
+#[cfg(test)]
 fn perform_download(
     url: &str,
     size_hint: u64,
-    part: &PathBuf,
+    part: &Path,
     job: &DownloadJob,
     base: u64,
 ) -> Result<(), String> {
     set_status(job, DL_DOWNLOADING);
-
-    let mut attempt: u32 = 0;
-    loop {
-        attempt += 1;
-        if job.cancel.load(Ordering::Relaxed) {
-            return Err("cancelled".into());
-        }
-
-        let existing = if part.is_file() {
-            std::fs::metadata(part).map_err(|e| e.to_string())?.len()
-        } else {
-            0
-        };
-
-        let request = DOWNLOAD_AGENT.get(url).set("User-Agent", "teacherpro-fetch");
-        let request = if existing > 0 {
-            request.set("Range", &format!("bytes={existing}-"))
-        } else {
-            request
-        };
-
-        let response = match request.call() {
-            Ok(response) => response,
-            Err(ureq::Error::Status(416, _)) if existing > 0 => {
-                // Server rejected `bytes={existing}-`; either the part file is already
-                // complete (let SHA-256 verification decide) or it overshot size_hint.
-                if size_hint > 0 && existing > size_hint {
-                    let _ = std::fs::remove_file(part);
-                    if attempt >= MAX_ATTEMPTS {
-                        return Err("Download failed with HTTP 416 (oversized partial file)".into());
-                    }
-                    std::thread::sleep(Duration::from_millis(400 * u64::from(attempt.min(4))));
-                    continue;
-                }
-                return Ok(());
-            }
-            Err(ureq::Error::Status(code, _)) => {
-                if (code == 408 || code == 429 || code >= 500) && attempt < MAX_ATTEMPTS {
-                    std::thread::sleep(Duration::from_millis(400 * u64::from(attempt.min(4))));
-                    continue;
-                }
-                return Err(format!("Unexpected HTTP status: {code}"));
-            }
-            Err(ureq::Error::Transport(e)) => {
-                if attempt < MAX_ATTEMPTS {
-                    std::thread::sleep(Duration::from_millis(400 * u64::from(attempt.min(4))));
-                    continue;
-                }
-                return Err(format!("Download request failed after {attempt} attempts: {e}"));
-            }
-        };
-
-        let resumed = response.status() == 206;
-        if response.status() == 200 {
-            let _ = std::fs::remove_file(part);
-        } else if !resumed {
-            return Err(format!("Unexpected HTTP status: {}", response.status()));
-        }
-
-        let total = response
-            .header("content-range")
-            .and_then(parse_total_from_range)
-            .or_else(|| {
-                response
-                    .header("content-length")
-                    .and_then(|l| l.parse::<u64>().ok())
-                    .map(|len| {
-                        if resumed {
-                            len.saturating_add(existing)
-                        } else {
-                            len
-                        }
-                    })
-            })
-            .unwrap_or(size_hint);
-
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(resumed)
-            .write(true)
-            .truncate(!resumed)
-            .open(part)
-            .map_err(|e| format!("Failed to open part file: {e}"))?;
-
-        let received = if resumed { existing } else { 0 };
-        {
+    download_part_with_resume(
+        &DOWNLOAD_AGENT,
+        url,
+        part,
+        size_hint,
+        None,
+        Some(&job.cancel),
+        |received, total| {
             let mut p = lock_unpoisoned(&job.progress);
             p.total = base + total;
             p.received = base + received;
-        }
-
-        let mut reader = response.into_reader();
-        let mut buffer = vec![0u8; CHUNK_SIZE];
-        let mut received = received;
-        let mut read_error: Option<std::io::Error> = None;
-        loop {
-            if job.cancel.load(Ordering::Relaxed) {
-                drop(file);
-                return Err("cancelled".into());
-            }
-            match reader.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(read) => {
-                    file.write_all(&buffer[..read])
-                        .map_err(|e| format!("Write failed: {e}"))?;
-                    received += read as u64;
-                    lock_unpoisoned(&job.progress).received = base + received;
-                }
-                Err(e) => {
-                    read_error = Some(e);
-                    break;
-                }
-            }
-        }
-        drop(reader);
-        drop(file);
-
-        let current = std::fs::metadata(part).map_err(|e| e.to_string())?.len();
-        if read_error.is_none() && total > 0 && current >= total {
-            return Ok(());
-        }
-        if attempt >= MAX_ATTEMPTS {
-            return match read_error {
-                Some(e) => Err(format!(
-                    "Download read failed after {attempt} attempts: {e}"
-                )),
-                None => Err(format!(
-                    "Download incomplete after {attempt} attempts ({current}/{total} bytes)"
-                )),
-            };
-        }
-        std::thread::sleep(Duration::from_millis(400 * u64::from(attempt.min(4))));
-    }
-}
-
-fn parse_total_from_range(header: &str) -> Option<u64> {
-    // "bytes 100-999/1000" or "bytes */1000"
-    let total = header.rsplit('/').next()?.trim();
-    total.parse::<u64>().ok()
-}
-
-fn verify_sha256(file: &PathBuf, expected: &str) -> Result<(), String> {
-    use sha2::{Digest, Sha256};
-
-    let expected = expected.trim().to_ascii_lowercase();
-    if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(format!(
-            "pinned SHA-256 is malformed ({} hex chars, expected 64)",
-            expected.len()
-        ));
-    }
-
-    let mut file_handle = std::fs::File::open(file).map_err(|e| e.to_string())?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0u8; 1024 * 1024];
-    loop {
-        let read = file_handle
-            .read(&mut buffer)
-            .map_err(|e| format!("Hash read failed: {e}"))?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-    }
-    let actual = format!("{:x}", hasher.finalize());
-    if actual != expected {
-        return Err(format!("expected {expected}, got {actual}"));
-    }
-    Ok(())
+        },
+    )
+    .map(|_| ())
 }
 
 fn fail(job: &DownloadJob, message: String) {
@@ -692,9 +533,7 @@ fn perform_engine_pack(
             return Err("cancelled".into());
         }
         let dest = dl_dir.join(name);
-        let mut part_name = dest.as_os_str().to_os_string();
-        part_name.push(".part");
-        let part = PathBuf::from(part_name);
+        let part = part_path(&dest);
         download_verified(url, size, &part, &dest, sha, job, base)?;
         zips.push(dest);
         base += size;
@@ -798,7 +637,7 @@ fn extract_zip_flat(zip_path: &Path, dest: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
-    use std::io::BufRead;
+    use std::io::{BufRead, Write};
     use std::net::TcpListener;
 
     #[test]

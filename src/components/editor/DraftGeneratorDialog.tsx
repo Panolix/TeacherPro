@@ -265,9 +265,9 @@ export function DraftGeneratorDialog({
   };
 
   const inputStyle = {
-    background: "var(--tp-panel-muted)",
-    borderColor: "var(--tp-border-strong)",
-    color: "var(--tp-text-primary)",
+    background: "var(--tp-bg-2)",
+    borderColor: "var(--tp-b-2)",
+    color: "var(--tp-t-1)",
   };
 
   return (
@@ -277,16 +277,16 @@ export function DraftGeneratorDialog({
         aria-modal="true"
         aria-label={t("editor.aiDraft.title")}
         className="w-[720px] max-w-[94vw] max-h-[92vh] overflow-y-auto rounded-xl border shadow-2xl p-6"
-        style={{ background: "var(--tp-panel-elevated)", borderColor: "var(--tp-border-strong)", color: "var(--tp-text-primary)" }}
+        style={{ background: "var(--tp-bg-1)", borderColor: "var(--tp-b-2)", color: "var(--tp-t-1)" }}
       >
         <div className="mb-4 flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-[var(--tp-accent)]" />
-          <span className="flex-1 text-sm font-semibold text-[var(--tp-text-primary)]">
+          <span className="flex-1 text-sm font-semibold text-[var(--tp-t-1)]">
             {t("editor.aiDraft.title")}
           </span>
           <button
             onClick={onClose}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--tp-text-muted)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -340,7 +340,7 @@ export function DraftGeneratorDialog({
             />
           </label>
           <div>
-            <span className="text-[13px] font-medium" style={{ color: "var(--tp-text-soft)" }}>
+            <span className="text-[13px] font-medium" style={{ color: "var(--tp-t-4)" }}>
               {t("editor.aiDraft.kbLabel")}
             </span>
             {subjectDatabases.length > 0 ? (
@@ -357,7 +357,7 @@ export function DraftGeneratorDialog({
                 />
               </div>
             ) : (
-              <div className="mt-1 text-[12.5px]" style={{ color: "var(--tp-text-muted)" }}>
+              <div className="mt-1 text-[12.5px]" style={{ color: "var(--tp-t-3)" }}>
                 {t("editor.aiDraft.noKb")}
               </div>
             )}
@@ -379,16 +379,16 @@ export function DraftGeneratorDialog({
           )}
 
           {result && (
-            <div className="rounded-lg border p-3" style={{ borderColor: "var(--tp-border-strong)", background: "var(--tp-bg-2)" }}>
-              <div className="text-[13px] font-semibold text-[var(--tp-text-primary)]">{result.title}</div>
+            <div className="rounded-lg border p-3" style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}>
+              <div className="text-[13px] font-semibold text-[var(--tp-t-1)]">{result.title}</div>
               {result.objectives.length > 0 && (
-                <ul className="mt-2 list-disc pl-5 text-[12.5px] text-[var(--tp-text-soft)]">
+                <ul className="mt-2 list-disc pl-5 text-[12.5px] text-[var(--tp-t-4)]">
                   {result.objectives.map((o, i) => (
                     <li key={`obj-${i}`}>{o}</li>
                   ))}
                 </ul>
               )}
-              <table className="mt-3 w-full text-[11px]" style={{ color: "var(--tp-text-primary)" }}>
+              <table className="mt-3 w-full text-[11px]" style={{ color: "var(--tp-t-1)" }}>
                 <thead>
                   <tr style={{ color: "var(--tp-t-4)" }}>
                     <th className="py-1 pr-2 text-left font-medium">{t("editor.table.time")}</th>

@@ -684,11 +684,11 @@ export function SettingsModal({ open, onClose }: Props) {
                         <div
                           key={model.id}
                           className="flex items-center gap-3 rounded-lg border px-3 py-2"
-                          style={{ borderColor: "var(--tp-border-strong)", background: "var(--tp-panel-muted)" }}
+                          style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="truncate text-[13px] font-medium text-[var(--tp-text-primary)]">
+                              <span className="truncate text-[13px] font-medium text-[var(--tp-t-1)]">
                                 {model.name}
                               </span>
                               {model.recommendedForHardware && (
@@ -791,7 +791,7 @@ export function SettingsModal({ open, onClose }: Props) {
                             </span>
                           ) : isActive ? (
                             <div className="shrink-0 flex items-center gap-2">
-                              <div className="w-24 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--tp-panel-elevated)" }}>
+                              <div className="w-24 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--tp-bg-1)" }}>
                                 <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--tp-accent)" }} />
                               </div>
                               <span className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>{pct}%</span>
@@ -829,9 +829,9 @@ export function SettingsModal({ open, onClose }: Props) {
                 <Section title={t("settings.aiV3.systemTitle")}>
                   <div
                     className="rounded-lg border px-3 py-2 text-[12.5px]"
-                    style={{ borderColor: "var(--tp-border-strong)", background: "var(--tp-panel-muted)" }}
+                    style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}
                   >
-                    <div className="text-[var(--tp-text-primary)]">
+                    <div className="text-[var(--tp-t-1)]">
                       {hardware?.gpu
                         ? hardware.gpu.unifiedMemory
                           ? t(
@@ -933,10 +933,10 @@ export function SettingsModal({ open, onClose }: Props) {
                       catalog.cudaPackInstalled) && (
                     <div
                       className="mt-2 flex items-center gap-3 rounded-lg border px-3 py-2"
-                      style={{ borderColor: "var(--tp-border-strong)", background: "var(--tp-panel-muted)" }}
+                      style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="text-[13px] font-medium text-[var(--tp-text-primary)]">
+                        <div className="text-[13px] font-medium text-[var(--tp-t-1)]">
                           {t("settings.aiV3.cudaPack")}
                         </div>
                         <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
@@ -957,7 +957,7 @@ export function SettingsModal({ open, onClose }: Props) {
                       ) : packProgress &&
                         ["queued", "downloading", "verifying"].includes(packProgress.state) ? (
                         <div className="shrink-0 flex items-center gap-2">
-                          <div className="w-24 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--tp-panel-elevated)" }}>
+                          <div className="w-24 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--tp-bg-1)" }}>
                             <div
                               className="h-full rounded-full"
                               style={{

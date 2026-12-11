@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { X, FileText, Network, Calendar, Users, Clock, MapPin, BookOpen } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { FileText, Network, Calendar, Users, Clock, MapPin, BookOpen } from "lucide-react";
 import { join } from "@tauri-apps/api/path";
 import { exists, readTextFile } from "@tauri-apps/plugin-fs";
 import { useAppStore, type LessonData, type MindmapData } from "../store";
 import { useTranslation } from "../i18n/useTranslation";
+import { PreviewDialog } from "./ui/PreviewDialog";
 import {
   ReactFlow,
   Background,
@@ -119,7 +120,6 @@ export function VaultItemPreviewModal({
   const [mindmapData, setMindmapData] = useState<MindmapData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const modalRef = useRef<HTMLDivElement | null>(null);
 
   const fileName = useMemo(() => {
     if (displayName) {
@@ -176,22 +176,6 @@ export function VaultItemPreviewModal({
     };
   }, [open, relativePath, vaultPath, itemType, rootFolder, t]);
 
-  // Esc to close
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    requestAnimationFrame(() => modalRef.current?.focus());
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, [open, onClose]);
-
   // Generate lesson HTML
   const lessonHtml = useMemo(() => {
     if (!lessonData?.content) return "";
@@ -203,11 +187,11 @@ export function VaultItemPreviewModal({
     if (!dateStr) return t("vaultPreview.notSet");
     try {
       const date = new Date(dateStr);
-      return date.toLocaleDateString(undefined, { 
-        weekday: "short", 
-        year: "numeric", 
-        month: "short", 
-        day: "numeric" 
+      return date.toLocaleDateString(undefined, {
+        weekday: "short",
+        year: "numeric",
+        month: "short",
+        day: "numeric",
       });
     } catch {
       return dateStr;
@@ -220,141 +204,113 @@ export function VaultItemPreviewModal({
   const typeLabel = itemType === "lesson" ? t("vaultPreview.lessonPlan") : t("vaultPreview.mindmap");
 
   return (
-    <div
-      className="fixed inset-0 z-[var(--tp-z-modal)] bg-black/65 p-6 flex items-center justify-center"
-      onMouseDown={onClose}
+    <PreviewDialog
+      open={open}
+      onClose={onClose}
+      title={fileName}
+      subtitle={typeLabel}
+      closeLabel={t("materialPreview.close")}
+      size="4xl"
+      heightClassName="h-[85vh]"
+      bodyClassName="overflow-auto"
+      headerIcon={
+        <div className="p-1.5 rounded-md bg-[var(--tp-accent)]/10 text-[var(--tp-accent)]">
+          <Icon className="w-4 h-4" />
+        </div>
+      }
     >
-      <div
-        ref={modalRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("vaultPreview.title")}
-        className="tp-preview-surface w-full max-w-4xl h-[85vh] rounded-xl shadow-2xl overflow-hidden flex flex-col"
-        style={{ background: "#161616", border: "1px solid #333" }}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div
-          className="h-12 px-4 flex items-center justify-between shrink-0"
-          style={{ borderBottom: "1px solid #333" }}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="p-1.5 rounded-md bg-[var(--tp-accent)]/10 text-[var(--tp-accent)]">
-              <Icon className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm text-gray-200 font-medium truncate">{fileName}</div>
-              <div className="text-[12.5px] text-gray-500">{typeLabel}</div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 text-gray-400 hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-md"
-            title={t("materialPreview.close")}
-            aria-label={t("materialPreview.close")}
+      {loading && (
+        <div className="h-full flex items-center justify-center text-[var(--tp-t-3)]">
+          {t("vaultPreview.loading")}
+        </div>
+      )}
+
+      {error && (
+        <div className="h-full flex items-center justify-center text-red-300 p-6">
+          {error}
+        </div>
+      )}
+
+      {/* Lesson Preview */}
+      {!loading && !error && itemType === "lesson" && lessonData && (
+        <div className="p-6">
+          {/* Metadata Card */}
+          <div 
+            className="rounded-lg p-4 mb-6"
+            style={{ background: "var(--tp-bg-2)", border: "1px solid var(--tp-b-1)" }}
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-auto">
-          {loading && (
-            <div className="h-full flex items-center justify-center text-gray-400">
-              {t("vaultPreview.loading")}
-            </div>
-          )}
-
-          {error && (
-            <div className="h-full flex items-center justify-center text-red-300 p-6">
-              {error}
-            </div>
-          )}
-
-          {/* Lesson Preview */}
-          {!loading && !error && itemType === "lesson" && lessonData && (
-            <div className="p-6">
-              {/* Metadata Card */}
-              <div 
-                className="rounded-lg p-4 mb-6"
-                style={{ background: "var(--tp-bg-2, #1e1e1e)", border: "1px solid var(--tp-b-1, #2d2d2d)" }}
-              >
-                {lessonData.metadata?.topic && (
-                  <div className="mb-4 pb-3" style={{ borderBottom: "1px solid var(--tp-b-1, #2d2d2d)" }}>
-                    <div className="text-[12.5px] text-gray-500">{t("vaultPreview.topic")}</div>
-                    <div className="text-base text-gray-200">{lessonData.metadata.topic}</div>
-                  </div>
-                )}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex items-center gap-2">
-                    <Users className="w-4 h-4 text-gray-500" />
-                    <div>
-                      <div className="text-[12.5px] text-gray-500">{t("vaultPreview.className")}</div>
-                      <div className="text-sm text-gray-200">{lessonData.metadata?.className || t("vaultPreview.notSet")}</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-gray-500" />
-                    <div>
-                      <div className="text-[12.5px] text-gray-500">{t("vaultPreview.period")}</div>
-                      <div className="text-sm text-gray-200">{lessonData.metadata?.period || t("vaultPreview.notSet")}</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-gray-500" />
-                    <div>
-                      <div className="text-[12.5px] text-gray-500">{t("vaultPreview.room")}</div>
-                      <div className="text-sm text-gray-200">{lessonData.metadata?.room || t("vaultPreview.notSet")}</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-gray-500" />
-                    <div>
-                      <div className="text-[12.5px] text-gray-500">{t("vaultPreview.subject")}</div>
-                      <div className="text-sm text-gray-200">{lessonData.metadata?.subject || t("vaultPreview.notSet")}</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-gray-500" />
-                    <div>
-                      <div className="text-[12.5px] text-gray-500">{t("vaultPreview.plannedFor")}</div>
-                      <div className="text-sm text-gray-200">{formatDate(lessonData.metadata?.plannedFor)}</div>
-                    </div>
-                  </div>
+            {lessonData.metadata?.topic && (
+              <div className="mb-4 pb-3" style={{ borderBottom: "1px solid var(--tp-b-1)" }}>
+                <div className="text-[12.5px] text-[var(--tp-t-3)]">{t("vaultPreview.topic")}</div>
+                <div className="text-base text-[var(--tp-t-1)]">{lessonData.metadata.topic}</div>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-[var(--tp-t-3)]" />
+                <div>
+                  <div className="text-[12.5px] text-[var(--tp-t-3)]">{t("vaultPreview.className")}</div>
+                  <div className="text-sm text-[var(--tp-t-1)]">{lessonData.metadata?.className || t("vaultPreview.notSet")}</div>
                 </div>
-                {lessonData.notes && (
-                  <div className="mt-4 pt-4" style={{ borderTop: "1px solid var(--tp-b-1, #2d2d2d)" }}>
-                    <div className="text-[12.5px] text-gray-500 mb-1">{t("vaultPreview.notes")}</div>
-                    <div className="text-sm text-gray-300 whitespace-pre-wrap">{lessonData.notes}</div>
-                  </div>
-                )}
               </div>
-
-              {/* Lesson Content */}
-              <div 
-                className="rounded-lg p-6"
-                style={{ background: "var(--tp-bg-2, #1e1e1e)", border: "1px solid var(--tp-b-1, #2d2d2d)" }}
-              >
-                <div 
-                  className="prose prose-invert max-w-none"
-                  style={{ color: "var(--tp-t-1, #e5e7eb)" }}
-                  dangerouslySetInnerHTML={{ __html: lessonHtml }}
-                />
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[var(--tp-t-3)]" />
+                <div>
+                  <div className="text-[12.5px] text-[var(--tp-t-3)]">{t("vaultPreview.period")}</div>
+                  <div className="text-sm text-[var(--tp-t-1)]">{lessonData.metadata?.period || t("vaultPreview.notSet")}</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-[var(--tp-t-3)]" />
+                <div>
+                  <div className="text-[12.5px] text-[var(--tp-t-3)]">{t("vaultPreview.room")}</div>
+                  <div className="text-sm text-[var(--tp-t-1)]">{lessonData.metadata?.room || t("vaultPreview.notSet")}</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-[var(--tp-t-3)]" />
+                <div>
+                  <div className="text-[12.5px] text-[var(--tp-t-3)]">{t("vaultPreview.subject")}</div>
+                  <div className="text-sm text-[var(--tp-t-1)]">{lessonData.metadata?.subject || t("vaultPreview.notSet")}</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[var(--tp-t-3)]" />
+                <div>
+                  <div className="text-[12.5px] text-[var(--tp-t-3)]">{t("vaultPreview.plannedFor")}</div>
+                  <div className="text-sm text-[var(--tp-t-1)]">{formatDate(lessonData.metadata?.plannedFor)}</div>
+                </div>
               </div>
             </div>
-          )}
+            {lessonData.notes && (
+              <div className="mt-4 pt-4" style={{ borderTop: "1px solid var(--tp-b-1)" }}>
+                <div className="text-[12.5px] text-[var(--tp-t-3)] mb-1">{t("vaultPreview.notes")}</div>
+                <div className="text-sm text-[var(--tp-t-2)] whitespace-pre-wrap">{lessonData.notes}</div>
+              </div>
+            )}
+          </div>
 
-          {/* Mindmap Preview */}
-          {!loading && !error && itemType === "mindmap" && mindmapData && (
-            <div className="h-full">
-              <MindmapPreview nodes={mindmapData.nodes} edges={mindmapData.edges} />
-            </div>
-          )}
+          {/* Lesson Content */}
+          <div 
+            className="rounded-lg p-6"
+            style={{ background: "var(--tp-bg-2)", border: "1px solid var(--tp-b-1)" }}
+          >
+            <div 
+              className="prose prose-invert max-w-none"
+              style={{ color: "var(--tp-t-1)" }}
+              dangerouslySetInnerHTML={{ __html: lessonHtml }}
+            />
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+
+      {/* Mindmap Preview */}
+      {!loading && !error && itemType === "mindmap" && mindmapData && (
+        <div className="h-full">
+          <MindmapPreview nodes={mindmapData.nodes} edges={mindmapData.edges} />
+        </div>
+      )}
+    </PreviewDialog>
   );
 }
 

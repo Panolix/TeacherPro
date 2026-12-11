@@ -128,7 +128,7 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
         tabIndex={expandable ? 0 : -1}
         className={`h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md transition-colors ${
           expandable
-            ? "text-[var(--tp-text-muted)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-text-primary)]"
+            ? "text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
             : "pointer-events-none opacity-0"
         }`}
       >
@@ -141,10 +141,10 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
         className={`flex items-center gap-1.5 flex-1 min-w-0 text-left pl-0.5 pr-2 py-1.5 rounded-md transition-colors ${
           active
             ? "text-[var(--tp-accent)]"
-            : "text-[var(--tp-text-primary)] hover:bg-[var(--tp-bg-4)]"
+            : "text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
         }`}
       >
-        <span className="shrink-0 text-[var(--tp-text-muted)]">{icon}</span>
+        <span className="shrink-0 text-[var(--tp-t-3)]">{icon}</span>
         <span className={`truncate text-[12.5px] ${active ? "font-semibold" : "font-medium"}`}>{name}</span>
         {extra}
         {active && <Check className="w-3 h-3 shrink-0 ml-auto" />}
@@ -154,7 +154,7 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
 
   const tree = (
     <>
-      <div className="border-b mb-1 pb-1" style={{ borderColor: "var(--tp-border-strong)" }}>
+      <div className="border-b mb-1 pb-1" style={{ borderColor: "var(--tp-b-2)" }}>
         <Row
           depth={0}
           icon={<Database className="w-3.5 h-3.5" />}
@@ -256,7 +256,7 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
                                   icon={<Folder className="w-3.5 h-3.5" />}
                                   name={topic.name}
                                   extra={
-                                    <span className="text-[11px] text-[var(--tp-text-muted)] shrink-0">
+                                    <span className="text-[11px] text-[var(--tp-t-3)] shrink-0">
                                       ({topic.chunk_count})
                                     </span>
                                   }
@@ -323,8 +323,8 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
       <div
         className="rounded-md border overflow-y-auto p-1 [scrollbar-width:thin]"
         style={{
-          borderColor: "var(--tp-border-strong)",
-          background: "var(--tp-panel-muted)",
+          borderColor: "var(--tp-b-2)",
+          background: "var(--tp-bg-2)",
           maxHeight: 340,
         }}
       >
@@ -339,11 +339,11 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
         ref={triggerRef}
         type="button"
         onClick={toggleMenu}
-        className="flex items-center gap-1.5 w-full rounded-md px-2 py-1 text-[11px] text-left bg-[var(--tp-panel-muted)] text-[var(--tp-text-primary)] hover:bg-[var(--tp-bg-4)] transition-colors"
+        className="flex items-center gap-1.5 w-full rounded-md px-2 py-1 text-[11px] text-left bg-[var(--tp-bg-2)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] transition-colors"
       >
         <Database className="w-3 h-3 shrink-0 text-[var(--tp-accent)]" />
         <span className="flex-1 truncate">{label}</span>
-        <ChevronDown className="w-3 h-3 shrink-0 text-[var(--tp-text-muted)]" />
+        <ChevronDown className="w-3 h-3 shrink-0 text-[var(--tp-t-3)]" />
       </button>
 
       {open && menu && (
@@ -356,9 +356,9 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
               top: menu.top,
               width: menu.width,
               maxHeight: menu.maxHeight,
-              background: "var(--tp-panel-elevated)",
-              borderColor: "var(--tp-border-strong)",
-              color: "var(--tp-text-primary)",
+              background: "var(--tp-bg-1)",
+              borderColor: "var(--tp-b-2)",
+              color: "var(--tp-t-1)",
             }}
           >
             {tree}
