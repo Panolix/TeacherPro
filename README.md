@@ -29,19 +29,19 @@ shared here in case it's useful to someone else.
     <td align="center" width="50%">
       <img src="public/screenshot3.png" alt="Lesson plan editor" width="100%"><br>
       <b>Lesson plan editor</b><br>
-      <sub>Rich-text editing on a print-matched sheet with lesson metadata, topic title, and pedagogy table columns: time, phase, activity, social form, media.</sub>
+      <sub>Print-matched lesson sheet with Class, Period, Room, Planned For, and Subject metadata plus an editable Topic title.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
+      <img src="public/screenshot4.png" alt="Pedagogy table and slash menu" width="100%"><br>
+      <b>Method picker &amp; pedagogy table</b><br>
+      <sub>Type <code>/</code> inside any lesson-table body cell for column-aware suggestions across 101 bilingual phases, social forms, and methods.</sub>
+    </td>
+    <td align="center" width="50%">
       <img src="public/screenshot2.png" alt="Mindmap" width="100%"><br>
       <b>Mindmaps</b><br>
       <sub>Infinite canvas for curriculum maps. Nodes support four-sided connections, custom colours, undo/redo, and linked material files from the sidebar.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="public/screenshot4.png" alt="Method bank" width="100%"><br>
-      <b>Method bank</b><br>
-      <sub>Searchable list of 101 teaching phases, social forms, and methods in English and German. Insert via double-click, drag-and-drop, or <code>/</code> in table cells.</sub>
     </td>
   </tr>
 </table>
@@ -158,6 +158,11 @@ internet.
 
 AI settings live in Settings → AI Features. Nothing AI-related is enabled by
 default, and disabling it leaves the rest of the app untouched.
+
+<p align="center">
+  <img src="public/screenshot5.png" alt="Local AI settings and model catalog" width="85%"><br>
+  <sub><b>Local AI catalog in Settings:</b> download GGUF models directly, check VRAM fit and translation quality badges, and switch models without leaving the app.</sub>
+</p>
 
 ## Installation
 
