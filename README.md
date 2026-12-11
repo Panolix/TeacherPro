@@ -84,6 +84,11 @@ by type or search in the side panel, double-click or drag an entry into a lesson
 table row, or type `/` inside any lesson-table body cell to get column-aware
 suggestions (`Time`, `Phase`, `Method`, `Social Form`) with keyboard navigation.
 
+<p align="center">
+  <img src="public/screenshot6.png" alt="Method bank side panel" width="220"><br>
+  <sub><b>Method bank panel:</b> filter across phases, social forms, and methods, read full descriptions, and insert directly into your lesson table.</sub>
+</p>
+
 **Mindmaps.** A node-based canvas for mapping out units or topics. Nodes have
 four-sided connection handles, support preset and custom hex colour pickers with
 automatic text-contrast adjustment, full undo/redo (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Y`),
@@ -159,10 +164,27 @@ internet.
 AI settings live in Settings → AI Features. Nothing AI-related is enabled by
 default, and disabling it leaves the rest of the app untouched.
 
-<p align="center">
-  <img src="public/screenshot5.png" alt="Local AI settings and model catalog" width="85%"><br>
-  <sub><b>Local AI catalog in Settings:</b> download GGUF models directly, check VRAM fit and translation quality badges, and switch models without leaving the app.</sub>
-</p>
+<table align="center">
+  <tr>
+    <td align="center" width="28%" rowspan="2">
+      <img src="public/screenshot7.png" alt="AI Chat side panel" width="200"><br>
+      <b>AI Chat panel</b><br>
+      <sub>Switch knowledge bases, toggle reasoning, launch the lesson generator, or start from one-click prompts.</sub>
+    </td>
+    <td align="center" width="72%">
+      <img src="public/screenshot8.png" alt="AI Lesson Draft generator window" width="100%"><br>
+      <b>AI lesson generator</b><br>
+      <sub>Generate a structured lesson draft from a topic, target class, duration, focus notes, and an attached subject knowledge base.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="72%">
+      <img src="public/screenshot5.png" alt="Local AI settings and model catalog" width="100%"><br>
+      <b>Local AI catalog in Settings</b><br>
+      <sub>Download GGUF models directly, check VRAM fit and translation quality badges, and switch models without leaving the app.</sub>
+    </td>
+  </tr>
+</table>
 
 ## Installation
 
