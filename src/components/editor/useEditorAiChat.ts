@@ -46,6 +46,7 @@ interface UseEditorAiChatParams {
   aiSystemPrompt: string;
   aiThinkingEnabled: boolean;
   aiTranslateTargetLanguage: string;
+  aiRagRerankEnabled: boolean;
   activeChatDb: string | null;
   activeChatGrade: string | null;
   activeChatTopic: string | null;
@@ -87,6 +88,7 @@ export function useEditorAiChat({
   aiSystemPrompt,
   aiThinkingEnabled,
   aiTranslateTargetLanguage,
+  aiRagRerankEnabled,
   activeChatDb,
   activeChatGrade,
   activeChatTopic,
@@ -461,6 +463,7 @@ export function useEditorAiChat({
               file: activeChatFile ?? null,
               query: userText,
               topK,
+              rerank: aiRagRerankEnabled,
             });
             const formattedRag = formatRagExcerpts(results, ragScopeLabel, ragTokenBudget);
             ragChunksRef.current = formattedRag.includedResults;
@@ -714,6 +717,7 @@ export function useEditorAiChat({
     aiTemperature,
     aiSystemPrompt,
     aiThinkingEnabled,
+    aiRagRerankEnabled,
     modelSupportsThinking,
     buildLessonContextText,
     chatInput,

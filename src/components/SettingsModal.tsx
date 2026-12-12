@@ -112,6 +112,15 @@ interface BenchmarkResultDto {
   tokensPerSec: number;
 }
 
+interface RerankerStatusDto {
+  downloaded: boolean;
+  state: string;
+  received: number;
+  total: number;
+  sizeOnDiskBytes: number;
+  error: string | null;
+}
+
 function engineBackendLabel(variant: string | null | undefined): string {
   if (!variant) return "CPU";
   if (variant.includes("metal")) return "Metal";
@@ -170,6 +179,8 @@ export function SettingsModal({ open, onClose }: Props) {
     setAiSystemPrompt,
     aiThinkingEnabled,
     setAiThinkingEnabled,
+    aiRagRerankEnabled,
+    setAiRagRerankEnabled,
     aiTranslateTargetLanguage,
     setAiTranslateTargetLanguage,
     showActionButtonLabels,
@@ -204,6 +215,8 @@ export function SettingsModal({ open, onClose }: Props) {
       setAiSystemPrompt: s.setAiSystemPrompt,
       aiThinkingEnabled: s.aiThinkingEnabled,
       setAiThinkingEnabled: s.setAiThinkingEnabled,
+      aiRagRerankEnabled: s.aiRagRerankEnabled,
+      setAiRagRerankEnabled: s.setAiRagRerankEnabled,
       aiTranslateTargetLanguage: s.aiTranslateTargetLanguage,
       setAiTranslateTargetLanguage: s.setAiTranslateTargetLanguage,
       showActionButtonLabels: s.showActionButtonLabels,
@@ -251,6 +264,7 @@ export function SettingsModal({ open, onClose }: Props) {
   const [v3Downloads, setV3Downloads] = useState<Record<string, DownloadProgressDto>>({});
   const [hardware, setHardware] = useState<HardwareInfoDto | null>(null);
   const [packProgress, setPackProgress] = useState<DownloadProgressDto | null>(null);
+  const [rerankerStatus, setRerankerStatus] = useState<RerankerStatusDto | null>(null);
   const [deletingModelId, setDeletingModelId] = useState<string | null>(null);
   const [benchmarking, setBenchmarking] = useState(false);
   const [benchmarkResult, setBenchmarkResult] = useState<BenchmarkResultDto | null>(null);
@@ -302,6 +316,12 @@ export function SettingsModal({ open, onClose }: Props) {
         if (alive) setPackProgress(p);
       } catch {
         /* pack commands unavailable */
+      }
+      try {
+        const r = await invoke<RerankerStatusDto>("ai_reranker_status");
+        if (alive) setRerankerStatus(r);
+      } catch {
+        /* reranker commands unavailable */
       }
     };
     void tick();
@@ -469,6 +489,40 @@ export function SettingsModal({ open, onClose }: Props) {
       await refreshAfterPackChange();
     } catch (e) {
       console.error("remove pack failed:", e);
+    }
+  };
+
+  const startRerankerDownload = async () => {
+    try {
+      const r = await invoke<RerankerStatusDto>("ai_reranker_download_start");
+      setRerankerStatus(r);
+    } catch (e) {
+      setRerankerStatus({
+        downloaded: false,
+        state: "failed",
+        received: 0,
+        total: 0,
+        sizeOnDiskBytes: 0,
+        error: String(e),
+      });
+    }
+  };
+
+  const cancelRerankerDownload = async () => {
+    try {
+      await invoke("ai_reranker_download_cancel");
+      setRerankerStatus(await invoke<RerankerStatusDto>("ai_reranker_status"));
+    } catch (e) {
+      console.error("cancel reranker download failed:", e);
+    }
+  };
+
+  const removeReranker = async () => {
+    try {
+      await invoke("ai_reranker_remove");
+      setRerankerStatus(await invoke<RerankerStatusDto>("ai_reranker_status"));
+    } catch (e) {
+      console.error("remove reranker failed:", e);
     }
   };
 
@@ -1010,6 +1064,74 @@ export function SettingsModal({ open, onClose }: Props) {
                     value={aiThinkingEnabled}
                     onChange={setAiThinkingEnabled}
                   />
+                  <ToggleRow
+                    label={t("settings.ai.ragReranker")}
+                    desc={t("settings.ai.ragRerankerDesc")}
+                    value={aiRagRerankEnabled}
+                    onChange={setAiRagRerankEnabled}
+                  />
+                  {(aiRagRerankEnabled || rerankerStatus?.downloaded || (rerankerStatus && ["queued", "downloading", "verifying"].includes(rerankerStatus.state))) && (
+                    <div
+                      className="mt-2 flex items-center gap-3 rounded-lg border px-3 py-2"
+                      style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[12.5px] font-medium text-[var(--tp-t-1)]">
+                          BAAI / BGE Reranker v2 M3
+                        </div>
+                        <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+                          {rerankerStatus?.downloaded
+                            ? t("settings.ai.ragRerankerInstalled")
+                            : t("settings.ai.ragRerankerNotDownloaded")}
+                        </div>
+                        {rerankerStatus?.error && rerankerStatus.state === "failed" && (
+                          <div className="text-[11px] text-red-400">{rerankerStatus.error}</div>
+                        )}
+                      </div>
+                      {rerankerStatus?.downloaded ? (
+                        <button
+                          className="tp-btn shrink-0 inline-flex items-center gap-1.5"
+                          title={t("settings.ai.ragRerankerRemove")}
+                          aria-label={t("settings.ai.ragRerankerRemove")}
+                          onClick={() => void removeReranker()}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      ) : rerankerStatus &&
+                        ["queued", "downloading", "verifying"].includes(rerankerStatus.state) ? (
+                        <div className="shrink-0 flex items-center gap-2">
+                          <div className="w-24 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--tp-bg-1)" }}>
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${rerankerStatus.total > 0 ? Math.min(100, Math.round((rerankerStatus.received / rerankerStatus.total) * 100)) : 0}%`,
+                                background: "var(--tp-accent)",
+                              }}
+                            />
+                          </div>
+                          <span className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+                            {rerankerStatus.state === "verifying"
+                              ? t("settings.aiV3.verifying")
+                              : `${rerankerStatus.total > 0 ? Math.min(100, Math.round((rerankerStatus.received / rerankerStatus.total) * 100)) : 0}%`}
+                          </span>
+                          <button
+                            className="tp-btn"
+                            onClick={() => void cancelRerankerDownload()}
+                          >
+                            {t("settings.aiV3.cancel")}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          className="tp-btn shrink-0 inline-flex items-center gap-1.5"
+                          onClick={() => void startRerankerDownload()}
+                        >
+                          <HardDriveDownload className="w-3.5 h-3.5" />
+                          {t("settings.ai.ragRerankerDownload")}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </Section>
 
                 <Section title={t("settings.ai.modelRouting")}>

@@ -683,7 +683,11 @@ pub fn run() {
             ai::downloader::ai_engine_pack_status,
             ai::downloader::ai_engine_pack_start,
             ai::downloader::ai_engine_pack_cancel,
-            ai::downloader::ai_engine_pack_remove
+            ai::downloader::ai_engine_pack_remove,
+            ai::reranker::ai_reranker_status,
+            ai::reranker::ai_reranker_download_start,
+            ai::reranker::ai_reranker_download_cancel,
+            ai::reranker::ai_reranker_remove
         ])
         .manage(ai::AiState::new())
         .setup(|app| {

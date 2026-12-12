@@ -164,6 +164,7 @@ export interface UISettings {
   aiSystemPrompt: string;
   aiThinkingEnabled: boolean;
   aiTranslateTargetLanguage: string;
+  aiRagRerankEnabled: boolean;
   trashAutoClearDays: number | null;
   language: "en" | "de";
 }
@@ -233,6 +234,7 @@ export interface AiSlice {
   aiSystemPrompt: string;
   aiThinkingEnabled: boolean;
   aiTranslateTargetLanguage: string;
+  aiRagRerankEnabled: boolean;
   subjectDatabases: SubjectDbInfo[];
   activeChatDb: string | null;
   activeChatGrade: string | null;
@@ -258,6 +260,7 @@ export interface AiSlice {
   setAiSystemPrompt: (prompt: string) => void;
   setAiThinkingEnabled: (enabled: boolean) => void;
   setAiTranslateTargetLanguage: (language: string) => void;
+  setAiRagRerankEnabled: (enabled: boolean) => void;
 }
 
 export interface VaultSlice {

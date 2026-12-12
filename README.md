@@ -150,8 +150,9 @@ internet.
   organized by subject, grade/class, and topic. They're chunked and embedded
   locally (**IBM Granite Embedding 311M Multilingual R2**, CPU) and stored in a
   single SQLite index per vault combining dense vector similarity with FTS keyword
-  search. Chat answers cite the source file and page number, and you can scope
-  queries to a subject, grade, topic, or individual PDF.
+  search (with an optional CPU **Enhanced RAG Reranker** powered by **BAAI BGE
+  Reranker v2 M3** in Settings). Chat answers cite the source file and page
+  number, and you can scope queries to a subject, grade, topic, or individual PDF.
 - **Lesson drafts.** The sparkle button in the chat panel generates a structured
   lesson table from a topic, duration, and any attached knowledge-base scope.
 - **CUDA (optional).** On NVIDIA machines a separate acceleration pack can be
@@ -264,6 +265,7 @@ licenses.
 - Embedding: **IBM Granite Embedding 311M Multilingual R2** (Apache 2.0). Its
   tokenizer derives from the Gemma 3 tokenizer and is subject to the
   [Gemma Terms of Use](https://ai.google.dev/gemma/terms).
+- Reranker (optional): **BAAI BGE Reranker v2 M3** (`onnx-community/bge-reranker-v2-m3-ONNX`, Apache 2.0).
 - Engine: [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT).
 
 See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for the details.

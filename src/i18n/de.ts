@@ -703,6 +703,13 @@
       persistChatsDesc: "KI-Chat-Verlauf über Editorsitzungen hinweg behalten.",
       thinkingMode: "Denkmodus",
       thinkingModeDesc: "Denkprozesse von unterstützten Reasoning-Modellen anfordern.",
+      ragReranker: "Erweiterter RAG-Reranker",
+      ragRerankerDesc:
+        "Bewertet Treffer aus Wissensdatenbanken auf der CPU mit BGE Reranker v2 M3 (~588 MB int8 ONNX, Apache 2.0) neu, ohne den Vault-Index zu verändern.",
+      ragRerankerInstalled: "Heruntergeladen und im Arbeitsspeicher bereit",
+      ragRerankerNotDownloaded: "Noch nicht heruntergeladen (Download per Klick oder bei der ersten Suche)",
+      ragRerankerDownload: "Reranker laden",
+      ragRerankerRemove: "Reranker entfernen",
       modelRouting: "Modell-Routing",
       chatModel: "Chat-Modell",
       rewriteTranslateModel: "Überarbeitungs- + Übersetzungsmodell",

@@ -3,7 +3,7 @@ pub mod chunk;
 pub mod store_sqlite;
 mod scan;
 
-use crate::ai::embeddings;
+use crate::ai::{embeddings, reranker};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -564,6 +564,7 @@ pub async fn subject_db_delete_file(
 // ── subject_db_query ─────────────────────────────────────────
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn subject_db_query(
     vault_path: String,
     subject: String,
@@ -572,6 +573,7 @@ pub async fn subject_db_query(
     file: Option<String>,
     query: String,
     top_k: u32,
+    rerank: Option<bool>,
 ) -> Result<Vec<ScoredChunk>, String> {
     let vault_path = crate::validated_vault_path(&vault_path)?
         .to_string_lossy()
@@ -582,6 +584,12 @@ pub async fn subject_db_query(
     let file = file.map(|f| validate_segment(&f, "filename")).transpose()?;
 
     let top_k = top_k.clamp(1, 50) as usize;
+    let rerank_enabled = rerank.unwrap_or(false);
+    let candidate_k = if rerank_enabled {
+        reranker::candidate_pool_size(top_k)
+    } else {
+        top_k * 2
+    };
 
     let db_path = store_sqlite::checked_db_path(&vault_path)?;
     if !db_path.exists() {
@@ -606,6 +614,7 @@ pub async fn subject_db_query(
     let norm = query_emb.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
     let query_vec: Vec<f32> = query_emb.iter().map(|x| x / norm).collect();
 
+    let fts_query = query.clone();
     let (dense, fts) = crate::ai::client::run_blocking(move || {
         let conn = store_sqlite::open(&vault_path)?;
         store_sqlite::assert_embedder(&conn, embeddings::EMBEDDER_ID)?;
@@ -616,7 +625,7 @@ pub async fn subject_db_query(
             topic.as_deref(),
             file.as_deref(),
             &query_vec,
-            top_k * 2,
+            candidate_k,
         )?;
         let fts = store_sqlite::fts_search(
             &conn,
@@ -624,15 +633,28 @@ pub async fn subject_db_query(
             grade.as_deref(),
             topic.as_deref(),
             file.as_deref(),
-            &query,
-            top_k * 2,
+            &fts_query,
+            candidate_k,
         )?;
         Ok((dense, fts))
     })
     .await?;
-    let fused = store_sqlite::fuse(dense, fts, top_k);
 
-    Ok(fused
+    let final_rows = if rerank_enabled {
+        let candidates = store_sqlite::fuse(dense, fts, candidate_k);
+        if candidates.is_empty() {
+            candidates
+        } else {
+            crate::ai::client::run_blocking(move || {
+                Ok(reranker::rerank_rows_or_fallback(app, &query, candidates, top_k))
+            })
+            .await?
+        }
+    } else {
+        store_sqlite::fuse(dense, fts, top_k)
+    };
+
+    Ok(final_rows
         .into_iter()
         .map(|s| ScoredChunk {
             id: s.row.chunk_id.to_string(),

@@ -131,6 +131,10 @@ describe("aiSlice reducers", () => {
     store.getState().setAiV3ContextSize(12345);
     expect(store.getState().aiV3ContextSize).toBeNull();
 
+    expect(store.getState().aiRagRerankEnabled).toBe(false);
+    store.getState().setAiRagRerankEnabled(true);
+    expect(store.getState().aiRagRerankEnabled).toBe(true);
+
     store.getState().setActiveChatDb("History");
     store.getState().setActiveChatGrade("9a");
     store.getState().setActiveChatTopic("Rome");

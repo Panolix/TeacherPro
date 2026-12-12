@@ -4,7 +4,7 @@ import { Loader2, Sparkles, X } from "lucide-react";
 import type { Editor } from "@tiptap/react";
 import { useTranslation } from "../../i18n/useTranslation";
 import { SubjectDbPicker } from "./SubjectDbPicker";
-import type { SubjectDbInfo } from "../../store";
+import { useAppStore, type SubjectDbInfo } from "../../store";
 import type { MethodBankItem } from "../../utils/methodBank";
 import { resolveDraftTitle } from "../../utils/draftTitle";
 
@@ -88,6 +88,7 @@ export function DraftGeneratorDialog({
   numCtx,
 }: Props) {
   const { t } = useTranslation();
+  const aiRagRerankEnabled = useAppStore((s) => s.aiRagRerankEnabled);
   const [topic, setTopic] = useState(defaultTopic);
   const [grade, setGrade] = useState(defaultGrade);
   const [duration, setDuration] = useState(45);
@@ -147,6 +148,7 @@ export function DraftGeneratorDialog({
             file: dbFile ?? null,
             query: `${topic.trim()} ${focus.trim()}`.trim(),
             topK: 6,
+            rerank: aiRagRerankEnabled,
           });
           if (chunks && chunks.length > 0) {
             const parts = chunks.map(

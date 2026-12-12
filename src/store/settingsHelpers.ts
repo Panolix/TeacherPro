@@ -99,6 +99,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   aiSystemPrompt: "",
   aiThinkingEnabled: true,
   aiTranslateTargetLanguage: "English",
+  aiRagRerankEnabled: false,
   trashAutoClearDays: 30,
   language: "de",
 };
@@ -159,6 +160,10 @@ export function normalizeUiSettings(raw: Partial<UISettings> | null | undefined)
       typeof source.aiTranslateTargetLanguage === "string" && source.aiTranslateTargetLanguage.trim()
         ? source.aiTranslateTargetLanguage
         : DEFAULT_UI_SETTINGS.aiTranslateTargetLanguage,
+    aiRagRerankEnabled:
+      typeof source.aiRagRerankEnabled === "boolean"
+        ? source.aiRagRerankEnabled
+        : DEFAULT_UI_SETTINGS.aiRagRerankEnabled,
     trashAutoClearDays:
       source.trashAutoClearDays === null
         ? null
@@ -200,6 +205,7 @@ export function applyUiSettingsToState(settings: UISettings): Partial<AppState> 
     aiSystemPrompt: settings.aiSystemPrompt,
     aiThinkingEnabled: settings.aiThinkingEnabled,
     aiTranslateTargetLanguage: settings.aiTranslateTargetLanguage,
+    aiRagRerankEnabled: settings.aiRagRerankEnabled,
     trashAutoClearDays: settings.trashAutoClearDays,
     language: settings.language,
   };

@@ -702,6 +702,13 @@
       persistChatsDesc: "Keep AI chat history across editor sessions.",
       thinkingMode: "Thinking Mode",
       thinkingModeDesc: "Request thinking traces from supported reasoning models.",
+      ragReranker: "Enhanced RAG Reranker",
+      ragRerankerDesc:
+        "Re-score knowledge-base passages on CPU with BGE Reranker v2 M3 (~588 MB int8 ONNX, Apache 2.0) without modifying vault indexes.",
+      ragRerankerInstalled: "Downloaded and ready on CPU RAM",
+      ragRerankerNotDownloaded: "Not downloaded yet (downloads on click or first knowledge-base query)",
+      ragRerankerDownload: "Download reranker",
+      ragRerankerRemove: "Remove reranker",
       modelRouting: "Model Routing",
       chatModel: "Chat Model",
       rewriteTranslateModel: "Rewrite + Translate Model",

@@ -9,6 +9,7 @@ pub mod embeddings;
 pub mod engine;
 pub mod hardware;
 mod http_download;
+pub mod reranker;
 mod stream;
 
 use std::collections::HashMap;

@@ -12,6 +12,7 @@ export const createAiSlice: AppSlice<AiSlice> = (set) => ({
   aiSystemPrompt: DEFAULT_UI_SETTINGS.aiSystemPrompt,
   aiThinkingEnabled: DEFAULT_UI_SETTINGS.aiThinkingEnabled,
   aiTranslateTargetLanguage: DEFAULT_UI_SETTINGS.aiTranslateTargetLanguage,
+  aiRagRerankEnabled: DEFAULT_UI_SETTINGS.aiRagRerankEnabled,
   subjectDatabases: [],
   aiStatusMessage: null,
   activeChatDb: null,
@@ -63,6 +64,10 @@ export const createAiSlice: AppSlice<AiSlice> = (set) => ({
   setAiTranslateTargetLanguage: (language) => {
     set({ aiTranslateTargetLanguage: language });
     void persistUiSettings({ aiTranslateTargetLanguage: language });
+  },
+  setAiRagRerankEnabled: (enabled) => {
+    set({ aiRagRerankEnabled: enabled });
+    void persistUiSettings({ aiRagRerankEnabled: enabled });
   },
 
   setSubjectDatabases: (dbs) => {

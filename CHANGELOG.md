@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.14.5] - 2026-12-12
+
+### Added
+- Optional **Enhanced RAG Reranker** (`aiRagRerankEnabled`, off by default) in **Settings → AI Features → AI Runtime**, powered by **BAAI/bge-reranker-v2-m3** (`onnx-community/bge-reranker-v2-m3-ONNX`, int8 ONNX, Apache 2.0) running strictly on CPU RAM via `fastembed::TextRerank` without altering `<vault>/SubjectDBs/index.db`.
+- Expanded hybrid candidate fetch (`candidate_pool_size` `(top_k * 4).clamp(24, 64)`) and cross-encoder re-scoring with offline RRF fallback in `subject_db_query`, wired into both Lesson AI Chat and the AI Lesson Generator.
+- Resumable, SHA-256-verified weight download, progress bar, cancel, and uninstall commands (`ai_reranker_status`, `ai_reranker_download_start`, `ai_reranker_download_cancel`, `ai_reranker_remove`) in `src-tauri/src/ai/reranker.rs`.
+
 ## [2.14.4] - 2026-12-12
 
 ### Changed
