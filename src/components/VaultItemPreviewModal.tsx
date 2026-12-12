@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import type { JSONContent } from "@tiptap/react";
 import { FileText, Network, Calendar, Users, Clock, MapPin, BookOpen } from "lucide-react";
 import { join } from "@tauri-apps/api/path";
 import { exists, readTextFile } from "@tauri-apps/plugin-fs";
@@ -34,7 +35,7 @@ function sanitizeHighlightColor(value: unknown): string {
   return "#fbbf24";
 }
 
-function renderTipTapContent(content: any): string {
+function renderTipTapContent(content: JSONContent | JSONContent[] | undefined): string {
   if (!content || typeof content !== "object") return "";
   
   if (Array.isArray(content)) {
@@ -315,25 +316,35 @@ export function VaultItemPreviewModal({
 }
 
 // Read-only mindmap preview component
-function MindmapPreview({ nodes, edges }: { nodes: any[]; edges: any[] }) {
+function MindmapPreview({
+  nodes,
+  edges,
+}: {
+  nodes: MindmapData["nodes"];
+  edges: MindmapData["edges"];
+}) {
   const { t } = useTranslation();
   const [rfNodes, setRfNodes] = useState<Node[]>([]);
   const [rfEdges, setRfEdges] = useState<Edge[]>([]);
 
   useEffect(() => {
     // Convert mindmap data to ReactFlow format
-    const convertedNodes: Node[] = (nodes || []).map((n: any) => {
-      const savedStyle =
+    const convertedNodes: Node[] = (nodes || []).map((n) => {
+      const dataObj = (n.data && typeof n.data === "object" ? n.data : {}) as {
+        label?: unknown;
+        style?: CSSProperties & { backgroundColor?: string };
+      };
+      const savedStyle: CSSProperties & { backgroundColor?: string } =
         n.style && typeof n.style === "object"
           ? n.style
-          : n.data?.style && typeof n.data.style === "object"
-            ? n.data.style
+          : dataObj.style && typeof dataObj.style === "object"
+            ? dataObj.style
             : {};
       return {
         id: n.id || String(Math.random()),
         position: { x: n.position?.x || 0, y: n.position?.y || 0 },
         data: {
-          label: n.data?.label || t("mindmap.newIdea"),
+          label: typeof dataObj.label === "string" && dataObj.label ? dataObj.label : t("mindmap.newIdea"),
           style: savedStyle,
         },
         style: {
@@ -351,17 +362,17 @@ function MindmapPreview({ nodes, edges }: { nodes: any[]; edges: any[] }) {
       };
     });
 
-    const convertedEdges: Edge[] = (edges || []).map((e: any) => ({
-      id: e.id || `${e.source}-${e.target}`,
-      source: e.source,
-      target: e.target,
+    const convertedEdges: Edge[] = (edges || []).map((e) => ({
+      id: e.id || `${e.source ?? ""}-${e.target ?? ""}`,
+      source: e.source ?? "",
+      target: e.target ?? "",
       style: { stroke: "#60a5fa", strokeWidth: 2 },
       type: "smoothstep",
     }));
 
     setRfNodes(convertedNodes);
     setRfEdges(convertedEdges);
-  }, [nodes, edges]);
+  }, [nodes, edges, t]);
 
   if (rfNodes.length === 0) {
     return (

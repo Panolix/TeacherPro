@@ -10,7 +10,7 @@ export interface SubjectDbScope {
   file: string | null;
 }
 
-export const EMPTY_SCOPE: SubjectDbScope = {
+const EMPTY_SCOPE: SubjectDbScope = {
   subject: null,
   grade: null,
   topic: null,

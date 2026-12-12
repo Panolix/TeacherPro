@@ -1,3 +1,5 @@
+import type { JSONContent } from "@tiptap/react";
+import type { Edge as FlowEdge, Node as FlowNode } from "@xyflow/react";
 import type { DirEntry } from "@tauri-apps/plugin-fs";
 import type { StateCreator } from "zustand";
 
@@ -22,13 +24,13 @@ export interface LessonData {
   id?: string;
   metadata: LessonMetadata;
   notes?: string;
-  content: any; // TipTap JSON
+  content: JSONContent;
 }
 
 export interface MindmapData {
   version: 1;
-  nodes: any[];
-  edges: any[];
+  nodes: FlowNode[];
+  edges: FlowEdge[];
 }
 
 export interface MaterialEntry {
@@ -354,7 +356,7 @@ export interface EditorSlice {
   deleteLesson: (fileName: string) => Promise<void>;
   renameLesson: (oldFileName: string, newName: string) => Promise<void>;
   saveActiveLesson: (
-    content: any,
+    content: JSONContent,
     metadata?: Partial<LessonMetadata>,
     notes?: string,
     options?: SaveLessonOptions,
@@ -375,7 +377,7 @@ export interface EditorSlice {
   createNewMindmap: (subFolder?: string) => Promise<void>;
   deleteMindmap: (fileName: string) => Promise<void>;
   renameMindmap: (oldFileName: string, newName: string) => Promise<void>;
-  saveActiveMindmap: (nodes: any[], edges: any[]) => Promise<void>;
+  saveActiveMindmap: (nodes: FlowNode[], edges: FlowEdge[]) => Promise<void>;
   /**
    * Write a complete mindmap payload to an explicit path without touching the
    * active-document state. Used by the MindmapView switch/unmount/close
@@ -384,8 +386,8 @@ export interface EditorSlice {
    */
   saveMindmapAtPath: (
     filePath: string,
-    nodes: any[],
-    edges: any[],
+    nodes: FlowNode[],
+    edges: FlowEdge[],
     options?: { silent?: boolean },
   ) => Promise<boolean>;
   openMindmap: (fileName: string) => Promise<void>;

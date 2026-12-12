@@ -1,10 +1,12 @@
+import type { Editor as TipTapEditor } from "@tiptap/react";
+
 /**
  * Clicks in the whitespace above/below the text resolve to a position
  * *between* blocks. Inserting at such a position implicitly wraps inline
  * content in a fresh paragraph (appearing one line away from the click), so
  * snap the selection into the nearest text block first.
  */
-export const snapSelectionInsideTextblock = (instance: any) => {
+export const snapSelectionInsideTextblock = (instance: TipTapEditor) => {
   const { selection } = instance.state;
   if (selection.$from.parent.isTextblock) {
     return;

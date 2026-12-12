@@ -24,14 +24,14 @@ export function t(lang: string, key: string, params?: Record<string, string | nu
   return result;
 }
 
-function resolveKey(obj: Record<string, any>, key: string): unknown {
+function resolveKey(obj: Record<string, unknown>, key: string): unknown {
   const parts = key.split(".");
-  let current: any = obj;
+  let current: unknown = obj;
   for (const part of parts) {
     if (current === undefined || current === null || typeof current !== "object") {
       return undefined;
     }
-    current = current[part];
+    current = (current as Record<string, unknown>)[part];
   }
   return current;
 }

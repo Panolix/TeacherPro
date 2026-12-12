@@ -15,7 +15,7 @@
     "verify:typography": "node scripts/verify-typography.mjs",
     "verify:capabilities": "node scripts/verify-capabilities.mjs",
     "test": "vitest run",
-    "lint": "eslint src",
+    "lint": "eslint src --max-warnings=0",
     "qa:method-bank": "node scripts/method-bank-qa-checklist.mjs",
     "build:method-bank": "node scripts/build-method-bank.mjs",
     "fetch:engines": "node scripts/fetch-engines.mjs"

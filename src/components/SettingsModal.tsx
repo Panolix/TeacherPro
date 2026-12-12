@@ -15,6 +15,7 @@ import {
   Trash2,
   Gauge,
   Languages,
+  type LucideIcon,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -506,7 +507,7 @@ export function SettingsModal({ open, onClose }: Props) {
 
   if (!open) return null;
 
-  const TABS: Array<{ key: SettingsTab; label: string; icon: any }> = [
+  const TABS: Array<{ key: SettingsTab; label: string; icon: LucideIcon }> = [
     { key: "appearance", label: t("settings.tabs.appearance"), icon: SettingsIcon },
     { key: "lessons", label: t("settings.tabs.lessons"), icon: FileText },
     { key: "ai", label: t("settings.tabs.aiFeatures"), icon: Sparkles },

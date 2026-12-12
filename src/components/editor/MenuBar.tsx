@@ -1,3 +1,4 @@
+import type { Editor as TipTapEditor } from "@tiptap/react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   AlignCenter,
@@ -54,7 +55,7 @@ export const MenuBar = ({
   onTextColorChange,
   onUnderlineColorChange,
 }: {
-  editor: any;
+  editor: TipTapEditor | null;
   onInsertCustomTable: () => void;
   lastHighlightColor: string;
   lastTextColor: string | null;

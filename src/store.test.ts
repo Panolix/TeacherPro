@@ -119,7 +119,7 @@ describe("vault switching", () => {
 
   it("clears old mindmaps, knowledge selection, indexes, and recent entries", async () => {
     useAppStore.setState({
-      activeMindmapContent: { version: 1, nodes: [{ id: "old" }], edges: [] },
+      activeMindmapContent: { version: 1, nodes: [{ id: "old", position: { x: 0, y: 0 }, data: {} }], edges: [] },
       activeChatDb: "English", subjectDatabases: [{ subject: "English", files: [], grades: [] }],
       lessonSearchIndex: { "A.json": "old" }, recents: [{ type: "lesson", relativePath: "A.json", openedAt: 1 }],
     });
@@ -175,7 +175,7 @@ describe("lesson metadata", () => {
 
     await useAppStore.getState().openLesson("custom.json");
     const opened = useAppStore.getState().activeFileContent!;
-    expect(opened.content.content[0].content[0].text).toBe("My own title");
+    expect(opened.content.content?.[0]?.content?.[0]?.text).toBe("My own title");
   });
 
   it("drops the legacy default heading after leading empty paragraphs", async () => {

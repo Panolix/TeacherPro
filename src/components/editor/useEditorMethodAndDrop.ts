@@ -7,6 +7,14 @@ import type { MaterialDropPayload } from "../../utils/editorDnD";
 import { getMaterialDropPayload, hasMaterialDropData, hasMethodDropData } from "../../utils/editorDnD";
 import type { MethodBankItem, MethodBankType, MethodDropPayload } from "../../utils/methodBank";
 import { getMethodDropPayload, parseMethodBankSeed } from "../../utils/methodBank";
+import {
+  clampSlashMenuPosition,
+  getSelectionMethodColumnType,
+  getSlashSuggestionsForType,
+  isSelectionInLessonTableBody,
+  resolveCurrentRowColumnInsertPos,
+  resolveEditorDropTarget,
+} from "./methodDropHelpers";
 import type { SlashMenuState } from "./SlashMethodMenu";
 
 interface UseEditorMethodAndDropParams {
@@ -19,6 +27,12 @@ interface UseEditorMethodAndDropParams {
   setPendingMaterialDrop: (drop: PendingMaterialDropRef | null) => void;
   logDebug: (source: string, action: string, detail?: string) => void;
 }
+
+const TARGET_COLUMN_BY_METHOD_TYPE: Record<MethodBankType, number> = {
+  phase: 1,
+  method: 2,
+  socialForm: 3,
+};
 
 /**
  * Manages method-bank loading, table slash-command completion, and drag-and-drop
@@ -82,122 +96,10 @@ export function useEditorMethodAndDrop({
   }, [language, t]);
 
   const getSlashSuggestions = useCallback(
-    (requiredType: string, query: string): MethodBankItem[] => {
-      if (requiredType === "time") {
-        const allTimes = [
-          "5 min", "10 min", "15 min", "20 min", "25 min", "30 min",
-          "35 min", "40 min", "45 min", "50 min", "55 min", "60 min",
-        ];
-        const normalizedQuery = query.trim().toLowerCase();
-        const filtered = normalizedQuery
-          ? allTimes.filter((time) => time.includes(normalizedQuery))
-          : allTimes;
-        return filtered.slice(0, 12).map((time) => ({
-          id: `time-${time.replace(/\s/g, "")}`,
-          type: "method" as MethodBankType,
-          title: time,
-          summary: "",
-          description: "",
-          duration: time,
-        }));
-      }
-      const normalizedQuery = query.trim().toLowerCase();
-      return methodBankItems
-        .filter((entry) => {
-          if (entry.type !== requiredType) {
-            return false;
-          }
-          if (!normalizedQuery) {
-            return true;
-          }
-          return (
-            entry.title.toLowerCase().includes(normalizedQuery) ||
-            entry.summary.toLowerCase().includes(normalizedQuery) ||
-            entry.description.toLowerCase().includes(normalizedQuery)
-          );
-        })
-        .slice(0, 30);
-    },
+    (requiredType: string, query: string): MethodBankItem[] =>
+      getSlashSuggestionsForType(methodBankItems, requiredType, query),
     [methodBankItems],
   );
-
-  const isSelectionInsideLessonTableBodyRow = useCallback((): boolean => {
-    if (!editor) {
-      return false;
-    }
-
-    const { $from } = editor.state.selection;
-    let cellDepth = -1;
-    for (let depth = $from.depth; depth >= 0; depth -= 1) {
-      const nodeName = $from.node(depth).type.name;
-      if (nodeName === "tableCell" || nodeName === "tableHeader") {
-        cellDepth = depth;
-        break;
-      }
-    }
-
-    if (cellDepth < 2) {
-      return false;
-    }
-
-    if ($from.node(cellDepth).type.name !== "tableCell") {
-      return false;
-    }
-
-    const rowDepth = cellDepth - 1;
-    const tableDepth = rowDepth - 1;
-    if ($from.node(rowDepth).type.name !== "tableRow" || $from.node(tableDepth).type.name !== "table") {
-      return false;
-    }
-
-    const rowIndex = $from.index(tableDepth);
-    return rowIndex > 0;
-  }, [editor]);
-
-  const getSelectionMethodType = useCallback((): MethodBankType | "time" | null => {
-    if (!editor) {
-      return null;
-    }
-
-    const { $from } = editor.state.selection;
-    let cellDepth = -1;
-    for (let depth = $from.depth; depth >= 0; depth -= 1) {
-      const nodeName = $from.node(depth).type.name;
-      if (nodeName === "tableCell" || nodeName === "tableHeader") {
-        cellDepth = depth;
-        break;
-      }
-    }
-
-    if (cellDepth < 2) {
-      return null;
-    }
-
-    // Exclude table header cells and only allow slash menu in body cells.
-    if ($from.node(cellDepth).type.name !== "tableCell") {
-      return null;
-    }
-
-    const rowDepth = cellDepth - 1;
-    const tableDepth = rowDepth - 1;
-    if ($from.node(rowDepth).type.name !== "tableRow" || $from.node(tableDepth).type.name !== "table") {
-      return null;
-    }
-
-    // Exclude the first (header) row.
-    const rowIndex = $from.index(tableDepth);
-    if (rowIndex === 0) {
-      return null;
-    }
-
-    const cellIndex = $from.index(rowDepth);
-    if (cellIndex === 0) return "time";
-    if (cellIndex === 1) return "phase";
-    if (cellIndex === 2) return "method";
-    if (cellIndex === 3) return "socialForm";
-
-    return null;
-  }, [editor]);
 
   const insertMethodFromSlash = useCallback(
     (entry: MethodBankItem) => {
@@ -232,7 +134,7 @@ export function useEditorMethodAndDrop({
       return;
     }
 
-    const requiredType = getSelectionMethodType();
+    const requiredType = getSelectionMethodColumnType(editor.state);
     if (!requiredType) {
       setSlashMenu(null);
       return;
@@ -256,6 +158,12 @@ export function useEditorMethodAndDrop({
     const slashFrom = from - query.length - 1;
     const slashTo = from;
     const coords = editor.view.coordsAtPos(from);
+    const { x, y } = clampSlashMenuPosition(
+      coords.left,
+      coords.bottom,
+      window.innerWidth,
+      window.innerHeight,
+    );
 
     setSlashMenu((previous) => {
       const sameAnchor =
@@ -268,13 +176,13 @@ export function useEditorMethodAndDrop({
         query,
         from: slashFrom,
         to: slashTo,
-        x: coords.left,
-        y: coords.bottom + 6,
+        x,
+        y,
         requiredType,
         selectedIndex: sameAnchor ? previous.selectedIndex : 0,
       };
     });
-  }, [editor, getSelectionMethodType, methodBankItems.length]);
+  }, [editor, methodBankItems.length]);
 
   useEffect(() => {
     if (!editor) {
@@ -301,9 +209,7 @@ export function useEditorMethodAndDrop({
       return;
     }
 
-    // Capture the DOM node now: the cleanup runs while the editor may already
-    // have been destroyed (React StrictMode remount, document switch), and
-    // `editor.view` throws once the view is unmounted.
+    // Capture the DOM node now: cleanup may run after editor unmount.
     let dom: HTMLElement | null = null;
     try {
       dom = editor.view.dom as HTMLElement;
@@ -425,114 +331,20 @@ export function useEditorMethodAndDrop({
         return false;
       }
 
-      const getCurrentRowTargetInsertPos = (): number | null => {
-        const { selection, doc } = editor.state;
-        const { $from } = selection;
-
-        let rowDepth = -1;
-        for (let depth = $from.depth; depth >= 0; depth -= 1) {
-          if ($from.node(depth).type.name === "tableRow") {
-            rowDepth = depth;
-            break;
-          }
-        }
-
-        if (rowDepth < 1) {
-          return null;
-        }
-
-        const tableDepth = rowDepth - 1;
-        if ($from.node(tableDepth).type.name !== "table") {
-          return null;
-        }
-
-        const targetColumnByType: Record<MethodBankType, number> = {
-          phase: 1,
-          method: 2,
-          socialForm: 3,
-        };
-
-        const targetColumnIndex = targetColumnByType[payload.type];
-        const tableNode = $from.node(tableDepth);
-        const rowIndex = $from.index(tableDepth);
-        const rowNode = tableNode.child(rowIndex);
-        if (!rowNode || rowNode.childCount <= targetColumnIndex) {
-          return null;
-        }
-
-        const tableStart = $from.start(tableDepth);
-        let rowStart = tableStart;
-        for (let currentRowIndex = 0; currentRowIndex < rowIndex; currentRowIndex += 1) {
-          rowStart += tableNode.child(currentRowIndex).nodeSize;
-        }
-
-        let cellStart = rowStart + 1;
-        for (let cellIndex = 0; cellIndex < targetColumnIndex; cellIndex += 1) {
-          cellStart += rowNode.child(cellIndex).nodeSize;
-        }
-
-        const cellNode = rowNode.child(targetColumnIndex);
-        const insertPos = cellStart + cellNode.content.size;
-        if (insertPos < 0 || insertPos > doc.content.size + 1) {
-          return null;
-        }
-
-        return insertPos;
-      };
-
-      const inferInsideTableCell = (pos: number): boolean => {
-        const resolvedPos = editor.state.doc.resolve(pos);
-        for (let depth = resolvedPos.depth; depth > 0; depth -= 1) {
-          const nodeName = resolvedPos.node(depth).type.name;
-          if (nodeName === "tableCell" || nodeName === "tableHeader") {
-            return true;
-          }
-        }
-        return false;
-      };
-
-      let targetPos = editor.state.selection.from;
-      let isInsideTableCell = false;
-
-      const preferredTargetPos = getCurrentRowTargetInsertPos();
-      if (preferredTargetPos !== null) {
-        targetPos = preferredTargetPos;
-        isInsideTableCell = true;
-      }
-
-      if (preferredTargetPos === null && typeof clientX === "number" && typeof clientY === "number") {
-        const pointerTarget = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
-        const tableCellElement = pointerTarget?.closest("td,th");
-
-        if (tableCellElement && editor.view.dom.contains(tableCellElement)) {
-          const firstParagraph = tableCellElement.querySelector("p");
-          try {
-            if (firstParagraph) {
-              targetPos = editor.view.posAtDOM(firstParagraph, firstParagraph.childNodes.length);
-            } else {
-              targetPos = editor.view.posAtDOM(tableCellElement, 0);
-            }
-            isInsideTableCell = true;
-          } catch {
-            isInsideTableCell = false;
-          }
-        }
-
-        if (!isInsideTableCell) {
-          const coordsPos = editor.view.posAtCoords({ left: clientX, top: clientY });
-          if (coordsPos?.pos !== undefined) {
-            targetPos = coordsPos.pos;
-          }
-          isInsideTableCell = inferInsideTableCell(targetPos);
-        }
-      } else if (preferredTargetPos === null) {
-        isInsideTableCell = inferInsideTableCell(targetPos);
-      }
+      const rowTargetPos = resolveCurrentRowColumnInsertPos(
+        editor.state,
+        () => TARGET_COLUMN_BY_METHOD_TYPE[payload.type],
+      );
+      const { targetPos, isInsideTableCell } = resolveEditorDropTarget(
+        editor,
+        rowTargetPos,
+        clientX,
+        clientY,
+      );
 
       editor.chain().focus().setTextSelection(targetPos).run();
 
       const textToInsert = `${payload.title} `;
-
       logDebug(
         "editor",
         "method-drop-target",
@@ -582,7 +394,7 @@ export function useEditorMethodAndDrop({
 
   const handleInsertMethod = useCallback(
     (entry: MethodBankItem) => {
-      if (!isSelectionInsideLessonTableBodyRow()) {
+      if (!editor || !isSelectionInLessonTableBody(editor.state)) {
         logDebug("editor", "method-double-click-skipped", "cursor-not-inside-lesson-table-body-row");
         return;
       }
@@ -598,10 +410,10 @@ export function useEditorMethodAndDrop({
       const didInsert = insertMethodTextAtSelection(payload);
       if (didInsert) {
         logDebug("editor", "method-click-insert", `${entry.type}:${entry.title}`);
-        editor?.view.focus();
+        editor.view.focus();
       }
     },
-    [editor, insertMethodTextAtSelection, isSelectionInsideLessonTableBodyRow, logDebug],
+    [editor, insertMethodTextAtSelection, logDebug],
   );
 
   const insertMaterialLinkAtSelection = useCallback(
@@ -615,104 +427,16 @@ export function useEditorMethodAndDrop({
       }
 
       const fileName = payload.relativePath.split("/").pop() || payload.relativePath;
-
-      const getCurrentRowMaterialCellInsertPos = (): number | null => {
-        const { selection, doc } = editor.state;
-        const $from = selection.$from;
-
-        let rowDepth = -1;
-        for (let depth = $from.depth; depth >= 0; depth -= 1) {
-          if ($from.node(depth).type.name === "tableRow") {
-            rowDepth = depth;
-            break;
-          }
-        }
-
-        if (rowDepth < 1) {
-          return null;
-        }
-
-        const tableDepth = rowDepth - 1;
-        if ($from.node(tableDepth).type.name !== "table") {
-          return null;
-        }
-
-        const tableNode = $from.node(tableDepth);
-        const rowIndex = $from.index(tableDepth);
-        const rowNode = tableNode.child(rowIndex);
-        if (!rowNode || rowNode.childCount === 0) {
-          return null;
-        }
-
-        const materialColumnIndex = rowNode.childCount - 1;
-        const tableStart = $from.start(tableDepth);
-        let rowStart = tableStart;
-        for (let currentRowIndex = 0; currentRowIndex < rowIndex; currentRowIndex += 1) {
-          rowStart += tableNode.child(currentRowIndex).nodeSize;
-        }
-
-        let cellStart = rowStart + 1;
-        for (let cellIndex = 0; cellIndex < materialColumnIndex; cellIndex += 1) {
-          cellStart += rowNode.child(cellIndex).nodeSize;
-        }
-
-        const cellNode = rowNode.child(materialColumnIndex);
-        const insertPos = cellStart + cellNode.content.size;
-        if (insertPos < 0 || insertPos > doc.content.size + 1) {
-          return null;
-        }
-
-        return insertPos;
-      };
-
-      const inferInsideTableCell = (pos: number): boolean => {
-        const resolvedPos = editor.state.doc.resolve(pos);
-        for (let depth = resolvedPos.depth; depth > 0; depth -= 1) {
-          const nodeName = resolvedPos.node(depth).type.name;
-          if (nodeName === "tableCell" || nodeName === "tableHeader") {
-            return true;
-          }
-        }
-        return false;
-      };
-
-      let targetPos = editor.state.selection.from;
-      let isInsideTableCell = false;
-
-      const materialCellTargetPos = getCurrentRowMaterialCellInsertPos();
-      if (materialCellTargetPos !== null) {
-        targetPos = materialCellTargetPos;
-        isInsideTableCell = true;
-      }
-
-      if (materialCellTargetPos === null && typeof clientX === "number" && typeof clientY === "number") {
-        const pointerTarget = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
-        const tableCellElement = pointerTarget?.closest("td,th");
-
-        if (tableCellElement && editor.view.dom.contains(tableCellElement)) {
-          const firstParagraph = tableCellElement.querySelector("p");
-          try {
-            if (firstParagraph) {
-              targetPos = editor.view.posAtDOM(firstParagraph, firstParagraph.childNodes.length);
-            } else {
-              targetPos = editor.view.posAtDOM(tableCellElement, 0);
-            }
-            isInsideTableCell = true;
-          } catch {
-            isInsideTableCell = false;
-          }
-        }
-
-        if (!isInsideTableCell) {
-          const coordsPos = editor.view.posAtCoords({ left: clientX, top: clientY });
-          if (coordsPos?.pos !== undefined) {
-            targetPos = coordsPos.pos;
-          }
-          isInsideTableCell = inferInsideTableCell(targetPos);
-        }
-      } else if (materialCellTargetPos === null) {
-        isInsideTableCell = inferInsideTableCell(targetPos);
-      }
+      const materialRowTargetPos = resolveCurrentRowColumnInsertPos(
+        editor.state,
+        (cellCount) => cellCount - 1,
+      );
+      const { targetPos, isInsideTableCell } = resolveEditorDropTarget(
+        editor,
+        materialRowTargetPos,
+        clientX,
+        clientY,
+      );
 
       editor.chain().focus().setTextSelection(targetPos).run();
 
@@ -788,7 +512,6 @@ export function useEditorMethodAndDrop({
       logDebug("editor", "drop-payload", `${payload.relativePath} (${payload.itemType})`);
 
       const didInsert = insertMaterialLinkAtSelection(payload, clientX, clientY);
-
       if (!didInsert) {
         logDebug("editor", "drop-insert-failed", payload.relativePath);
         return false;
@@ -796,7 +519,6 @@ export function useEditorMethodAndDrop({
 
       logDebug("editor", "drop-insert-success", payload.relativePath);
       setDraggedMaterial(null);
-
       return true;
     },
     [draggedMaterial, editor, insertMaterialLinkAtSelection, setDraggedMaterial, logDebug],
@@ -804,11 +526,7 @@ export function useEditorMethodAndDrop({
 
   const handleEditorDrop = useCallback(
     (event: React.DragEvent) => {
-      if (!lessonEditorDragDropEnabled) {
-        return;
-      }
-
-      if (!editor) {
+      if (!lessonEditorDragDropEnabled || !editor) {
         return;
       }
 
@@ -823,28 +541,21 @@ export function useEditorMethodAndDrop({
       setIsEditorDropActive(false);
 
       if (isMethodDrop) {
-        const didInsertMethod = insertDroppedMethod(event.dataTransfer, event.clientX, event.clientY);
-        if (!didInsertMethod) {
+        if (!insertDroppedMethod(event.dataTransfer, event.clientX, event.clientY)) {
           logDebug("editor", "method-drop-react-handler-skip", "insertDroppedMethod returned false");
         }
         return;
       }
 
-      const didInsert = insertDroppedMaterial(event.dataTransfer, event.clientX, event.clientY);
-      if (!didInsert) {
+      if (!insertDroppedMaterial(event.dataTransfer, event.clientX, event.clientY)) {
         logDebug("editor", "drop-react-handler-skip", "insertDroppedMaterial returned false");
-        return;
       }
     },
     [draggedMaterial, draggedMethod, editor, insertDroppedMaterial, insertDroppedMethod, lessonEditorDragDropEnabled, logDebug],
   );
 
   useEffect(() => {
-    if (!editor) {
-      return;
-    }
-
-    if (!lessonEditorDragDropEnabled) {
+    if (!editor || !lessonEditorDragDropEnabled) {
       return;
     }
 
@@ -878,17 +589,14 @@ export function useEditorMethodAndDrop({
       setIsEditorDropActive(false);
 
       if (isMethodDrop) {
-        const didInsertMethod = insertDroppedMethod(event.dataTransfer, event.clientX, event.clientY);
-        if (!didInsertMethod) {
+        if (!insertDroppedMethod(event.dataTransfer, event.clientX, event.clientY)) {
           logDebug("editor", "method-drop-native-handler-skip", "insertDroppedMethod returned false");
         }
         return;
       }
 
-      const didInsert = insertDroppedMaterial(event.dataTransfer, event.clientX, event.clientY);
-      if (!didInsert) {
+      if (!insertDroppedMaterial(event.dataTransfer, event.clientX, event.clientY)) {
         logDebug("editor", "drop-native-handler-skip", "insertDroppedMaterial returned false");
-        return;
       }
     };
 
@@ -902,11 +610,7 @@ export function useEditorMethodAndDrop({
   }, [draggedMaterial, draggedMethod, editor, insertDroppedMaterial, insertDroppedMethod, lessonEditorDragDropEnabled, logDebug]);
 
   useEffect(() => {
-    if (!editor) {
-      return;
-    }
-
-    if (!lessonEditorDragDropEnabled) {
+    if (!editor || !lessonEditorDragDropEnabled) {
       return;
     }
 

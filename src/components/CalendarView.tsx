@@ -4,7 +4,7 @@ import { useEffect, useRef, useMemo, useState, useCallback, type ReactNode } fro
 import { ChevronLeft, ChevronRight, Plus, Trash2, CheckSquare, Square, GripVertical, Pencil, Clock, MapPin, Users } from "lucide-react";
 import { useTranslation } from "../i18n/useTranslation";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { useAppStore } from "../store";
+import { useAppStore, type MaterialEntry } from "../store";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "./ui/Button";
 import { IconButton } from "./ui/IconButton";
@@ -165,6 +165,8 @@ export function CalendarView() {
     [start],
   );
 
+  const startTime = start.getTime();
+
   useEffect(() => {
     // Reset selection when changing week to avoid accidental cross-week deletes.
     setSelectedLessons(new Set());
@@ -173,7 +175,7 @@ export function CalendarView() {
     setLessonDropIndicator(null);
     setIsDraggingLesson(false);
     setDraggingLesson(null);
-  }, [start.getTime()]);
+  }, [startTime]);
 
   // We could filter `lessonPlans` by date if we stored it in the filename,
   // but for a robust system we would actually load the JSONs. Since loading all JSONs
@@ -183,7 +185,7 @@ export function CalendarView() {
     const entries: { name: string; relativePath: string }[] = [];
     const seen = new Set<string>();
     // Walk lessonTree to get all lessons (root + nested folders)
-    const walk = (nodes: any[], parentPath: string) => {
+    const walk = (nodes: MaterialEntry[], parentPath: string) => {
       for (const n of nodes) {
         if (n.isDirectory) {
           walk(n.children || [], parentPath ? `${parentPath}/${n.name}` : n.name);

@@ -1,3 +1,5 @@
+import type { JSONContent } from "@tiptap/react";
+import type { Edge as FlowEdge, Node as FlowNode } from "@xyflow/react";
 import {
   readTextFile,
   rename,
@@ -217,7 +219,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
   },
 
   saveActiveLesson: async (
-    content: any,
+    content: JSONContent,
     updatedMetadata?: Partial<LessonMetadata>,
     updatedNotes?: string,
     options?: SaveLessonOptions,
@@ -624,7 +626,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
     }
   },
 
-  saveActiveMindmap: async (nodes: any[], edges: any[]) => {
+  saveActiveMindmap: async (nodes: FlowNode[], edges: FlowEdge[]) => {
     const { activeFilePath, vaultPath } = get();
     if (!activeFilePath || !vaultPath) return;
 
@@ -674,8 +676,8 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
 
   saveMindmapAtPath: async (
     filePath: string,
-    nodes: any[],
-    edges: any[],
+    nodes: FlowNode[],
+    edges: FlowEdge[],
     options?: { silent?: boolean },
   ): Promise<boolean> => {
     const { vaultPath } = get();

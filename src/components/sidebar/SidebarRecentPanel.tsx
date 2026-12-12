@@ -2,7 +2,7 @@ import { Trash2 } from "lucide-react";
 import type { RecentItem, VaultRoot } from "../../store";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { ContextMenuEntry } from "../ContextMenu";
-import { LessonIcon, MindmapIcon } from "./sidebarTreeSearch";
+import { LessonIcon, MindmapIcon } from "./SidebarIcons";
 
 interface SidebarRecentPanelProps {
   recents: RecentItem[];

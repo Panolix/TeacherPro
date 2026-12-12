@@ -1,6 +1,7 @@
 import { FileText, Search, Trash2, X } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
-import { LessonIcon, MindmapIcon, type SidebarSearchResult } from "./sidebarTreeSearch";
+import { LessonIcon, MindmapIcon } from "./SidebarIcons";
+import type { SidebarSearchResult } from "./sidebarTreeSearch";
 
 interface SidebarSearchPanelProps {
   searchQuery: string;

@@ -45,31 +45,6 @@ export type UnifiedNode = {
   isLastFile?: boolean;
 };
 
-export const LessonIcon = () => (
-  <svg className="w-4 h-4 shrink-0 text-green-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-    <polyline points="14 2 14 8 20 8" />
-  </svg>
-);
-
-export const MindmapIcon = () => (
-  <svg className="w-4 h-4 shrink-0 text-purple-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <circle cx="12" cy="12" r="3" />
-    <path d="M12 2v4M12 18v4" />
-  </svg>
-);
-
-export const FolderIcon = ({ expanded }: { expanded?: boolean }) =>
-  expanded ? (
-    <svg className="w-4 h-4 shrink-0 text-amber-500" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-    </svg>
-  ) : (
-    <svg className="w-4 h-4 shrink-0 text-amber-500" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2z" />
-    </svg>
-  );
-
 export const getVaultFolderPath = (relativePath: string): string => {
   const slash = relativePath.lastIndexOf("/");
   return slash >= 0 ? relativePath.slice(0, slash) : "";
@@ -122,9 +97,7 @@ export function buildUnifiedTreeData(
       if (e.isDirectory) {
         const existing = parentFolderMap.get(e.relativePath);
         if (existing) {
-          // Merge: ensure root list includes sourceRoot, recurse children
           if (!existing.roots.includes(sourceRoot)) existing.roots.push(sourceRoot);
-          // Build a child folder map for the existing node so nested merges work
           const childMap = new Map<string, UnifiedNode>();
           for (const c of existing.children) {
             if (c.isDirectory) childMap.set(c.relativePath, c);
@@ -159,8 +132,6 @@ export function buildUnifiedTreeData(
   walk(lessonTree, rootFiles, folderMap, "Lesson Plans", "lesson");
   walk(mindmapTree, rootFiles, folderMap, "Mindmaps", "mindmap");
 
-  // Folders stay first. Files use the saved per-folder order; unlisted files
-  // fall back to alphabetical order.
   const sortNode = (nodes: UnifiedNode[], folderPath: string) => {
     const order = vaultItemOrder[folderPath] ?? [];
     const orderIndex = new Map(order.map((key, index) => [key, index]));

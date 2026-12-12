@@ -1,4 +1,4 @@
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEditor, EditorContent, type Editor as TipTapEditor, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Table } from "@tiptap/extension-table";
 import { TableRow } from "@tiptap/extension-table-row";
@@ -283,7 +283,7 @@ export function Editor() {
   const lastSavedSnapshotRef = useRef<string>("");
 
   // -- Autosave machinery (ref-based, so typing no longer re-renders the tree) --
-  const editorRef = useRef<any>(null);
+  const editorRef = useRef<TipTapEditor | null>(null);
   const autosaveTimerRef = useRef<number | null>(null);
   // Even while the user is typing without a 1.8 s pause, force a save at
   // least this often so a crash cannot lose an unbounded editing session.
@@ -292,7 +292,7 @@ export function Editor() {
   // Latest document JSON, captured on every editor update. Lets the
   // switch/unmount flush read the outgoing document even after the editor
   // instance has been destroyed.
-  const latestDocJsonRef = useRef<any>(null);
+  const latestDocJsonRef = useRef<JSONContent | null>(null);
   // The vault path whose content the editor currently holds (set on load).
   const autosavePathRef = useRef<string | null>(null);
   // Stable document identity. A save-driven rename changes the path but not
@@ -508,7 +508,7 @@ export function Editor() {
   // switch/unmount flush, so both go through this builder.
   const buildAutosavePayload = useCallback(() => {
     const currentEditor = editorRef.current;
-    let json: any = null;
+    let json: JSONContent | null = null;
     if (currentEditor && !currentEditor.isDestroyed) {
       try {
         json = currentEditor.getJSON();
@@ -761,13 +761,17 @@ export function Editor() {
     return registerCloseFlusher(() => flushPendingAutosave());
   }, [flushPendingAutosave]);
 
+  const activeFileContentRef = useRef(activeFileContent);
+  activeFileContentRef.current = activeFileContent;
+
   // Deps intentionally exclude activeFileContent (matches the original
   // behavior): a save or a re-open of the already-active lesson replaces the
   // store object under the same path, and syncing then would revert unsaved
-  // editor edits. The closure still reads the latest activeFileContent on
-  // genuine path changes, which always update together.
+  // editor edits. The ref reads the latest activeFileContent on genuine path
+  // changes, which always update together.
   useEffect(() => {
-    if (!editor || !activeFileContent) {
+    const incomingLesson = activeFileContentRef.current;
+    if (!editor || !incomingLesson) {
       return;
     }
 
@@ -775,7 +779,7 @@ export function Editor() {
     // changes � a save updates activeFileContent under the same path, and
     // resetting then would drop a freshly armed autosave timer.
     if (autosavePathRef.current !== activeFilePath) {
-      const nextDocId = activeFileContent?.id ?? activeFilePath;
+      const nextDocId = incomingLesson.id ?? activeFilePath;
       const sameDocument =
         autosaveDocIdRef.current !== null && autosaveDocIdRef.current === nextDocId;
 
@@ -802,7 +806,7 @@ export function Editor() {
 
     try {
       const current = JSON.stringify(editor.getJSON());
-      const incoming = JSON.stringify(activeFileContent.content);
+      const incoming = JSON.stringify(incomingLesson.content);
       if (current === incoming) {
         return;
       }
@@ -810,8 +814,8 @@ export function Editor() {
       // Ignore comparison errors and force content sync below.
     }
 
-    editor.commands.setContent(activeFileContent.content, { emitUpdate: false });
-  }, [editor, activeFilePath, clearAutosaveTimer]);
+    editor.commands.setContent(incomingLesson.content, { emitUpdate: false });
+  }, [editor, activeFilePath, clearAutosaveTimer, setDocumentSaveState]);
 
   // Flush the outgoing lesson's pending edits on unmount (document switches
   // remount via MainContent's document key; save-driven renames stay mounted).
@@ -843,7 +847,7 @@ export function Editor() {
     return () => {
       editor.off("update", handleContentUpdate);
     };
-  }, [editor, scheduleAutosave]);
+  }, [editor, scheduleAutosave, setDocumentSaveState]);
 
   useEffect(() => {
     if (!editor || !activeFilePath || !activeFileContent) {
@@ -1099,6 +1103,7 @@ export function Editor() {
     subject,
     lessonNotes,
     setDocumentSaveState,
+    t,
   ]);
 
   useEffect(() => {

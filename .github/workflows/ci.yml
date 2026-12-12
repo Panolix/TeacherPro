@@ -46,7 +46,7 @@ jobs:
       - name: TypeScript check
         run: npx tsc --noEmit
 
-      - name: ESLint (warnings baseline)
+      - name: ESLint
         run: npm run lint
 
       - name: Rust clippy

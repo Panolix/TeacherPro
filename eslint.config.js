@@ -3,8 +3,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 
-// Baseline linting in warnings-only mode. The goal for now is to surface
-// hook/refresh/type issues without failing CI while the backlog is triaged.
+// Strict lint configuration enforced with --max-warnings=0 in package.json and CI.
 export default [
   {
     ignores: ["dist", "node_modules", "src-tauri", "mockups", "release-notes", "docs"],

@@ -401,15 +401,3 @@ function renderSubItem(entry: ContextMenuEntry, idx: number, onClose: () => void
     </div>
   );
 }
-
-// Hook for managing context menu state
-export function useContextMenu() {
-  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuEntry[] } | null>(null);
-  const open = (e: React.MouseEvent, items: ContextMenuEntry[]) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setMenu({ x: e.clientX + 6, y: e.clientY + 6, items });
-  };
-  const close = () => setMenu(null);
-  return { menu, open, close };
-}

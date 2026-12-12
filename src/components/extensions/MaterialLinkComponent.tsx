@@ -1,12 +1,12 @@
-import { Node, mergeAttributes } from "@tiptap/core";
-import { ReactNodeViewRenderer, NodeViewProps, NodeViewWrapper } from "@tiptap/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { NodeViewProps } from "@tiptap/react";
+import { NodeViewWrapper } from "@tiptap/react";
 import { File, ExternalLink, Trash2, Folder, Eye, FolderOpen } from "lucide-react";
 import { join } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
 import { exists, readFile, readTextFile } from "@tauri-apps/plugin-fs";
 import { createImageBlobUrl } from "../../utils/filePreview";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useAppStore } from "../../store";
 import { useTranslation } from "../../i18n/useTranslation";
 import { FilePreviewBody, PreviewDialog } from "../ui/PreviewDialog";
@@ -29,11 +29,11 @@ function clampMenuToViewport(
   };
 }
 
-const MaterialLinkComponent = (props: NodeViewProps) => {
+export function MaterialLinkComponent(props: NodeViewProps) {
   const { t } = useTranslation();
   const vaultPath = useAppStore((s) => s.vaultPath);
   const filePath = String(props.node.attrs.filePath ?? props.node.attrs.fileName ?? "");
-  const fileName = filePath ? filePath.split("/").pop() || filePath : t('editor.materialLink.material');
+  const fileName = filePath ? filePath.split("/").pop() || filePath : t("editor.materialLink.material");
   const itemType = props.node.attrs.itemType === "folder" ? "folder" : "file";
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewHtmlSrc, setPreviewHtmlSrc] = useState<string | null>(null);
@@ -63,9 +63,7 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
     };
 
     const onPointerDown = (e: MouseEvent) => {
-      // Don't close on right-click (contextmenu will handle opening)
       if (e.button === 2) return;
-      // Don't close if clicking inside the menu
       if (contextMenuRef.current?.contains(e.target as Element)) return;
       closeMenu();
     };
@@ -119,13 +117,13 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
     try {
       const isPresent = await exists(fullPath);
       if (!isPresent) {
-        alert(t('editor.materialLink.pathNotFound', { path: filePath }));
+        alert(t("editor.materialLink.pathNotFound", { path: filePath }));
         return;
       }
       await invoke("open_file_in_default_app", { path: fullPath });
     } catch (error) {
       console.error("Failed to open file", error);
-      alert(t('editor.materialLink.couldNotOpen'));
+      alert(t("editor.materialLink.couldNotOpen"));
     }
   };
 
@@ -136,13 +134,13 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
     try {
       const isPresent = await exists(fullPath);
       if (!isPresent) {
-        alert(t('editor.materialLink.pathNotFound', { path: filePath }));
+        alert(t("editor.materialLink.pathNotFound", { path: filePath }));
         return;
       }
       await invoke("reveal_item_in_file_manager", { path: fullPath });
     } catch (error) {
       console.error("Failed to reveal file", error);
-      alert(t('editor.materialLink.couldNotReveal'));
+      alert(t("editor.materialLink.couldNotReveal"));
     }
   };
 
@@ -161,13 +159,13 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
     try {
       const isPresent = await exists(fullPath);
       if (!isPresent) {
-        setPreviewError(t('editor.materialLink.pathNotFound', { path: filePath }));
+        setPreviewError(t("editor.materialLink.pathNotFound", { path: filePath }));
         setPreviewOpen(true);
         return;
       }
 
       if (!previewKind) {
-        setPreviewError(t('editor.materialLink.previewNotAvailable'));
+        setPreviewError(t("editor.materialLink.previewNotAvailable"));
         setPreviewOpen(true);
         return;
       }
@@ -194,7 +192,7 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
       setPreviewOpen(true);
     } catch (error) {
       console.error("Failed to preview file", error);
-      setPreviewError(t('editor.materialLink.couldNotLoadPreview'));
+      setPreviewError(t("editor.materialLink.couldNotLoadPreview"));
       setPreviewOpen(true);
     }
   };
@@ -230,7 +228,7 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
         }}
         className="inline-flex items-center gap-2 px-2.5 py-1.5 bg-[#222] border border-[#333] rounded-lg hover:border-[color:var(--tp-accent)] transition-all shadow-sm cursor-pointer"
         style={{ maxWidth: "min(24rem, 100%)" }}
-        title={t('editor.materialLink.tooltip', { name: filePath || fileName })}
+        title={t("editor.materialLink.tooltip", { name: filePath || fileName })}
       >
         {itemType === "folder" ? (
           <Folder className="w-4 h-4 shrink-0 text-[var(--tp-accent)]" />
@@ -254,15 +252,15 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
         >
           <button onClick={() => { closeContextMenu(); void handlePreview(); }}>
             <Eye className="w-4 h-4" />
-            <span style={{ flex: 1 }}>{t('editor.materialLink.contextMenuPreview')}</span>
+            <span style={{ flex: 1 }}>{t("editor.materialLink.contextMenuPreview")}</span>
           </button>
           <button onClick={() => { closeContextMenu(); void handleOpen(); }}>
             <ExternalLink className="w-4 h-4" />
-            <span style={{ flex: 1 }}>{t('editor.materialLink.contextMenuOpen')}</span>
+            <span style={{ flex: 1 }}>{t("editor.materialLink.contextMenuOpen")}</span>
           </button>
           <button onClick={() => { closeContextMenu(); void handleReveal(); }}>
             <FolderOpen className="w-4 h-4" />
-            <span style={{ flex: 1 }}>{t('editor.materialLink.contextMenuReveal')}</span>
+            <span style={{ flex: 1 }}>{t("editor.materialLink.contextMenuReveal")}</span>
           </button>
           <div className="h-px" />
           <button
@@ -270,7 +268,7 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
             className="text-red-400"
           >
             <Trash2 className="w-4 h-4" />
-            <span style={{ flex: 1 }}>{t('editor.materialLink.contextMenuRemove')}</span>
+            <span style={{ flex: 1 }}>{t("editor.materialLink.contextMenuRemove")}</span>
           </button>
         </div>,
         document.body
@@ -298,43 +296,4 @@ const MaterialLinkComponent = (props: NodeViewProps) => {
       </PreviewDialog>
     </NodeViewWrapper>
   );
-};
-
-export const MaterialLink = Node.create({
-  name: "materialLink",
-  group: "inline",
-  inline: true,
-  selectable: true,
-  draggable: true,
-  atom: true,
-
-  addAttributes() {
-    return {
-      fileName: {
-        default: null,
-      },
-      filePath: {
-        default: null,
-      },
-      itemType: {
-        default: "file",
-      },
-    };
-  },
-
-  parseHTML() {
-    return [
-      {
-        tag: "material-link",
-      },
-    ];
-  },
-
-  renderHTML({ HTMLAttributes }) {
-    return ["material-link", mergeAttributes(HTMLAttributes)];
-  },
-
-  addNodeView() {
-    return ReactNodeViewRenderer(MaterialLinkComponent);
-  },
-});
+}

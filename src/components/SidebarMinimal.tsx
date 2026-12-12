@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, type ReactNode } from "react";
 import { GripVertical } from "lucide-react";
 import {
   FolderOpen,
@@ -26,17 +26,16 @@ import { MiniCalendar } from "./MiniCalendar";
 import { SettingsModal } from "./SettingsModal";
 import { Dialog } from "./ui/Dialog";
 import { Button } from "./ui/Button";
-import { ContextMenu, useContextMenu, type ContextMenuEntry } from "./ContextMenu";
+import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
+import { useContextMenu } from "./useContextMenu";
 import { MaterialPreviewModal } from "./MaterialPreviewModal";
 import { VaultItemPreviewModal } from "./VaultItemPreviewModal";
 import { stripTrashEntryName, type TrashSection } from "../utils/trash";
+import { FolderIcon, LessonIcon, MindmapIcon } from "./sidebar/SidebarIcons";
 import {
   buildUnifiedTreeData,
   computeSidebarSearchResults,
-  FolderIcon,
   getVaultFolderPath,
-  LessonIcon,
-  MindmapIcon,
   vaultItemOrderKey,
   type PanelType,
   type UnifiedNode,
@@ -178,7 +177,7 @@ export function SidebarMinimal() {
     result.push({ root: "Mindmaps", relativePath: "", label: `${t('sidebar.sections.mindmaps')} (root)` });
     walk(mindmapTree, "Mindmaps", 1);
     return result;
-  }, [lessonTree, mindmapTree]);
+  }, [lessonTree, mindmapTree, t]);
 
   // Open rename modal for a single-root file
   const openRename = useCallback((root: VaultRoot, relativePath: string, isDirectory: boolean) => {
@@ -307,7 +306,7 @@ export function SidebarMinimal() {
         },
       ];
     },
-    [openLesson, openMindmap, openRename, duplicateVaultPath, moveVaultPath, deleteVaultPath, allFolders],
+    [openLesson, openMindmap, openRename, duplicateVaultPath, moveVaultPath, deleteVaultPath, allFolders, t],
   );
 
   // Build context menu entries for a unified folder (applies ops across all
@@ -366,7 +365,7 @@ export function SidebarMinimal() {
         },
       ];
     },
-    [createNewLesson, createNewMindmap, moveVaultPath, deleteVaultPath, allFolders],
+    [createNewLesson, createNewMindmap, openRenameUnified, moveVaultPath, deleteVaultPath, allFolders, t],
   );
 
   const unifiedTree = useMemo(
@@ -470,7 +469,7 @@ export function SidebarMinimal() {
   };
 
   // Recursive render of a UnifiedNode tree branch
-  const renderUnifiedNode = (node: UnifiedNode, depth: number): any => {
+  const renderUnifiedNode = (node: UnifiedNode, depth: number): ReactNode => {
     const key = `unified:${node.isDirectory ? "d" : "f"}:${node.relativePath}:${node.fileType ?? ""}`;
 
     if (node.isDirectory) {
@@ -651,7 +650,7 @@ export function SidebarMinimal() {
         console.warn("Failed to parse drop payload", err);
       }
     },
-    [moveVaultPath, vaultDragPayloadRef],
+    [moveVaultPath, setDragOverFolder, vaultDragPayloadRef],
   );
 
   // ===== Materials =====
@@ -703,7 +702,7 @@ export function SidebarMinimal() {
         alert(t('sidebar.material.couldNotOpen'));
       }
     },
-    [resolveMaterialAbsPath],
+    [resolveMaterialAbsPath, t],
   );
 
   const revealMaterial = useCallback(
@@ -722,7 +721,7 @@ export function SidebarMinimal() {
         alert(t('sidebar.material.couldNotReveal'));
       }
     },
-    [resolveMaterialAbsPath],
+    [resolveMaterialAbsPath, t],
   );
 
   const handleImportMaterialFiles = useCallback(async () => {
@@ -841,11 +840,13 @@ export function SidebarMinimal() {
       insertMaterialAtCursor,
       deleteMaterialEntry,
       openMaterialInDefaultApp,
+      openMaterialPreview,
       revealMaterial,
+      t,
     ],
   );
 
-  const renderMaterialNode = (entry: MaterialEntry, depth: number): any => {
+  const renderMaterialNode = (entry: MaterialEntry, depth: number): ReactNode => {
     const key = `mat:${entry.relativePath}`;
     if (entry.isDirectory) {
       const isExpanded = !!expandedMaterials[key];
@@ -913,7 +914,7 @@ export function SidebarMinimal() {
   // Recursive render of trash entries with inline restore/delete buttons
   // Note: entry.relativePath already includes the top-level section name
   // (e.g. "Lesson Plans/file.json"), so we DO NOT prefix it again.
-  const renderTrashNode = (entry: MaterialEntry, depth: number, sectionPrefix: string): any => {
+  const renderTrashNode = (entry: MaterialEntry, depth: number, sectionPrefix: string): ReactNode => {
     const key = `trash:${entry.relativePath}`;
     const fullPath = entry.relativePath;
     const trashSection = sectionPrefix as TrashSection;

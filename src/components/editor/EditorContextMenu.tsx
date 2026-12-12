@@ -1,3 +1,4 @@
+import type { Editor as TipTapEditor } from "@tiptap/react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { readText, writeHtml, writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -42,7 +43,7 @@ export interface TableContextMenuState {
 }
 
 interface Props {
-  editor: any;
+  editor: TipTapEditor;
   menu: TableContextMenuState;
   onClose: () => void;
   aiEnabled: boolean;

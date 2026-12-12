@@ -34,7 +34,9 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
     try {
       const raw = localStorage.getItem("tp-recents");
       if (raw) return JSON.parse(raw) as RecentItem[];
-    } catch {}
+    } catch {
+      /* ignore corrupt stored recents */
+    }
     return [];
   })(),
 
@@ -162,11 +164,19 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
     );
     const merged = [next, ...filtered].slice(0, 20);
     set({ recents: merged });
-    try { localStorage.setItem("tp-recents", JSON.stringify(merged)); } catch {}
+    try {
+      localStorage.setItem("tp-recents", JSON.stringify(merged));
+    } catch {
+      /* ignore localStorage quota/availability errors */
+    }
   },
 
   clearRecents: () => {
     set({ recents: [] });
-    try { localStorage.removeItem("tp-recents"); } catch {}
+    try {
+      localStorage.removeItem("tp-recents");
+    } catch {
+      /* ignore localStorage availability errors */
+    }
   },
 });

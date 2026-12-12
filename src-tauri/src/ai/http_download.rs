@@ -218,6 +218,22 @@ pub(crate) struct VerifiedDownload<'a> {
     pub cancel: Option<&'a AtomicBool>,
 }
 
+pub(crate) fn finalize_part_file(part: &Path, dest: &Path) -> Result<(), String> {
+    // Windows `MoveFileExW` without replace fails when `dest` already exists; remove it first.
+    #[cfg(windows)]
+    if dest.exists() {
+        std::fs::remove_file(dest).map_err(|e| {
+            format!(
+                "Failed to remove existing {}: {e}",
+                dest.display()
+            )
+        })?;
+    }
+
+    std::fs::rename(part, dest)
+        .map_err(|e| format!("Failed to finalize {}: {e}", dest.display()))
+}
+
 pub(crate) fn download_verified_file(
     req: VerifiedDownload<'_>,
     on_progress: impl FnMut(u64, u64),
@@ -241,6 +257,36 @@ pub(crate) fn download_verified_file(
         }
     }
 
-    std::fs::rename(req.part, req.dest)
-        .map_err(|e| format!("Failed to finalize {}: {e}", req.dest.display()))
+    finalize_part_file(req.part, req.dest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::finalize_part_file;
+
+    #[test]
+    fn finalize_part_file_overwrites_existing_destination() {
+        let dir = std::env::temp_dir().join(format!(
+            "teacherpro_finalize_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let dest = dir.join("model.gguf");
+        let part = dir.join("model.gguf.part");
+        std::fs::write(&dest, b"stale-old-model").expect("write existing dest");
+        std::fs::write(&part, b"fresh-verified-model").expect("write part");
+
+        finalize_part_file(&part, &dest).expect("finalize should overwrite existing file");
+
+        assert!(!part.exists(), "part file should be moved");
+        assert_eq!(
+            std::fs::read(&dest).expect("read finalized file"),
+            b"fresh-verified-model"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

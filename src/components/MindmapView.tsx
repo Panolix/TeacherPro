@@ -98,6 +98,8 @@ export function MindmapView() {
   const [customNodeColor, setCustomNodeColor] = useState("#2d2d2d");
   const [materialPreview, setMaterialPreview] = useState<MaterialPreviewState | null>(null);
   const mindmapSurfaceRef = useRef<HTMLDivElement | null>(null);
+  const activeFilePathRef = useRef(activeFilePath);
+  activeFilePathRef.current = activeFilePath;
 
   const setMaterialPreviewState = useCallback((next: MaterialPreviewState | null) => {
     setMaterialPreview((previous) => {
@@ -308,7 +310,7 @@ export function MindmapView() {
       }
       lastSavedNodesRef.current = null;
       lastSavedEdgesRef.current = null;
-      mindmapPathRef.current = activeFilePath;
+      mindmapPathRef.current = activeFilePathRef.current;
       setNodes(activeMindmapContent.nodes || []);
       setEdges(activeMindmapContent.edges || []);
       // Seed the dirty-check baseline with the loaded content and reset the
@@ -355,7 +357,7 @@ export function MindmapView() {
       mindmapSaveTimerRef.current = null;
       void flushMindmapAutosave();
     }, 1800);
-  }, [nodes, edges, activeFilePath, flushMindmapAutosave]);
+  }, [nodes, edges, activeFilePath, flushMindmapAutosave, setDocumentSaveState]);
 
   useEffect(() => {
     const closeContextMenu = () => setContextMenu(null);
@@ -521,7 +523,7 @@ export function MindmapView() {
 
       await invoke("open_file_in_default_app", { path: absolutePath });
     },
-    [resolveMaterialAbsolutePath],
+    [resolveMaterialAbsolutePath, t],
   );
 
   const revealMaterialItem = useCallback(
@@ -539,7 +541,7 @@ export function MindmapView() {
 
       await invoke("reveal_item_in_file_manager", { path: absolutePath });
     },
-    [resolveMaterialAbsolutePath],
+    [resolveMaterialAbsolutePath, t],
   );
 
   const previewMaterialItem = useCallback(
@@ -614,7 +616,7 @@ export function MindmapView() {
         message: t("mindmap.alerts.previewNotAvailable"),
       });
     },
-    [resolveMaterialAbsolutePath, setMaterialPreviewState],
+    [resolveMaterialAbsolutePath, setMaterialPreviewState, t],
   );
 
   const addMaterialNodeAt = useCallback(
