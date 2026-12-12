@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.14.4] - 2026-12-12
+
+### Changed
+- Decomposed `src/store/helpers.ts` into domain modules (`vaultFsHelpers.ts`, `lessonHelpers.ts`, `searchIndexHelpers.ts`, `settingsHelpers.ts`) while keeping `src/store/helpers.ts` as a re-export barrel; extracted pure drop/table logic into `src/components/editor/methodDropHelpers.ts` and pure prompt/token/RAG helpers into `src/components/editor/aiChatHelpers.ts`.
+- Cleared all 62 ESLint warnings across `src/` (typed `LessonData.content` / `MindmapData` / editor refs cleanly, split React component exports from `.ts` helpers for React Refresh, resolved `exhaustive-deps` and `no-empty`) and enabled `--max-warnings=0` in `package.json` and `.github/workflows/ci.yml`.
+- Added unit tests for `SlashMethodMenu` (`role="listbox"`/`"option"`, scrollIntoView, viewport clamping), `PreviewDialog`/`FilePreviewBody`, Zustand slices (`uiSlice`, `aiSlice`, `calendarSlice`), and `finalize_part_file` overwrite behavior in `http_download.rs`.
+- Replaced downscaled PNG README screenshots with lossless native-resolution `.webp` assets (`public/screenshot1.webp`–`screenshot8.webp`), adding coverage for the Method bank, AI Chat panel, and AI Lesson Draft generator.
+
+### Fixed
+- Guarded `finalize_part_file` in `src-tauri/src/ai/http_download.rs` against Windows `std::fs::rename` failures when the destination file already exists by removing the prior destination file on `#[cfg(windows)]`.
+- Added `role="listbox"`, `role="option"`, and `aria-selected` accessibility attributes to `SlashMethodMenu.tsx` and clamped popover coordinates inside viewport edges via `clampSlashMenuPosition`.
+
 ## [2.14.3] - 2026-12-11
 
 ### Changed
