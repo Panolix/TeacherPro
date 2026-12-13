@@ -1,19 +1,26 @@
+// Matches a complete reasoning block or everything after an unterminated
+// `<think>` (truncated generation). The `$` alternative is what prevents raw
+// reasoning from leaking into the editor.
+const THINK_BLOCK_RE = /<think>([\s\S]*?)(?:<\/think>|$)/gi;
+
 export function parseThinkingFromResponse(raw: string): { thinking: string | null; response: string } {
-  const thinkMatch = raw.match(/<think>([\s\S]*?)<\/think>/i);
+  const thinkMatch = raw.match(/<think>([\s\S]*?)(?:<\/think>|$)/i);
   const thinking = thinkMatch ? thinkMatch[1].trim() : null;
-  const response = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const response = raw.replace(THINK_BLOCK_RE, "").trim();
   return { thinking, response };
 }
 
 export function normalizeAiFragmentOutput(rawOutput: string, originalSelection: string): string {
   let normalized = rawOutput.trim();
 
-  // Strip <think>...</think> blocks emitted by reasoning models.
-  normalized = normalized.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  // Strip <think>...</think> blocks emitted by reasoning models, including a
+  // block left open when generation stopped at the token limit.
+  normalized = normalized.replace(THINK_BLOCK_RE, "").trim();
 
-  // Drop wrapping code fences if the model emits markdown blocks.
+  // Drop wrapping code fences if the model emits markdown blocks. Accept any
+  // info string (```json5, ```c++, ```{...}) instead of letters only.
   if (normalized.startsWith("```")) {
-    normalized = normalized.replace(/^```[a-zA-Z]*\n?/, "").replace(/```$/, "").trim();
+    normalized = normalized.replace(/^```[^\n]*\n?/, "").replace(/```$/, "").trim();
   }
 
   normalized = normalized.replace(/\r\n/g, "\n").trim();

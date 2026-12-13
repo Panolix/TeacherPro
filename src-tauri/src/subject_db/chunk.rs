@@ -69,8 +69,13 @@ fn chunk_text(text: &str, size: usize, overlap: usize) -> Vec<String> {
             break;
         }
 
-        // Move start backwards by `overlap` chars
-        let next_start = end.saturating_sub(overlap);
+        // Move start backwards by `overlap` chars, then snap forward to the
+        // next word boundary so the overlap does not begin mid-word. The
+        // search is capped at `end`: if there is no boundary inside the
+        // overlap (for example a long unbroken token), keep the original
+        // position instead of jumping past characters that were never
+        // emitted into a chunk.
+        let next_start = snap_forward_to_word_boundary(&chars, end.saturating_sub(overlap), end);
         if next_start <= start {
             start = end;
         } else {
@@ -79,6 +84,28 @@ fn chunk_text(text: &str, size: usize, overlap: usize) -> Vec<String> {
     }
 
     chunks
+}
+
+/// Advance `start` to just after the next run of whitespace before `limit`, so
+/// an overlapping chunk begins on a word boundary. Returns `start` unchanged
+/// when the overlap contains no whitespace (long unbroken token) or when the
+/// only boundary would be past `limit`; never returns more than `limit`.
+fn snap_forward_to_word_boundary(chars: &[char], start: usize, limit: usize) -> usize {
+    let end = limit.min(chars.len());
+    let mut index = start;
+    while index < end {
+        if chars[index].is_whitespace() {
+            let mut next = index + 1;
+            // Skip the whole whitespace run so a chunk never starts on the
+            // second newline of a paragraph break.
+            while next < end && chars[next].is_whitespace() {
+                next += 1;
+            }
+            return next;
+        }
+        index += 1;
+    }
+    start
 }
 
 /// Find a good split position (as char-index) around `start + max_size`.
@@ -191,5 +218,36 @@ mod tests {
         // The period sits within target + 20 (at index 114), so lookahead should split right after it.
         assert_eq!(chars[split - 1], '.');
         assert!(split > 100 && split <= 120);
+    }
+
+    #[test]
+    fn test_overlap_snaps_to_a_word_boundary() {
+        let text = format!("{} {}", "x".repeat(90), "y".repeat(90));
+        let chunks = chunk_text(&text, 100, 20);
+        assert!(chunks.len() >= 2);
+        assert!(
+            chunks[1].starts_with('y'),
+            "overlap should start at the next word"
+        );
+    }
+
+    #[test]
+    fn test_word_boundary_snap_never_skips_past_the_split() {
+        let chars: Vec<char> = "a".repeat(50).chars().collect();
+        // No whitespace in the overlap: keep the original position.
+        assert_eq!(snap_forward_to_word_boundary(&chars, 10, 30), 10);
+
+        let mut with_space: Vec<char> = "a".repeat(50).chars().collect();
+        with_space[20] = ' ';
+        assert_eq!(snap_forward_to_word_boundary(&with_space, 10, 30), 21);
+        // Whitespace at the last included position yields the split boundary;
+        // one position earlier it is outside the overlap and is ignored.
+        assert_eq!(snap_forward_to_word_boundary(&with_space, 10, 21), 21);
+        assert_eq!(snap_forward_to_word_boundary(&with_space, 10, 20), 10);
+
+        let mut paragraph_break: Vec<char> = "a".repeat(50).chars().collect();
+        paragraph_break[20] = '\n';
+        paragraph_break[21] = '\n';
+        assert_eq!(snap_forward_to_word_boundary(&paragraph_break, 10, 30), 22);
     }
 }

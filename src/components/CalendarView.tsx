@@ -8,6 +8,7 @@ import { useAppStore, type MaterialEntry } from "../store";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "./ui/Button";
 import { IconButton } from "./ui/IconButton";
+import { parseIsoToLocalDate } from "../utils/dates";
 
 /**
  * The weekly view is a school-week view (Monday–Friday). Dropping the weekend
@@ -208,8 +209,8 @@ export function CalendarView() {
       .filter((lesson) => {
         const plannedIso = lessonPlannedDateIndex[lesson.relativePath];
         if (plannedIso) {
-          const plannedDate = new Date(plannedIso);
-          if (!Number.isNaN(plannedDate.getTime())) {
+          const plannedDate = parseIsoToLocalDate(plannedIso);
+          if (plannedDate) {
             return format(plannedDate, "yyyy-MM-dd") === dateStr;
           }
         }
@@ -235,8 +236,8 @@ export function CalendarView() {
   const getLessonDateToken = (lessonRelativePath: string): string | null => {
     const plannedIso = lessonPlannedDateIndex[lessonRelativePath];
     if (plannedIso) {
-      const plannedDate = new Date(plannedIso);
-      if (!Number.isNaN(plannedDate.getTime())) {
+      const plannedDate = parseIsoToLocalDate(plannedIso);
+      if (plannedDate) {
         return format(plannedDate, "yyyy-MM-dd");
       }
     }

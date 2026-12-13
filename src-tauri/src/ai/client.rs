@@ -578,19 +578,24 @@ fn generate_text_sync(
 }
 
 /// Defensive cleanup for engines that leak think tags into content.
+/// Handles repeated blocks and an unterminated `<think>` at the end of a
+/// truncated response; everything after an unclosed tag is treated as
+/// reasoning and dropped.
 fn strip_think_fallback(text: &str) -> String {
     const OPEN: &str = "\u{3c}think\u{3e}";
     const CLOSE: &str = "\u{3c}/think\u{3e}";
-    let mut cleaned = text.to_string();
-    if let Some(start) = cleaned.find(OPEN) {
-        if let Some(end_rel) = cleaned[start..].find(CLOSE) {
-            cleaned = format!(
-                "{}{}",
-                &cleaned[..start],
-                &cleaned[start + end_rel + CLOSE.len()..]
-            );
+    let mut cleaned = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find(OPEN) {
+        cleaned.push_str(&rest[..start]);
+        let after_open = &rest[start + OPEN.len()..];
+        if let Some(end) = after_open.find(CLOSE) {
+            rest = &after_open[end + CLOSE.len()..];
+        } else {
+            rest = "";
         }
     }
+    cleaned.push_str(rest);
     cleaned.trim().to_string()
 }
 
@@ -899,5 +904,36 @@ pub(crate) async fn run_blocking<T: Send + 'static>(
     match tauri::async_runtime::spawn_blocking(f).await {
         Ok(inner) => inner,
         Err(e) => Err(format!("Blocking task failed: {e}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_think_fallback;
+
+    #[test]
+    fn strips_closed_think_blocks() {
+        assert_eq!(
+            strip_think_fallback("<think>reasoning</think>Answer"),
+            "Answer"
+        );
+        assert_eq!(
+            strip_think_fallback("<think>one</think>Answer<think>two</think>"),
+            "Answer"
+        );
+    }
+
+    #[test]
+    fn drops_unclosed_think_tails() {
+        assert_eq!(strip_think_fallback("<think>still thinking"), "");
+        assert_eq!(
+            strip_think_fallback("Answer<think>still thinking"),
+            "Answer"
+        );
+    }
+
+    #[test]
+    fn leaves_normal_content_alone() {
+        assert_eq!(strip_think_fallback("  Answer  "), "Answer");
     }
 }

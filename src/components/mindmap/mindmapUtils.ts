@@ -134,11 +134,13 @@ function hasTransferType(dataTransfer: DataTransfer, type: string): boolean {
 }
 
 export function hasMaterialDropData(dataTransfer: DataTransfer): boolean {
+  // Only accept the app's own MIME types. Plain `text/plain` is also set by
+  // every browser text drag; treating it as a Material path created bogus
+  // mindmap nodes. WKWebView may strip custom types — internal drags still
+  // work because callers fall back to the persisted draggedMaterial state.
   return (
     hasTransferType(dataTransfer, "application/teacherpro-material") ||
-    hasTransferType(dataTransfer, "application/teacherpro-file") ||
-    hasTransferType(dataTransfer, "text/plain") ||
-    hasTransferType(dataTransfer, "text")
+    hasTransferType(dataTransfer, "application/teacherpro-file")
   );
 }
 
@@ -166,7 +168,9 @@ export function getMaterialDropPayload(dataTransfer: DataTransfer): MaterialDrop
     relativePath = dataTransfer.getData("application/teacherpro-file");
   }
 
-  if (!relativePath) {
+  // Keep the text/plain fallback only for a drag that carries one of our
+  // custom types; otherwise arbitrary dragged text becomes a material path.
+  if (!relativePath && hasMaterialDropData(dataTransfer)) {
     relativePath = dataTransfer.getData("text/plain");
   }
 

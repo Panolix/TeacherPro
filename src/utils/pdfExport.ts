@@ -178,7 +178,24 @@ export async function renderElementToPdfBytes(
   const imageX = marginMm + Math.max(0, (printableWidth - imageWidth) / 2);
   const imageData = canvas.toDataURL("image/png", 1.0);
 
-  pdf.addImage(imageData, "PNG", imageX, marginMm, imageWidth, imageHeight);
+  // The image is drawn taller than one printable page on multi-page exports.
+  // Clip every page to the printable rectangle so the overflow does not paint
+  // into the top/bottom margins (or duplicate a strip of the neighbouring
+  // page). Clipping keeps a single embedded image; per-page canvas slicing
+  // would add another full-page bitmap and still needs visual QA.
+  const drawPageImage = (yOffset: number) => {
+    pdf.saveGraphicsState();
+    try {
+      pdf.rect(marginMm, marginMm, printableWidth, printableHeight, null);
+      pdf.clip();
+      pdf.discardPath();
+      pdf.addImage(imageData, "PNG", imageX, yOffset, imageWidth, imageHeight);
+    } finally {
+      pdf.restoreGraphicsState();
+    }
+  };
+
+  drawPageImage(marginMm);
 
   if (multiPage && imageHeight > printableHeight) {
     let remainingHeight = imageHeight - printableHeight;
@@ -186,7 +203,7 @@ export async function renderElementToPdfBytes(
     while (remainingHeight > 0) {
       pdf.addPage();
       const yOffset = marginMm - (imageHeight - remainingHeight);
-      pdf.addImage(imageData, "PNG", imageX, yOffset, imageWidth, imageHeight);
+      drawPageImage(yOffset);
       remainingHeight -= printableHeight;
     }
   }
@@ -237,8 +254,9 @@ export async function savePdfToVault({
 }
 
 export function createPdfBlobUrl(pdfBytes: Uint8Array): string {
-  const normalizedBytes = new Uint8Array(Array.from(pdfBytes));
-  return URL.createObjectURL(new Blob([normalizedBytes], { type: "application/pdf" }));
+  // `slice()` returns a `Uint8Array<ArrayBuffer>` (safe for `BlobPart` under
+  // TS 5.7+) without boxing every byte into a JS number array first.
+  return URL.createObjectURL(new Blob([pdfBytes.slice()], { type: "application/pdf" }));
 }
 
 export function revokePdfBlobUrl(url: string | null): void {
@@ -285,6 +303,7 @@ export async function printPdfBlobUrl(blobUrl: string): Promise<void> {
     let settled = false;
     let removed = false;
     let loadTimer = 0;
+    let cleanupTimer = 0;
 
     const cleanup = () => {
       if (removed) {
@@ -292,6 +311,7 @@ export async function printPdfBlobUrl(blobUrl: string): Promise<void> {
       }
       removed = true;
       window.clearTimeout(loadTimer);
+      window.clearTimeout(cleanupTimer);
       window.removeEventListener("afterprint", cleanup);
       iframe.contentWindow?.removeEventListener("afterprint", cleanup);
       iframe.remove();
@@ -335,7 +355,7 @@ export async function printPdfBlobUrl(blobUrl: string): Promise<void> {
         // `afterprint` on the main window instead of inside the iframe.
         frameWindow.addEventListener("afterprint", cleanup, { once: true });
         window.addEventListener("afterprint", cleanup, { once: true });
-        window.setTimeout(cleanup, PRINT_PDF_CLEANUP_TIMEOUT_MS);
+        cleanupTimer = window.setTimeout(cleanup, PRINT_PDF_CLEANUP_TIMEOUT_MS);
 
         frameWindow.focus();
         frameWindow.print();

@@ -5,6 +5,7 @@ import { join } from "@tauri-apps/api/path";
 import { exists, readTextFile } from "@tauri-apps/plugin-fs";
 import { useAppStore, type LessonData, type MindmapData } from "../store";
 import { useTranslation } from "../i18n/useTranslation";
+import { parseIsoToLocalDate } from "../utils/dates";
 import { PreviewDialog } from "./ui/PreviewDialog";
 import {
   ReactFlow,
@@ -187,7 +188,8 @@ export function VaultItemPreviewModal({
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return t("vaultPreview.notSet");
     try {
-      const date = new Date(dateStr);
+      const date = parseIsoToLocalDate(dateStr);
+      if (!date) return t("vaultPreview.notSet");
       return date.toLocaleDateString(undefined, {
         weekday: "short",
         year: "numeric",

@@ -30,6 +30,12 @@ describe("sanitizeLessonFileStem", () => {
     expect(sanitizeLessonFileStem("lpt1")).toBe("_lpt1");
   });
 
+  it("escapes reserved device names with an extension", () => {
+    expect(sanitizeLessonFileStem("CON.1")).toBe("_CON.1");
+    expect(sanitizeLessonFileStem("nul.tar.gz")).toBe("_nul.tar.gz");
+    expect(sanitizeLessonFileStem("COM1.txt")).toBe("_COM1.txt");
+  });
+
   it("caps very long topics", () => {
     expect(Array.from(sanitizeLessonFileStem("a".repeat(200)))).toHaveLength(64);
   });

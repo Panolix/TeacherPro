@@ -353,12 +353,18 @@ pub fn dense_search(
         .map_err(|e| e.to_string())?;
     while let Some(row) = rows.next().map_err(|e| e.to_string())? {
         let chunk_id: i64 = row.get(0).map_err(|e| e.to_string())?;
-        let blob: Vec<u8> = row.get(1).map_err(|e| e.to_string())?;
+        // Borrow the blob straight from SQLite's row buffer instead of
+        // allocating a Vec<u8> for every chunk in the subject.
+        let blob = row
+            .get_ref(1)
+            .map_err(|e| e.to_string())?
+            .as_blob()
+            .map_err(|e| e.to_string())?;
         // A vector of a different width cannot be compared meaningfully.
         if blob.len() != expected_bytes {
             continue;
         }
-        let score = dot_blob(query_vec, &blob);
+        let score = dot_blob(query_vec, blob);
         let candidate = ScoredCandidate { score, chunk_id };
         if best.len() < top_k {
             best.push(Reverse(candidate));
@@ -406,6 +412,13 @@ pub fn dense_search(
 }
 
 /// Keyword retrieval: FTS5 BM25.
+///
+/// FTS5 treats adjacent terms as an implicit AND, so conversational queries
+/// ("was ist die Klasse 9") return nothing whenever any word is missing. Try
+/// the precise AND query first; only when it has no hits fall back to OR. A
+/// broad OR fallback on every query injects stopword noise into RRF (the
+/// caller requests a large candidate pool, so "fewer than top_k" is almost
+/// always true), which can outrank genuinely relevant chunks.
 pub fn fts_search(
     conn: &Connection,
     subject: &str,
@@ -415,6 +428,10 @@ pub fn fts_search(
     query: &str,
     top_k: usize,
 ) -> Result<Vec<ScoredRow>, String> {
+    if top_k == 0 {
+        return Ok(Vec::new());
+    }
+
     // Escape query into prefix terms so partial German words still match.
     let sanitized: String = query
         .chars()
@@ -426,16 +443,33 @@ pub fn fts_search(
             }
         })
         .collect();
-    let fts_query = sanitized
+    let tokens: Vec<String> = sanitized
         .split_whitespace()
-        .filter(|w| !w.is_empty())
         .map(|w| format!("\"{w}\"*"))
-        .collect::<Vec<_>>()
-        .join(" ");
-    if fts_query.is_empty() {
+        .collect();
+    if tokens.is_empty() {
         return Ok(Vec::new());
     }
 
+    let and_query = tokens.join(" ");
+    let results = run_fts_match(conn, subject, grade, topic, file, &and_query, top_k)?;
+    if !results.is_empty() || tokens.len() == 1 {
+        return Ok(results);
+    }
+
+    let or_query = tokens.join(" OR ");
+    run_fts_match(conn, subject, grade, topic, file, &or_query, top_k)
+}
+
+fn run_fts_match(
+    conn: &Connection,
+    subject: &str,
+    grade: Option<&str>,
+    topic: Option<&str>,
+    file: Option<&str>,
+    fts_query: &str,
+    top_k: usize,
+) -> Result<Vec<ScoredRow>, String> {
     let sql =
         "SELECT c.chunk_id, c.subject, c.grade, c.topic, c.source_file, c.page, c.lang, c.text,
                 bm25(fts) AS rank
@@ -757,5 +791,54 @@ mod tests {
         std::fs::create_dir_all(vault.path().join("SubjectDBs")).unwrap();
         // Parent components are forbidden independently of whether the file exists.
         assert!(checked_db_path(vault.path().join("../other").to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn fts_search_prefers_and_results_and_falls_back_to_or() {
+        let (_dir, conn) = fixture();
+        insert(
+            &conn,
+            "Grammar",
+            "klasse9.pdf",
+            "Klasse 9 Englisch Grammatik Passiv",
+            "hash-1",
+        );
+        insert(
+            &conn,
+            "Grammar",
+            "klasse10.pdf",
+            "Klasse 10 Deutsch Aufsatz",
+            "hash-2",
+        );
+        insert(
+            &conn,
+            "Grammar",
+            "schule.pdf",
+            "Was ist eine Klasse im Schulsystem",
+            "hash-3",
+        );
+
+        // Both terms are present in exactly one document. The OR fallback must
+        // not run here, otherwise the other "Klasse" documents would appear.
+        let precise = fts_search(&conn, "English", None, None, None, "Klasse 9", 10).unwrap();
+        assert_eq!(precise.len(), 1);
+        assert!(precise[0].row.text.contains("Klasse 9"));
+
+        // A conversational query has no document containing every term, so
+        // the AND query is empty and the OR fallback retrieves keyword hits.
+        let conversational = fts_search(
+            &conn,
+            "English",
+            None,
+            None,
+            None,
+            "was ist die Klasse 9",
+            10,
+        )
+        .unwrap();
+        assert!(!conversational.is_empty());
+        assert!(conversational
+            .iter()
+            .any(|row| row.row.text.contains("Klasse 9")));
     }
 }

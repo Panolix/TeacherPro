@@ -16,6 +16,18 @@ pub struct PageText {
 /// 3. Otherwise, return what we got (or an error).
 const MAX_PDF_BYTES: u64 = 250 * 1024 * 1024;
 const MAX_OCR_PAGES: usize = 300;
+const MIN_EXTRACTED_TEXT_CHARS: usize = 50;
+const OCR_INSTALL_GUIDE: &str = "Install Tesseract + poppler for OCR support.\n\
+macOS: brew install tesseract tesseract-lang poppler\n\
+Linux: sudo apt install tesseract-ocr tesseract-ocr-deu poppler-utils\n\
+Windows: https://github.com/UB-Mannheim/tesseract/wiki (select German language data)";
+
+/// Count only non-padding text. `pages.join("")` previously counted the
+/// whitespace-only text layer of scanned PDFs, which sent them down the
+/// digital-PDF path and skipped OCR entirely.
+fn extracted_text_is_sufficient(pages: &[String]) -> bool {
+    pages.iter().map(|page| page.trim().len()).sum::<usize>() >= MIN_EXTRACTED_TEXT_CHARS
+}
 
 pub fn extract_text_from_pdf(path: &Path) -> Result<Vec<PageText>, String> {
     let filename = path
@@ -35,34 +47,31 @@ pub fn extract_text_from_pdf(path: &Path) -> Result<Vec<PageText>, String> {
 
     // Strategy 1: pdf-extract (handles digital PDFs)
     match pdf_extract::extract_text_by_pages(path) {
-        Ok(pages) if pages.join("").len() >= 50 => {
-            let out: Vec<PageText> = pages
-                .into_iter()
-                .enumerate()
-                .filter(|(_, text)| !text.trim().is_empty())
-                .map(|(i, text)| PageText {
-                    text: text.trim().to_string(),
-                    page_num: (i + 1) as u32,
-                })
-                .collect();
-            if out.is_empty() {
-                Err("pdf-extract produced empty pages".to_string())
+        Ok(pages) => {
+            if extracted_text_is_sufficient(&pages) {
+                let out: Vec<PageText> = pages
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(_, text)| !text.trim().is_empty())
+                    .map(|(i, text)| PageText {
+                        text: text.trim().to_string(),
+                        page_num: (i + 1) as u32,
+                    })
+                    .collect();
+                if out.is_empty() {
+                    Err("pdf-extract produced empty pages".to_string())
+                } else {
+                    Ok(out)
+                }
             } else {
-                Ok(out)
-            }
-        }
-        Ok(_) => {
-            // Very little text → likely a scanned PDF. Try OCR fallback.
-            match ocr_fallback(path) {
-                Ok(pages) if !pages.is_empty() => Ok(pages),
-                Ok(_) => Err(format!(
-                    "{}: scanned PDF detected. Install Tesseract + poppler for OCR support.\n\
-                     macOS: brew install tesseract poppler\n\
-                     Linux: apt install tesseract-ocr poppler-utils\n\
-                     Windows: https://github.com/UB-Mannheim/tesseract/wiki",
-                    filename
-                )),
-                Err(e) => Err(format!("{filename}: {e}")),
+                // Very little real text → likely a scanned PDF. Try OCR.
+                match ocr_fallback(path) {
+                    Ok(pages) if !pages.is_empty() => Ok(pages),
+                    Ok(_) => Err(format!(
+                        "{filename}: scanned PDF detected, but OCR produced no text. {OCR_INSTALL_GUIDE}"
+                    )),
+                    Err(e) => Err(format!("{filename}: {e}")),
+                }
             }
         }
         Err(e) => {
@@ -71,7 +80,7 @@ pub fn extract_text_from_pdf(path: &Path) -> Result<Vec<PageText>, String> {
                 Ok(pages) if !pages.is_empty() => Ok(pages),
                 Ok(_) => Err(format!(
                     "{filename}: PDF extraction failed: {e}.\n\
-                     If this is a scanned PDF, install Tesseract + poppler.",
+                     If this is a scanned PDF, OCR produced no text. {OCR_INSTALL_GUIDE}",
                 )),
                 Err(ocr_err) => Err(format!(
                     "{filename}: pdf-extract error: {e}; OCR fallback error: {ocr_err}",
@@ -88,8 +97,12 @@ pub fn extract_text_from_pdf(path: &Path) -> Result<Vec<PageText>, String> {
 fn ocr_fallback(path: &Path) -> Result<Vec<PageText>, String> {
     // Check if required tools are available
     if !command_exists("pdftoppm") || !command_exists("tesseract") {
-        return Err("OCR tools not found".to_string());
+        return Err(format!("OCR tools not found. {OCR_INSTALL_GUIDE}"));
     }
+
+    // Pick a language pack that is actually installed. The old hardcoded
+    // `-l deu+eng` made every page fail on the common English-only installs.
+    let language = tesseract_language_arg();
 
     // Create a temp directory for rendered page images
     let tmp_dir = tempfile::tempdir().map_err(|e| format!("Failed to create temp dir: {e}"))?;
@@ -150,10 +163,10 @@ fn ocr_fallback(path: &Path) -> Result<Vec<PageText>, String> {
         };
 
         let ocr_output = crate::command_for("tesseract")
-            .arg(img_path.to_str().unwrap_or(""))
+            .arg(&img_path)
             .arg("stdout")
             .arg("-l")
-            .arg("deu+eng") // German + English (order = priority)
+            .arg(&language) // German first when available, English fallback
             .arg("--psm")
             .arg("6") // Assume uniform text block
             .output()
@@ -179,6 +192,48 @@ fn ocr_fallback(path: &Path) -> Result<Vec<PageText>, String> {
     Ok(pages)
 }
 
+/// Choose a Tesseract language argument from `--list-langs` output.
+/// German + English is preferred; English is the safe fallback.
+fn choose_tesseract_language(list_output: &str) -> Option<&'static str> {
+    let mut has_deu = false;
+    let mut has_eng = false;
+    for line in list_output.lines() {
+        let language = line.trim();
+        if language.eq_ignore_ascii_case("deu") {
+            has_deu = true;
+        } else if language.eq_ignore_ascii_case("eng") {
+            has_eng = true;
+        }
+    }
+
+    match (has_deu, has_eng) {
+        (true, true) => Some("deu+eng"),
+        (true, false) => Some("deu"),
+        (false, true) => Some("eng"),
+        (false, false) => None,
+    }
+}
+
+/// Query Tesseract once per OCR run. If the query fails (older build,
+/// unusual output), keep the historical `deu+eng` default so behaviour does
+/// not regress on installations where the list is unavailable.
+fn tesseract_language_arg() -> String {
+    let output = match crate::command_for("tesseract").arg("--list-langs").output() {
+        Ok(output) if output.status.success() => output,
+        _ => return "deu+eng".to_string(),
+    };
+
+    // Depending on the Tesseract build/version the list is printed to stdout
+    // or stderr, so inspect both.
+    let mut languages = String::from_utf8_lossy(&output.stdout).into_owned();
+    languages.push('\n');
+    languages.push_str(&String::from_utf8_lossy(&output.stderr));
+
+    choose_tesseract_language(&languages)
+        .unwrap_or("eng")
+        .to_string()
+}
+
 /// Extract the numeric page suffix from `page-12.png` / `page-12`.
 fn page_number_from_filename(name: &std::ffi::OsStr) -> u32 {
     name.to_string_lossy()
@@ -199,7 +254,9 @@ fn command_exists(cmd: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::page_number_from_filename;
+    use super::{
+        choose_tesseract_language, extracted_text_is_sufficient, page_number_from_filename,
+    };
     use std::ffi::OsStr;
 
     #[test]
@@ -209,5 +266,36 @@ mod tests {
         assert_eq!(page_number_from_filename(OsStr::new("page-10.png")), 10);
         assert_eq!(page_number_from_filename(OsStr::new("page-01.png")), 1);
         assert_eq!(page_number_from_filename(OsStr::new("page.png")), 0);
+    }
+
+    #[test]
+    fn whitespace_only_text_layers_do_not_count_as_extracted_text() {
+        assert!(!extracted_text_is_sufficient(&[
+            "   \n".to_string(),
+            "\n\t \n".to_string(),
+        ]));
+        assert!(extracted_text_is_sufficient(&[
+            "Digital text that is clearly long enough for the threshold.".to_string(),
+        ]));
+    }
+
+    #[test]
+    fn chooses_an_installed_tesseract_language() {
+        assert_eq!(
+            choose_tesseract_language("List of available languages (3):\ndeu\neng\nosd\n"),
+            Some("deu+eng")
+        );
+        assert_eq!(
+            choose_tesseract_language("List of available languages (2):\neng\nosd\n"),
+            Some("eng")
+        );
+        assert_eq!(
+            choose_tesseract_language("List of available languages (2):\ndeu\nosd\n"),
+            Some("deu")
+        );
+        assert_eq!(
+            choose_tesseract_language("List of available languages (1):\nosd\n"),
+            None
+        );
     }
 }

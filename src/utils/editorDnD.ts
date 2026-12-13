@@ -27,7 +27,11 @@ export function getMaterialDropPayload(dataTransfer: DataTransfer): MaterialDrop
     relativePath = dataTransfer.getData("application/teacherpro-file");
   }
 
-  if (!relativePath) {
+  // Keep the WKWebView text/plain fallback only for drags that carry one of
+  // our custom types. Callers also fall back to the persisted draggedMaterial
+  // state, so stripped custom types keep working without treating arbitrary
+  // dragged text as a Material path.
+  if (!relativePath && hasMaterialDropData(dataTransfer)) {
     relativePath = dataTransfer.getData("text/plain");
   }
 

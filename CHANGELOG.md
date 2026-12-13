@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.14.6] - 2026-12-13
+
+### Fixed
+- Multi-page PDF exports clip each page to the printable rectangle, restoring the intended 5 mm top/bottom margins without re-embedding the image, and the print iframe's 10-minute cleanup timer is cleared.
+- Scanned PDFs with a whitespace-only text layer now reach the OCR fallback; OCR chooses an installed Tesseract language (`deu+eng`, `deu`, or `eng`), handles non-UTF-8 temp paths, and shows the install guide when tools or language data are missing.
+- FTS5 keyword search runs the precise `AND` query first and falls back to `OR` only when there are no matches, restoring keyword retrieval for conversational questions without adding OR noise to exact queries.
+- Reranker cancellation is no longer stored as an error; a job generation token prevents an exiting download thread from overwriting a newer download or a removal, and `ai_reranker_remove` runs on the blocking pool instead of the UI thread.
+- Arbitrary plain-text drags are no longer treated as Material paths on mindmaps; internal drags keep working via the custom MIME payload and the WKWebView `draggedMaterial` fallback.
+- Date-only ISO values are treated as local calendar dates in the editor, weekly planner, and vault preview, and invalid date input still preserves the previous autosaved value.
+- Reserved Windows device names with extensions (`CON.1`, `NUL.tar.gz`, `COM1.txt`) are escaped in generated lesson filenames.
+- Unterminated `<think>` blocks are stripped from one-shot AI output, and code fences with non-letter info strings are unwrapped.
+- Chunk overlap starts on a word boundary and is clamped so it cannot skip characters that were not emitted into a chunk.
+
+### Changed
+- Dense retrieval borrows vector blobs directly from SQLite instead of allocating a `Vec<u8>` per chunk, and PDF blob creation no longer boxes every byte into a JavaScript number array.
+- Added regression coverage for PDF page/clip/image reuse, FTS `AND`/`OR` fallback, OCR text/language detection, date parsing, drag/drop payload gating, chunk boundaries, and reserved filenames.
+
 ## [2.14.5] - 2026-12-12
 
 ### Added

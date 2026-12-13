@@ -25,10 +25,25 @@ export function sanitizeLessonFileStem(topic: string): string {
     .replace(/^[.\s]+|[.\s]+$/g, "");
 
   if (!stem) return "";
-  if (RESERVED_WINDOWS_NAMES.test(stem)) stem = `_${stem}`;
 
   stem = Array.from(stem).slice(0, LESSON_FILE_STEM_MAX_LENGTH).join("");
-  return stem.replace(/[.\s]+$/g, "").trim();
+  stem = stem.replace(/[.\s]+$/g, "").trim();
+  if (!stem) return "";
+
+  // Windows treats the part before the first dot as the device name, so
+  // "CON.1.json" is reserved just like "CON.json". Truncation and the final
+  // trailing-dot cleanup can also turn a longer topic into a reserved name,
+  // so check the finished stem rather than the pre-truncation input.
+  const stemBeforeDot = stem.split(".")[0] ?? "";
+  if (RESERVED_WINDOWS_NAMES.test(stem) || RESERVED_WINDOWS_NAMES.test(stemBeforeDot)) {
+    stem = `_${stem}`;
+  }
+
+  return Array.from(stem)
+    .slice(0, LESSON_FILE_STEM_MAX_LENGTH)
+    .join("")
+    .replace(/[.\s]+$/g, "")
+    .trim();
 }
 
 /**

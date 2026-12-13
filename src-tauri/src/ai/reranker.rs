@@ -84,6 +84,10 @@ struct RerankerJobState {
     total: u64,
     error: Option<String>,
     cancel: Arc<AtomicBool>,
+    /// Identifies one download/remove cycle. A worker only publishes progress
+    /// while its generation is current, so a thread exiting after a remove
+    /// cannot resurrect the job state.
+    generation: u64,
 }
 
 impl Default for RerankerJobState {
@@ -94,6 +98,7 @@ impl Default for RerankerJobState {
             total: RERANKER_TOTAL_BYTES,
             error: None,
             cancel: Arc::new(AtomicBool::new(false)),
+            generation: 0,
         }
     }
 }
@@ -130,7 +135,9 @@ fn model_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 fn all_assets_present(dir: &Path) -> bool {
-    ASSETS.iter().all(|asset| dir.join(asset.file_name).is_file())
+    ASSETS
+        .iter()
+        .all(|asset| dir.join(asset.file_name).is_file())
 }
 
 fn dir_bytes_on_disk(dir: &Path) -> u64 {
@@ -147,15 +154,37 @@ fn already_ensured(ensured_key: &str) -> bool {
     ensured.as_deref() == Some(ensured_key) && model_ready
 }
 
-fn set_job_progress(state: &str, received: u64, total: u64, error: Option<String>) {
-    let mut job = lock_unpoisoned(&RERANK_JOB);
+fn apply_job_progress(
+    job: &mut RerankerJobState,
+    state: &str,
+    received: u64,
+    total: u64,
+    error: Option<String>,
+) {
     job.state = state.to_string();
     job.received = received;
     job.total = total;
     job.error = error;
 }
 
-fn download_missing_assets(dir: &Path, cancel: &AtomicBool) -> Result<(), String> {
+/// Publish progress only if `generation` still identifies the active job.
+/// Returns `false` when a remove or a newer download has superseded it.
+fn set_job_progress_for_generation(
+    generation: u64,
+    state: &str,
+    received: u64,
+    total: u64,
+    error: Option<String>,
+) -> bool {
+    let mut job = lock_unpoisoned(&RERANK_JOB);
+    if job.generation != generation {
+        return false;
+    }
+    apply_job_progress(&mut job, state, received, total, error);
+    true
+}
+
+fn download_missing_assets(dir: &Path, cancel: &AtomicBool, generation: u64) -> Result<(), String> {
     let mut completed_base: u64 = ASSETS
         .iter()
         .filter(|asset| dir.join(asset.file_name).is_file())
@@ -182,7 +211,8 @@ fn download_missing_assets(dir: &Path, cancel: &AtomicBool) -> Result<(), String
                 cancel: Some(cancel),
             },
             |received, _file_total| {
-                set_job_progress(
+                set_job_progress_for_generation(
+                    generation,
                     "downloading",
                     (completed_base + received).min(RERANKER_TOTAL_BYTES),
                     RERANKER_TOTAL_BYTES,
@@ -190,7 +220,8 @@ fn download_missing_assets(dir: &Path, cancel: &AtomicBool) -> Result<(), String
                 );
             },
             || {
-                set_job_progress(
+                set_job_progress_for_generation(
+                    generation,
                     "verifying",
                     completed_base + asset.size_bytes,
                     RERANKER_TOTAL_BYTES,
@@ -201,7 +232,13 @@ fn download_missing_assets(dir: &Path, cancel: &AtomicBool) -> Result<(), String
         completed_base += asset.size_bytes;
     }
 
-    set_job_progress("completed", RERANKER_TOTAL_BYTES, RERANKER_TOTAL_BYTES, None);
+    set_job_progress_for_generation(
+        generation,
+        "completed",
+        RERANKER_TOTAL_BYTES,
+        RERANKER_TOTAL_BYTES,
+        None,
+    );
     Ok(())
 }
 
@@ -219,17 +256,26 @@ pub fn ensure_reranker(app: &tauri::AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
-    let cancel = {
+    let (cancel, generation) = {
         let job = lock_unpoisoned(&RERANK_JOB);
         job.cancel.store(false, Ordering::Relaxed);
-        job.cancel.clone()
+        (job.cancel.clone(), job.generation)
     };
 
     if !all_assets_present(&dir) {
-        set_job_progress("downloading", dir_bytes_on_disk(&dir), RERANKER_TOTAL_BYTES, None);
-        if let Err(err) = download_missing_assets(&dir, &cancel) {
-            let state = if err == "cancelled" { "cancelled" } else { "failed" };
-            set_job_progress(state, 0, RERANKER_TOTAL_BYTES, Some(err.clone()));
+        set_job_progress_for_generation(
+            generation,
+            "downloading",
+            dir_bytes_on_disk(&dir),
+            RERANKER_TOTAL_BYTES,
+            None,
+        );
+        if let Err(err) = download_missing_assets(&dir, &cancel, generation) {
+            let cancelled = err == "cancelled";
+            let state = if cancelled { "cancelled" } else { "failed" };
+            // Cancellation is not an error the user needs to see in red.
+            let error = if cancelled { None } else { Some(err.clone()) };
+            set_job_progress_for_generation(generation, state, 0, RERANKER_TOTAL_BYTES, error);
             return Err(err);
         }
     }
@@ -347,7 +393,11 @@ pub fn ai_reranker_status(app: tauri::AppHandle) -> Result<RerankerStatusDto, St
     Ok(RerankerStatusDto {
         downloaded,
         state,
-        received: if downloaded { RERANKER_TOTAL_BYTES } else { job.received },
+        received: if downloaded {
+            RERANKER_TOTAL_BYTES
+        } else {
+            job.received
+        },
         total: job.total,
         size_on_disk_bytes,
         error: job.error.clone(),
@@ -358,11 +408,22 @@ pub fn ai_reranker_status(app: tauri::AppHandle) -> Result<RerankerStatusDto, St
 pub fn ai_reranker_download_start(app: tauri::AppHandle) -> Result<RerankerStatusDto, String> {
     let dir = model_dir(&app)?;
     if all_assets_present(&dir) {
-        set_job_progress("completed", RERANKER_TOTAL_BYTES, RERANKER_TOTAL_BYTES, None);
+        let generation = {
+            let mut job = lock_unpoisoned(&RERANK_JOB);
+            job.generation = job.generation.wrapping_add(1);
+            job.generation
+        };
+        set_job_progress_for_generation(
+            generation,
+            "completed",
+            RERANKER_TOTAL_BYTES,
+            RERANKER_TOTAL_BYTES,
+            None,
+        );
         return ai_reranker_status(app);
     }
 
-    {
+    let (generation, cancel) = {
         let mut job = lock_unpoisoned(&RERANK_JOB);
         if matches!(job.state.as_str(), "queued" | "downloading" | "verifying") {
             return Ok(RerankerStatusDto {
@@ -374,23 +435,27 @@ pub fn ai_reranker_download_start(app: tauri::AppHandle) -> Result<RerankerStatu
                 error: job.error.clone(),
             });
         }
+        job.generation = job.generation.wrapping_add(1);
         job.cancel.store(false, Ordering::Relaxed);
         job.state = "queued".to_string();
         job.received = dir_bytes_on_disk(&dir);
         job.total = RERANKER_TOTAL_BYTES;
         job.error = None;
-    }
+        (job.generation, job.cancel.clone())
+    };
 
     let app_clone = app.clone();
     std::thread::spawn(move || {
-        let cancel = lock_unpoisoned(&RERANK_JOB).cancel.clone();
         let result = {
             let _init_guard = lock_unpoisoned(rerank_init_lock());
-            download_missing_assets(&dir, &cancel)
+            download_missing_assets(&dir, &cancel, generation)
         };
         if let Err(err) = result {
-            let state = if err == "cancelled" { "cancelled" } else { "failed" };
-            set_job_progress(state, 0, RERANKER_TOTAL_BYTES, Some(err));
+            let cancelled = err == "cancelled";
+            let state = if cancelled { "cancelled" } else { "failed" };
+            // Cancellation is not an error the user needs to see in red.
+            let error = if cancelled { None } else { Some(err) };
+            set_job_progress_for_generation(generation, state, 0, RERANKER_TOTAL_BYTES, error);
         } else {
             let _ = ai_reranker_status(app_clone);
         }
@@ -410,21 +475,42 @@ pub fn ai_reranker_download_cancel() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn ai_reranker_remove(app: tauri::AppHandle) -> Result<(), String> {
-    {
+pub async fn ai_reranker_remove(app: tauri::AppHandle) -> Result<(), String> {
+    // Sync Tauri commands run on the main thread. Removing ~570 MB while an
+    // in-flight download releases the init lock would freeze the UI, so do the
+    // filesystem/lock work on the blocking pool.
+    crate::ai::client::run_blocking(move || ai_reranker_remove_blocking(&app)).await
+}
+
+fn ai_reranker_remove_blocking(app: &tauri::AppHandle) -> Result<(), String> {
+    let generation = {
         let mut job = lock_unpoisoned(&RERANK_JOB);
+        job.generation = job.generation.wrapping_add(1);
         job.cancel.store(true, Ordering::Relaxed);
         job.state = "idle".to_string();
         job.received = 0;
         job.error = None;
-    }
+        job.generation
+    };
 
     let _init_guard = lock_unpoisoned(rerank_init_lock());
+    // A download may have finished while we waited for the lock. Its progress
+    // writes are generation-gated, but reset the state again here so the
+    // post-removal status is unambiguous.
+    {
+        let mut job = lock_unpoisoned(&RERANK_JOB);
+        if job.generation == generation {
+            job.state = "idle".to_string();
+            job.received = 0;
+            job.error = None;
+        }
+    }
+
     // Release the ONNX session before deleting files so Windows doesn't hold a handle.
     *lock_unpoisoned(rerank_model_static()) = None;
     *lock_unpoisoned(rerank_ensured_static()) = None;
 
-    let dir = super::embeddings::emb_models_dir(&app)?.join(RERANKER_SUBDIR);
+    let dir = super::embeddings::emb_models_dir(app)?.join(RERANKER_SUBDIR);
     if dir.exists() {
         std::fs::remove_dir_all(&dir)
             .map_err(|e| format!("Failed to remove reranker files: {e}"))?;
