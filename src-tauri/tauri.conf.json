@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "TeacherPro",
-  "version": "2.14.7",
+  "version": "2.14.8",
   "identifier": "com.pano.teacherpro",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -35,7 +35,14 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "app", "dmg", "deb", "rpm", "appimage"],
+    "targets": [
+      "nsis",
+      "app",
+      "dmg",
+      "deb",
+      "rpm",
+      "appimage"
+    ],
     "publisher": "Panagiotis Smponias",
     "homepage": "https://github.com/Panolix/TeacherPro/releases",
     "copyright": "Copyright © 2025-2026 Panagiotis Smponias. Licensed under CC BY-NC-SA 4.0.",

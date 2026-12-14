@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.14.8] - 2026-12-14
+
+### Changed
+- Standardized Windows distribution on a single per-user NSIS `.exe` (`TeacherPro-<version>-windows-x64-setup.exe`) with a `SHA256SUMS.txt` checksum file; the MSI target is no longer built. The installer now uses publisher `Panagiotis Smponias`, shows the license page, installs a Start Menu folder with app and Uninstall shortcuts, closes running `TeacherPro.exe`/`llama-server.exe` processes before upgrading, cleanly handles legacy `<=2.14.7` `pano`-publisher installs, and safely migrates legacy `com.pano.temp-app` settings data.
+- Added complete project metadata (`license`, `repository`, `homepage`, author, description) to `src-tauri/Cargo.toml` and `package.json`; standardized copyright notices on `©`; bundled `LICENSE`, `NOTICE`, `COMMERCIAL.md`, `CLA.md`, `THIRD_PARTY_LICENSES.md`, the bundled font license, and the llama.cpp MIT license as application installer resources.
+- Updated the GitHub release and cross-platform build workflows to build Windows NSIS installers only, publish the canonical renamed Windows asset, and upload `SHA256SUMS.txt`.
+- Corrected README feature, platform, unsigned-installer, and release documentation; refreshed `docs/AI_V3_STATUS.md` for the current implementation; removed superseded historical design/audit documents and consolidated their history in `docs/HISTORY.md`.
+
 ## [2.14.7] - 2026-12-14
 
 ### Fixed

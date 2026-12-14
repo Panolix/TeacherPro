@@ -31,11 +31,13 @@ were removed once their content became superseded by the current code,
 - **v2.14.6 → v2.14.7 (December 2026):** post-release audits fixed CUDA vendor
   gating, Linux hardware/RAM detection, MTP cancellation status, blocking-pool
   model deletion, structured-draft thinking flags, batched embeddings, modal
-  and drag lifecycle leaks, and localized polish. The Windows installer
-  standard was then consolidated around a single per-user NSIS `.exe` with a
-  stable publisher, license/metadata bundling, Start Menu folder with app and
-  Uninstall shortcuts, legacy publisher/identifier migration, and checksummed
-  release assets.
+  and drag lifecycle leaks, and localized polish.
+- **v2.14.8 (December 2026):** consolidated the Windows installer standard
+  around a single per-user NSIS `.exe` with a stable publisher, license and
+  metadata bundling, Start Menu folder with app and Uninstall shortcuts, legacy
+  publisher/identifier migration, safe legacy settings migration, and
+  checksummed release assets. Obsolete design/audit documents were condensed
+  into this history file, and the README and AI status docs were refreshed.
 
 ## Where to look instead
 
