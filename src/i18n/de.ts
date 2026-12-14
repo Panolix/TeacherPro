@@ -573,6 +573,10 @@ const de = {
       customNodeColor: "Benutzerdefinierte Farbe",
       applyCustom: "Anwenden",
       deleteNode: "Knoten löschen",
+      copy: "Kopieren",
+      cut: "Ausschneiden",
+      paste: "Einfügen",
+      selectAll: "Alle Knoten auswählen",
     },
     actions: {
       previewPdf: "PDF-Vorschau",

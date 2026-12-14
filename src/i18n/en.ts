@@ -572,6 +572,10 @@ const en = {
       customNodeColor: "Custom node color",
       applyCustom: "Apply Custom",
       deleteNode: "Delete Node",
+      copy: "Copy",
+      cut: "Cut",
+      paste: "Paste",
+      selectAll: "Select All Nodes",
     },
     actions: {
       previewPdf: "Preview PDF",

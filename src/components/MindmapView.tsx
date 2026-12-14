@@ -18,7 +18,16 @@ import {
 import "@xyflow/react/dist/style.css";
 import { useAppStore } from "../store";
 import { useShallow } from "zustand/react/shallow";
-import { Plus, X, FolderOpen, ExternalLink, Check } from "lucide-react";
+import {
+  Plus,
+  X,
+  FolderOpen,
+  ExternalLink,
+  Check,
+  Copy as CopyIcon,
+  Scissors,
+  ClipboardPaste,
+} from "lucide-react";
 import { Button } from "./ui/Button";
 import { FilePreviewBody, PreviewDialog } from "./ui/PreviewDialog";
 import { useTranslation } from "../i18n/useTranslation";
@@ -42,12 +51,14 @@ import { registerCloseFlusher } from "../utils/closeFlush";
 import { type as osType } from "@tauri-apps/plugin-os";
 import {
   buildNodeColorStyle,
+  createMindmapClipboard,
   findAvailablePosition,
   getMaterialDropPayload,
   getMaterialMetaFromNode,
   getNodeLabel,
   getReadableTextColor,
   hasMaterialDropData,
+  instantiateMindmapClipboard,
   isDuplicateMindmapConnection,
   MATERIAL_NODE_STYLE,
   mindmapNodeTypes,
@@ -57,8 +68,14 @@ import {
   type ContextMenuState,
   type MaterialDropPayload,
   type MaterialPreviewState,
+  type MindmapClipboard,
   type NodeColorPreset,
 } from "./mindmap/mindmapUtils";
+
+// Session-scoped node clipboard so copied nodes can be pasted into this
+// mindmap or after switching to another mindmap.
+let sharedMindmapClipboard: MindmapClipboard | null = null;
+let sharedMindmapPasteCount = 0;
 
 export function MindmapView() {
   const {
@@ -281,8 +298,84 @@ export function MindmapView() {
     mindmapDirtyRef.current = true;
   }, []);
 
-  // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z). Ignored while typing in inputs or
-  // the node-rename field so text editing keeps its native undo behavior.
+  const resolveNodeSelectionIds = useCallback((fallbackNodeId?: string | null): string[] => {
+    const selectedIds = nodesRef.current
+      .filter((node) => node.selected)
+      .map((node) => node.id);
+    if (fallbackNodeId) {
+      return selectedIds.includes(fallbackNodeId) ? selectedIds : [fallbackNodeId];
+    }
+    return selectedIds;
+  }, []);
+
+  const copySelection = useCallback((fallbackNodeId?: string | null): boolean => {
+    const nodeIds = resolveNodeSelectionIds(fallbackNodeId);
+    const payload = createMindmapClipboard(nodesRef.current, edgesRef.current, { nodeIds });
+    if (!payload) {
+      return false;
+    }
+    sharedMindmapClipboard = payload;
+    sharedMindmapPasteCount = 0;
+    return true;
+  }, [resolveNodeSelectionIds]);
+
+  const cutSelection = useCallback((fallbackNodeId?: string | null): boolean => {
+    const nodeIds = resolveNodeSelectionIds(fallbackNodeId);
+    const payload = createMindmapClipboard(nodesRef.current, edgesRef.current, { nodeIds });
+    if (!payload) {
+      return false;
+    }
+    sharedMindmapClipboard = payload;
+    sharedMindmapPasteCount = 0;
+    const removedIds = new Set(nodeIds);
+    pushHistory();
+    setNodes((existing) => existing.filter((node) => !removedIds.has(node.id)));
+    setEdges((existing) =>
+      existing.filter(
+        (edge) => !removedIds.has(edge.source) && !removedIds.has(edge.target),
+      ),
+    );
+    return true;
+  }, [pushHistory, resolveNodeSelectionIds]);
+
+  const pasteSelection = useCallback((): boolean => {
+    if (!sharedMindmapClipboard) {
+      return false;
+    }
+    sharedMindmapPasteCount += 1;
+    const pasted = instantiateMindmapClipboard(sharedMindmapClipboard, {
+      offset: sharedMindmapPasteCount * 32,
+      createId: () =>
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `node-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    });
+    if (pasted.nodes.length === 0) {
+      return false;
+    }
+    pushHistory();
+    setNodes((existing) => [
+      ...existing.map((node) => (node.selected ? { ...node, selected: false } : node)),
+      ...pasted.nodes,
+    ]);
+    setEdges((existing) => [
+      ...existing.map((edge) => (edge.selected ? { ...edge, selected: false } : edge)),
+      ...pasted.edges,
+    ]);
+    return true;
+  }, [pushHistory]);
+
+  const selectAllNodes = useCallback(() => {
+    setNodes((existing) => {
+      if (existing.length === 0 || existing.every((node) => node.selected)) {
+        return existing;
+      }
+      return existing.map((node) => (node.selected ? node : { ...node, selected: true }));
+    });
+  }, []);
+
+  // Ctrl/Cmd+Z/Y, A, C, X, V. Ignored while typing in inputs or the
+  // node-rename field so text editing keeps its native shortcuts.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) {
@@ -297,6 +390,9 @@ export function MindmapView() {
       ) {
         return;
       }
+      if (document.querySelector('[role="dialog"]')) {
+        return;
+      }
       const key = event.key.toLowerCase();
       if (key === "z") {
         event.preventDefault();
@@ -308,11 +404,28 @@ export function MindmapView() {
       } else if (key === "y") {
         event.preventDefault();
         redo();
+      } else if (key === "c" && !event.shiftKey) {
+        if (copySelection()) {
+          event.preventDefault();
+        }
+      } else if (key === "x" && !event.shiftKey) {
+        if (cutSelection()) {
+          event.preventDefault();
+        }
+      } else if (key === "v" && !event.shiftKey) {
+        if (pasteSelection()) {
+          event.preventDefault();
+        }
+      } else if (key === "a" && !event.shiftKey) {
+        if (nodesRef.current.length > 0) {
+          event.preventDefault();
+          selectAllNodes();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo]);
+  }, [undo, redo, copySelection, cutSelection, pasteSelection, selectAllNodes]);
 
   // Sync state when active file changes
   useEffect(() => {
@@ -1111,6 +1224,30 @@ export function MindmapView() {
     setContextMenu(null);
   };
 
+  const handleCopyFromContextMenu = () => {
+    const fallbackNodeId =
+      contextMenu && contextMenu.target.kind === "node" ? contextMenu.target.nodeId : null;
+    copySelection(fallbackNodeId);
+    setContextMenu(null);
+  };
+
+  const handleCutFromContextMenu = () => {
+    const fallbackNodeId =
+      contextMenu && contextMenu.target.kind === "node" ? contextMenu.target.nodeId : null;
+    cutSelection(fallbackNodeId);
+    setContextMenu(null);
+  };
+
+  const handlePasteFromContextMenu = () => {
+    pasteSelection();
+    setContextMenu(null);
+  };
+
+  const handleSelectAllFromContextMenu = () => {
+    selectAllNodes();
+    setContextMenu(null);
+  };
+
   const handleApplyNodeColor = (preset: NodeColorPreset) => {
     if (!contextMenu || contextMenu.target.kind !== "node") {
       return;
@@ -1509,6 +1646,41 @@ export function MindmapView() {
 
           {contextMenu.target.kind === "node" && (
             <>
+              <button
+                onClick={handleCopyFromContextMenu}
+                className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+              >
+                <CopyIcon className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.copy")}
+              </button>
+              <button
+                onClick={handleCutFromContextMenu}
+                className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+              >
+                <Scissors className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.cut")}
+              </button>
+            </>
+          )}
+
+          {sharedMindmapClipboard && (
+            <button
+              onClick={handlePasteFromContextMenu}
+              className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+            >
+              <ClipboardPaste className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.paste")}
+            </button>
+          )}
+
+          {contextMenu.target.kind === "pane" && (
+            <button
+              onClick={handleSelectAllFromContextMenu}
+              className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
+            >
+              {t("mindmap.contextMenu.selectAll")}
+            </button>
+          )}
+
+          {contextMenu.target.kind === "node" && (
+            <>
               {contextMaterialMeta ? (
                 <>
                   <button
@@ -1670,6 +1842,7 @@ export function MindmapView() {
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           connectionMode={ConnectionMode.Loose}
+          deleteKeyCode={["Backspace", "Delete"]}
           onNodeDragStart={() => {
             draggingNodeRef.current = true;
           }}

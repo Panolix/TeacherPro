@@ -31,6 +31,86 @@ export function isDuplicateMindmapConnection(
   });
 }
 
+export interface MindmapClipboard {
+  nodes: Node[];
+  edges: Edge[];
+}
+
+function cloneSerializable<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/**
+ * Snapshot selected mindmap nodes plus the edges connecting them. When
+ * `nodeIds` is provided it overrides the React Flow `selected` flags (used by
+ * node context-menu actions on an explicit target node).
+ */
+export function createMindmapClipboard(
+  nodes: Node[],
+  edges: Edge[],
+  options?: { nodeIds?: Iterable<string> },
+): MindmapClipboard | null {
+  const explicitIds = options?.nodeIds ? new Set(options.nodeIds) : null;
+  const selectedNodes = nodes.filter((node) =>
+    explicitIds ? explicitIds.has(node.id) : node.selected,
+  );
+  if (selectedNodes.length === 0) {
+    return null;
+  }
+  const ids = new Set(selectedNodes.map((node) => node.id));
+  const selectedEdges = edges.filter(
+    (edge) => ids.has(edge.source) && ids.has(edge.target),
+  );
+  return cloneSerializable({
+    nodes: selectedNodes.map((node) => ({ ...node, selected: false })),
+    edges: selectedEdges.map((edge) => ({ ...edge, selected: false })),
+  });
+}
+
+/** Create fresh-id copies of clipboard nodes/edges shifted by `offset`. */
+export function instantiateMindmapClipboard(
+  clipboard: MindmapClipboard,
+  options: { offset?: number; createId?: () => string } = {},
+): MindmapClipboard {
+  const offset = options.offset ?? 32;
+  const createId =
+    options.createId ??
+    (() => `node-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const idMap = new Map<string, string>();
+  const nodes = clipboard.nodes.map((sourceNode) => {
+    const id = createId();
+    idMap.set(sourceNode.id, id);
+    const node = cloneSerializable(sourceNode);
+    return {
+      ...node,
+      id,
+      position: {
+        x: node.position.x + offset,
+        y: node.position.y + offset,
+      },
+      selected: true,
+    };
+  });
+  const edges = clipboard.edges.flatMap((sourceEdge) => {
+    const source = idMap.get(sourceEdge.source);
+    const target = idMap.get(sourceEdge.target);
+    if (!source || !target) {
+      return [];
+    }
+    const edge = cloneSerializable(sourceEdge);
+    return [
+      {
+        ...edge,
+        id: createId(),
+        source,
+        target,
+        selected: false,
+      },
+    ];
+  });
+  return { nodes, edges };
+}
+
 export type ContextTarget =
   | { kind: "pane"; position: { x: number; y: number } }
   | { kind: "node"; nodeId: string; position: { x: number; y: number } };

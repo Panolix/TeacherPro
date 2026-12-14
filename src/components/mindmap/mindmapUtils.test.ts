@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  createMindmapClipboard,
   getMaterialDropPayload,
   hasMaterialDropData,
+  instantiateMindmapClipboard,
   isDuplicateMindmapConnection,
 } from "./mindmapUtils";
 
@@ -98,5 +100,66 @@ describe("mindmap connections", () => {
         targetHandle: "right",
       }),
     ).toBe(true);
+  });
+});
+
+describe("mindmap node clipboard", () => {
+  const node = (id: string, x: number, y: number, selected = false) => ({
+    id,
+    position: { x, y },
+    data: { label: id },
+    selected,
+  });
+  const edge = (id: string, source: string, target: string) => ({
+    id,
+    source,
+    target,
+  });
+
+  it("copies selected nodes and only edges internal to the selection", () => {
+    const nodes = [
+      node("a", 10, 20, true),
+      node("b", 100, 200, true),
+      node("c", 300, 400, false),
+    ];
+    const edges = [edge("e1", "a", "b"), edge("e2", "b", "c"), edge("e3", "a", "c")];
+    const clipboard = createMindmapClipboard(nodes, edges);
+    expect(clipboard?.nodes.map((n) => n.id)).toEqual(["a", "b"]);
+    expect(clipboard?.edges.map((e) => e.id)).toEqual(["e1"]);
+    expect(createMindmapClipboard([node("c", 0, 0, false)], edges)).toBeNull();
+  });
+
+  it("uses explicit node ids for context-menu copy/cut", () => {
+    const nodes = [node("a", 0, 0, false), node("b", 10, 10, true)];
+    const clipboard = createMindmapClipboard(nodes, [], { nodeIds: ["a"] });
+    expect(clipboard?.nodes.map((n) => n.id)).toEqual(["a"]);
+  });
+
+  it("instantiates fresh ids, offsets positions, selects copies, and remaps internal edges", () => {
+    const clipboard = {
+      nodes: [
+        { ...node("a", 10, 20), selected: false },
+        { ...node("b", 100, 200), selected: false },
+      ],
+      edges: [edge("e1", "a", "b")],
+    };
+    let idCounter = 0;
+    const pasted = instantiateMindmapClipboard(clipboard, {
+      offset: 40,
+      createId: () => `new-${++idCounter}`,
+    });
+    expect(pasted.nodes.map((n) => n.id)).toEqual(["new-1", "new-2"]);
+    expect(pasted.nodes.map((n) => n.position)).toEqual([
+      { x: 50, y: 60 },
+      { x: 140, y: 240 },
+    ]);
+    expect(pasted.nodes.every((n) => n.selected)).toBe(true);
+    expect(pasted.edges).toHaveLength(1);
+    expect(pasted.edges[0].id).toBe("new-3");
+    expect(pasted.edges[0].source).toBe("new-1");
+    expect(pasted.edges[0].target).toBe("new-2");
+    // Original clipboard is untouched by paste instantiation.
+    expect(clipboard.nodes[0].position).toEqual({ x: 10, y: 20 });
+    expect(clipboard.nodes[0].selected).toBe(false);
   });
 });
