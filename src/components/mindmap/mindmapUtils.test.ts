@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getMaterialDropPayload, hasMaterialDropData } from "./mindmapUtils";
+import {
+  getMaterialDropPayload,
+  hasMaterialDropData,
+  isDuplicateMindmapConnection,
+} from "./mindmapUtils";
 
 function transfer(data: Record<string, string>): DataTransfer {
   return {
@@ -49,5 +53,50 @@ describe("mindmap material drop payload", () => {
       }),
     });
     expect(getMaterialDropPayload(dataTransfer)).toBeNull();
+  });
+});
+
+describe("mindmap connections", () => {
+  const edge = (source: string, sourceHandle: string, target: string, targetHandle: string) =>
+    ({ id: `${source}-${sourceHandle}-${target}-${targetHandle}`, source, sourceHandle, target, targetHandle });
+
+  it("allows multiple connections between the same pair at different handles", () => {
+    const edges = [edge("a", "right", "b", "left")];
+    expect(
+      isDuplicateMindmapConnection(edges, {
+        source: "a",
+        sourceHandle: "bottom-right",
+        target: "b",
+        targetHandle: "top-left",
+      }),
+    ).toBe(false);
+    expect(
+      isDuplicateMindmapConnection(edges, {
+        source: "b",
+        sourceHandle: "right",
+        target: "a",
+        targetHandle: "left",
+      }),
+    ).toBe(false);
+  });
+
+  it("rejects exact duplicate and reversed versions of the same connection", () => {
+    const edges = [edge("a", "right", "b", "left")];
+    expect(
+      isDuplicateMindmapConnection(edges, {
+        source: "a",
+        sourceHandle: "right",
+        target: "b",
+        targetHandle: "left",
+      }),
+    ).toBe(true);
+    expect(
+      isDuplicateMindmapConnection(edges, {
+        source: "b",
+        sourceHandle: "left",
+        target: "a",
+        targetHandle: "right",
+      }),
+    ).toBe(true);
   });
 });

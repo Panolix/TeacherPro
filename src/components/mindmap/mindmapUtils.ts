@@ -1,7 +1,35 @@
-import type { Node, NodeTypes } from "@xyflow/react";
+import type { Connection, Edge, Node, NodeTypes } from "@xyflow/react";
 import { MindmapNodeCard } from "./MindmapNodeCard";
 
 export const mindmapNodeTypes = { default: MindmapNodeCard } satisfies NodeTypes;
+
+/**
+ * True only when the exact same connection already exists. Edges between the
+ * same node pair at different handles are allowed (multiple attachment points),
+ * while exact duplicates and the same physical connection in reverse are not.
+ */
+export function isDuplicateMindmapConnection(
+  edges: Edge[],
+  connection: Pick<Connection, "source" | "target" | "sourceHandle" | "targetHandle">,
+): boolean {
+  const sourceHandle = connection.sourceHandle ?? null;
+  const targetHandle = connection.targetHandle ?? null;
+  return edges.some((edge) => {
+    const edgeSourceHandle = edge.sourceHandle ?? null;
+    const edgeTargetHandle = edge.targetHandle ?? null;
+    const sameDirection =
+      edge.source === connection.source &&
+      edge.target === connection.target &&
+      edgeSourceHandle === sourceHandle &&
+      edgeTargetHandle === targetHandle;
+    const reverseDirection =
+      edge.source === connection.target &&
+      edge.target === connection.source &&
+      edgeSourceHandle === targetHandle &&
+      edgeTargetHandle === sourceHandle;
+    return sameDirection || reverseDirection;
+  });
+}
 
 export type ContextTarget =
   | { kind: "pane"; position: { x: number; y: number } }

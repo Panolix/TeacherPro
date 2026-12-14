@@ -9,6 +9,7 @@ import {
   Node,
   Edge,
   Connection,
+  ConnectionMode,
   ReactFlowInstance,
   getNodesBounds,
   NodeChange,
@@ -47,6 +48,7 @@ import {
   getNodeLabel,
   getReadableTextColor,
   hasMaterialDropData,
+  isDuplicateMindmapConnection,
   MATERIAL_NODE_STYLE,
   mindmapNodeTypes,
   NODE_COLOR_PRESETS,
@@ -459,13 +461,13 @@ export function MindmapView() {
       return;
     }
 
+    if (isDuplicateMindmapConnection(edges, params)) {
+      return;
+    }
+
     pushHistory();
     setEdges((existing) => {
-      const duplicate = existing.some(
-        (edge) => edge.source === params.source && edge.target === params.target,
-      );
-
-      if (duplicate) {
+      if (isDuplicateMindmapConnection(existing, params)) {
         return existing;
       }
 
@@ -478,7 +480,7 @@ export function MindmapView() {
         existing,
       );
     });
-  }, [pushHistory]);
+  }, [edges, pushHistory]);
 
   const handleSave = () => {
     if (!activeFilePath) {
@@ -1667,6 +1669,7 @@ export function MindmapView() {
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
+          connectionMode={ConnectionMode.Loose}
           onNodeDragStart={() => {
             draggingNodeRef.current = true;
           }}
