@@ -21,10 +21,10 @@ import { Plus, X, FolderOpen, ExternalLink, Check } from "lucide-react";
 import { Button } from "./ui/Button";
 import { FilePreviewBody, PreviewDialog } from "./ui/PreviewDialog";
 import { useTranslation } from "../i18n/useTranslation";
-import { join } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
 import { exists, readFile, readTextFile } from "@tauri-apps/plugin-fs";
 import { createImageBlobUrl } from "../utils/filePreview";
+import { resolveVaultMaterialPath } from "../utils/vaultMaterialPath";
 import {
   createPdfBlobUrl,
   printCurrentWindow,
@@ -100,6 +100,17 @@ export function MindmapView() {
   const mindmapSurfaceRef = useRef<HTMLDivElement | null>(null);
   const activeFilePathRef = useRef(activeFilePath);
   activeFilePathRef.current = activeFilePath;
+  const draggingNodeRef = useRef(false);
+  const previewRequestRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      previewRequestRef.current += 1;
+    };
+  }, []);
 
   const setMaterialPreviewState = useCallback((next: MaterialPreviewState | null) => {
     setMaterialPreview((previous) => {
@@ -178,7 +189,11 @@ export function MindmapView() {
       }
       if (mindmapRevisionRef.current !== revisionAtStart) {
         setDocumentSaveState("dirty");
-        window.setTimeout(() => {
+        if (mindmapSaveTimerRef.current !== null) {
+          window.clearTimeout(mindmapSaveTimerRef.current);
+        }
+        mindmapSaveTimerRef.current = window.setTimeout(() => {
+          mindmapSaveTimerRef.current = null;
           void flushMindmapAutosave();
         }, 600);
         return false;
@@ -339,13 +354,18 @@ export function MindmapView() {
 
   // Debounced autosave: schedule 1.8s after the last graph mutation, mirroring
   // the lesson editor's cadence. Skips load/echo passes via the snapshot.
+  // While a node drag is active, skip the per-frame JSON.stringify comparison
+  // (pointer moves update nodes at 60fps); the debounce timer still re-arms and
+  // the snapshot is checked when the flush runs after the drag settles.
   useEffect(() => {
     if (!activeFilePath) {
       return;
     }
-    const snapshot = JSON.stringify({ nodes, edges });
-    if (snapshot === mindmapSnapshotRef.current) {
-      return;
+    if (!draggingNodeRef.current) {
+      const snapshot = JSON.stringify({ nodes, edges });
+      if (snapshot === mindmapSnapshotRef.current) {
+        return;
+      }
     }
     mindmapDirtyRef.current = true;
     mindmapRevisionRef.current += 1;
@@ -357,6 +377,12 @@ export function MindmapView() {
       mindmapSaveTimerRef.current = null;
       void flushMindmapAutosave();
     }, 1800);
+    return () => {
+      if (mindmapSaveTimerRef.current !== null) {
+        window.clearTimeout(mindmapSaveTimerRef.current);
+        mindmapSaveTimerRef.current = null;
+      }
+    };
   }, [nodes, edges, activeFilePath, flushMindmapAutosave, setDocumentSaveState]);
 
   useEffect(() => {
@@ -458,6 +484,10 @@ export function MindmapView() {
     if (!activeFilePath) {
       return;
     }
+    if (mindmapSaveTimerRef.current !== null) {
+      window.clearTimeout(mindmapSaveTimerRef.current);
+      mindmapSaveTimerRef.current = null;
+    }
     const snapshot = JSON.stringify({ nodes, edges });
     const revisionAtStart = mindmapRevisionRef.current;
     lastSavedNodesRef.current = nodes;
@@ -503,7 +533,7 @@ export function MindmapView() {
         return null;
       }
 
-      return join(vaultPath, "Materials", ...relativePath.split("/").filter(Boolean));
+      return resolveVaultMaterialPath(vaultPath, relativePath);
     },
     [vaultPath],
   );
@@ -556,67 +586,93 @@ export function MindmapView() {
         return;
       }
 
+      const requestId = ++previewRequestRef.current;
+      const isStale = () => requestId !== previewRequestRef.current || !mountedRef.current;
       const extension = (fileName.split(".").pop() || "").toLowerCase();
-      const absolutePath = await resolveMaterialAbsolutePath(relativePath);
-      if (!absolutePath) {
+      try {
+        const absolutePath = await resolveMaterialAbsolutePath(relativePath);
+        if (isStale()) return;
+        if (!absolutePath) {
+          setMaterialPreviewState({
+            title: fileName,
+            kind: "error",
+            message: vaultPath
+              ? t("mindmap.alerts.materialPathNotFound", { path: relativePath })
+              : t("mindmap.alerts.pleaseOpenVault"),
+          });
+          return;
+        }
+
+        const isPresent = await exists(absolutePath);
+        if (isStale()) return;
+        if (!isPresent) {
+          setMaterialPreviewState({
+            title: fileName,
+            kind: "error",
+            message: t("mindmap.alerts.materialPathNotFound", { path: relativePath }),
+          });
+          return;
+        }
+
+        if (extension === "pdf") {
+          const bytes = await readFile(absolutePath);
+          if (isStale()) return;
+          const blobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+          if (isStale()) {
+            URL.revokeObjectURL(blobUrl);
+            return;
+          }
+          setMaterialPreviewState({
+            title: fileName,
+            kind: "pdf",
+            src: blobUrl,
+            blobUrl,
+          });
+          return;
+        }
+
+        if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(extension)) {
+          const blobUrl = await createImageBlobUrl(absolutePath);
+          if (isStale()) {
+            URL.revokeObjectURL(blobUrl);
+            return;
+          }
+          setMaterialPreviewState({
+            title: fileName,
+            kind: "image",
+            src: blobUrl,
+            blobUrl,
+          });
+          return;
+        }
+
+        if (["txt", "md", "json", "csv", "log", "js", "jsx", "ts", "tsx", "html", "css"].includes(extension)) {
+          const text = await readTextFile(absolutePath);
+          if (isStale()) return;
+          setMaterialPreviewState({
+            title: fileName,
+            kind: "text",
+            text,
+          });
+          return;
+        }
+
         setMaterialPreviewState({
           title: fileName,
           kind: "error",
-          message: t("mindmap.alerts.pleaseOpenVault"),
+          message: t("mindmap.alerts.previewNotAvailable"),
         });
-        return;
-      }
-
-      const isPresent = await exists(absolutePath);
-      if (!isPresent) {
+      } catch (error) {
+        if (isStale()) return;
+        console.error("Failed to preview mindmap material", error);
         setMaterialPreviewState({
           title: fileName,
           kind: "error",
-          message: t("mindmap.alerts.materialPathNotFound", { path: relativePath }),
+          message: t("editor.materialLink.couldNotLoadPreview"),
         });
-        return;
       }
-
-      if (extension === "pdf") {
-        const bytes = await readFile(absolutePath);
-        const blobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-        setMaterialPreviewState({
-          title: fileName,
-          kind: "pdf",
-          src: blobUrl,
-          blobUrl,
-        });
-        return;
-      }
-
-      if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(extension)) {
-        const blobUrl = await createImageBlobUrl(absolutePath);
-        setMaterialPreviewState({
-          title: fileName,
-          kind: "image",
-          src: blobUrl,
-          blobUrl,
-        });
-        return;
-      }
-
-      if (["txt", "md", "json", "csv", "log", "js", "jsx", "ts", "tsx", "html", "css"].includes(extension)) {
-        const text = await readTextFile(absolutePath);
-        setMaterialPreviewState({
-          title: fileName,
-          kind: "text",
-          text,
-        });
-        return;
-      }
-
-      setMaterialPreviewState({
-        title: fileName,
-        kind: "error",
-        message: t("mindmap.alerts.previewNotAvailable"),
-      });
     },
-    [resolveMaterialAbsolutePath, setMaterialPreviewState, t],
+    [resolveMaterialAbsolutePath, setMaterialPreviewState, t, vaultPath],
   );
 
   const addMaterialNodeAt = useCallback(
@@ -1302,7 +1358,12 @@ export function MindmapView() {
       const tempPdfPath = await join(sysTempDir, fileName);
 
       await writeFile(tempPdfPath, pdfBytes);
-      await invoke("print_pdf_file", { path: tempPdfPath });
+      try {
+        await invoke("print_pdf_file", { path: tempPdfPath });
+      } finally {
+        const { remove } = await import("@tauri-apps/plugin-fs");
+        await remove(tempPdfPath).catch(() => {});
+      }
     } catch (error) {
       console.error("Mindmap PDF print failed:", error);
       alert(t("mindmap.alerts.printFailed", { error: error instanceof PdfExportError ? t(error.messageKey) : describePdfRenderError(error) }));
@@ -1606,6 +1667,12 @@ export function MindmapView() {
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
+          onNodeDragStart={() => {
+            draggingNodeRef.current = true;
+          }}
+          onNodeDragStop={() => {
+            draggingNodeRef.current = false;
+          }}
           onNodeDoubleClick={onNodeDoubleClick}
           onPaneContextMenu={handlePaneContextMenu}
           onNodeContextMenu={handleNodeContextMenu}

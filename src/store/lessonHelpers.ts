@@ -41,6 +41,21 @@ export function remapRecentPaths(
   });
 }
 
+/** Drop recent entries for a deleted file or folder (and anything below it). */
+export function removeRecentPaths(
+  recents: RecentItem[],
+  type: RecentItem["type"],
+  removedRelativePath: string,
+): RecentItem[] {
+  const prefix = `${removedRelativePath}/`;
+  return recents.filter(
+    (recent) =>
+      recent.type !== type ||
+      (recent.relativePath !== removedRelativePath &&
+        !recent.relativePath.startsWith(prefix)),
+  );
+}
+
 export function persistRecents(recents: RecentItem[]): void {
   try {
     localStorage.setItem("tp-recents", JSON.stringify(recents));

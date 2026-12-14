@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * fetch-engines.mjs — downloads the pinned llama.cpp engine for the current
  * platform into src-tauri/resources/engines/<variant>/ and verifies its SHA-256.
@@ -13,7 +13,7 @@
  * Local dev: `npm run fetch:engines` (one-time per app release).
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, createReadStream } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, createReadStream, writeFileSync } from "node:fs";
 import { rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
@@ -103,12 +103,12 @@ function chmodExecDeep(dir) {
 }
 
 // ---- print-hashes mode -----------------------------------------------------
-const args = process.argv.slice(2);
-if (args[0] === "--print-hashes") {
+const rawArgs = process.argv.slice(2);
+if (rawArgs[0] === "--print-hashes") {
   const tmp = path.join(os.tmpdir(), "teacherpro-engine-hashes");
   rmSync(tmp, { recursive: true, force: true });
   mkdirSync(tmp, { recursive: true });
-  for (const asset of args.slice(1)) {
+  for (const asset of rawArgs.slice(1)) {
     const dest = path.join(tmp, asset);
     process.stdout.write(`fetching ${asset}... `);
     download(`${config.downloadBase}/${config.pin}/${asset}`, dest);
@@ -117,48 +117,89 @@ if (args[0] === "--print-hashes") {
   process.exit(0);
 }
 
-// ---- normal mode: pick current platform variant ----------------------------
+const universalMacos = rawArgs.includes("--universal-macos");
+const args = rawArgs.filter((arg) => arg !== "--universal-macos");
+
+// ---- normal mode: pick current platform variant(s) -------------------------
 const plat = process.platform; // win32 | darwin | linux
 const arch = os.arch(); // x64 | arm64
-const variantKey = config.platformToVariant[`${plat}-${arch}`];
-if (!variantKey) {
+let variantKeys;
+if (universalMacos) {
+  if (plat !== "darwin") {
+    console.error("--universal-macos is only valid on macOS.");
+    process.exit(1);
+  }
+  // A universal macOS app binary runs on both architectures, so both engine
+  // variants must be present in the bundle: Apple Silicon (Metal) and Intel (CPU).
+  variantKeys = [
+    config.platformToVariant["darwin-arm64"],
+    config.platformToVariant["darwin-x64"],
+  ];
+} else {
+  variantKeys = [config.platformToVariant[`${plat}-${arch}`]];
+}
+if (variantKeys.some((key) => !key || !config.engines[key])) {
   console.error(`No engine variant mapped for ${plat}-${arch} (config: platformToVariant).`);
   process.exit(1);
 }
-const variant = config.engines[variantKey];
-const destDir = path.join(enginesRoot, variantKey);
-const entryPath = path.join(destDir, variant.entry);
-if (existsSync(entryPath)) {
-  console.log(`engine already present: ${entryPath}`);
-  process.exit(0);
-}
-if (!existsSync(enginesRoot)) mkdirSync(enginesRoot, { recursive: true });
-
-const tmp = path.join(enginesRoot, ".tmp-fetch");
-mkdirSync(tmp, { recursive: true });
-const assetPath = path.join(tmp, variant.asset);
-console.log(`fetching engine ${variantKey}: ${config.pin}/${variant.asset}`);
-download(`${config.downloadBase}/${config.pin}/${variant.asset}`, assetPath);
-
-const actual = await sha256(assetPath);
-if (variant.sha256 && actual !== variant.sha256) {
-  console.error(`SHA-256 mismatch for ${variant.asset}\n  expected ${variant.sha256}\n  actual   ${actual}`);
+if (args.length > 0) {
+  console.error(`Unknown argument(s): ${args.join(" ")}`);
   process.exit(1);
 }
-if (!variant.sha256) {
-  console.warn(`NOTE: no pinned sha256 for ${variant.asset}; computed ${actual} — commit it into engine-config.json`);
+
+const PIN_MARKER = ".engine-pin";
+
+async function fetchVariant(variantKey) {
+  const variant = config.engines[variantKey];
+  const destDir = path.join(enginesRoot, variantKey);
+  const entryPath = path.join(destDir, variant.entry);
+  const markerPath = path.join(destDir, PIN_MARKER);
+  const markerMatches =
+    existsSync(markerPath) && readFileSync(markerPath, "utf8").trim() === config.pin;
+
+  if (existsSync(entryPath) && markerMatches) {
+    console.log(`engine already present: ${entryPath} (pin ${config.pin})`);
+    return;
+  }
+
+  if (!existsSync(enginesRoot)) mkdirSync(enginesRoot, { recursive: true });
+  if (existsSync(destDir)) {
+    // Pin changed (or a pre-marker cache): replace the old engine completely
+    // so stale binaries/libraries cannot linger beside the new build.
+    rmSync(destDir, { recursive: true, force: true });
+  }
+
+  const tmp = path.join(enginesRoot, ".tmp-fetch");
+  mkdirSync(tmp, { recursive: true });
+  const assetPath = path.join(tmp, variant.asset);
+  console.log(`fetching engine ${variantKey}: ${config.pin}/${variant.asset}`);
+  download(`${config.downloadBase}/${config.pin}/${variant.asset}`, assetPath);
+
+  const actual = await sha256(assetPath);
+  if (variant.sha256 && actual !== variant.sha256) {
+    console.error(`SHA-256 mismatch for ${variant.asset}\n  expected ${variant.sha256}\n  actual   ${actual}`);
+    process.exit(1);
+  }
+  if (!variant.sha256) {
+    console.warn(`NOTE: no pinned sha256 for ${variant.asset}; computed ${actual} — commit it into engine-config.json`);
+  }
+
+  unpack(assetPath, destDir, variant.entry);
+  rmSync(tmp, { recursive: true, force: true });
+  chmodExecDeep(destDir);
+
+  if (!existsSync(entryPath)) {
+    console.error(`entry binary missing after unpack: ${entryPath}`);
+    console.error(`contents: ${JSON.stringify(existingFiles(destDir))}`);
+    process.exit(1);
+  }
+  writeFileSync(markerPath, `${config.pin}\n`, "utf8");
+  console.log(`engine ready: ${entryPath} (${(statSync(entryPath).size / 1e6).toFixed(1)} MB)`);
 }
 
-unpack(assetPath, destDir, variant.entry);
-rmSync(tmp, { recursive: true, force: true });
-chmodExecDeep(destDir);
-
-if (!existsSync(entryPath)) {
-  console.error(`entry binary missing after unpack: ${entryPath}`);
-  console.error(`contents: ${JSON.stringify(existingFiles(destDir))}`);
-  process.exit(1);
+for (const variantKey of variantKeys) {
+  await fetchVariant(variantKey);
 }
-console.log(`engine ready: ${entryPath} (${(statSync(entryPath).size / 1e6).toFixed(1)} MB)`);
 
 function existingFiles(dir) {
   const out = [];

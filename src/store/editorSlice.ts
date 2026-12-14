@@ -29,6 +29,7 @@ import {
   relativePathForRoot,
   relativePathWithin,
   remapRecentPaths,
+  removeRecentPaths,
   sameVaultPath,
   stripLegacyLessonHeading,
   writeTextFileAtomic,
@@ -41,6 +42,10 @@ import type {
   MindmapData,
   SaveLessonOptions,
 } from "./types";
+
+// Monotonic token for async openLesson/openMindmap calls: whichever read
+// finishes last must not overwrite a newer open request.
+let openRequestSequence = 0;
 
 export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
   activeFilePath: null,
@@ -61,6 +66,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
   createNewLesson: async (plannedDate?: Date, subFolder?: string) => {
     const { vaultPath } = get();
     if (!vaultPath) return;
+    openRequestSequence += 1;
     if (!(await flushBeforeDocumentChange())) return;
 
     try {
@@ -100,6 +106,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
       set({
         activeFilePath: filePath,
         activeFileContent: initialContent,
+        activeMindmapContent: null,
         currentView: "editor",
       });
       await get().refreshVault();
@@ -116,7 +123,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
 
     try {
       const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
-      const sourcePath = await join(lessonPlansFolder, fileName);
+      const sourcePath = await join(lessonPlansFolder, ...fileName.split("/").filter(Boolean));
 
       const stem = fileName.replace(/\.json$/i, "");
       const duplicateBaseName = `${stem} (Copy).json`;
@@ -142,13 +149,13 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
   },
 
   deleteLesson: async (fileName: string) => {
-    const { vaultPath, activeFilePath } = get();
+    const { vaultPath } = get();
     if (!vaultPath) return;
     if (!(await flushBeforeDocumentChange())) return;
 
     try {
       const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
-      const filePath = await join(lessonPlansFolder, fileName);
+      const filePath = await join(lessonPlansFolder, ...fileName.split("/").filter(Boolean));
       // Extract just the basename for trash naming (handles nested paths like "Folder/Lesson.json")
       const baseName = fileName.split("/").pop() || fileName;
       const didMove = await enqueueDocumentWrite(() =>
@@ -159,10 +166,17 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         console.warn(`Skipped deleting lesson \"${fileName}\" because it no longer exists.`);
       }
 
-      if (activeFilePath && relativePathWithin(activeFilePath, filePath) !== null) {
-        set({ activeFilePath: null, activeFileContent: null });
+      const currentActivePath = get().activeFilePath;
+      if (currentActivePath && relativePathWithin(currentActivePath, filePath) !== null) {
+        set({ activeFilePath: null, activeFileContent: null, activeMindmapContent: null });
       }
       lessonIdentityRegistry.rebind(filePath, null);
+
+      const nextRecents = removeRecentPaths(get().recents, "lesson", fileName);
+      if (nextRecents.length !== get().recents.length) {
+        set({ recents: nextRecents });
+        persistRecents(nextRecents);
+      }
 
       await get().refreshVault();
     } catch (error) {
@@ -172,7 +186,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
   },
 
   renameLesson: async (oldFileName: string, newName: string) => {
-    const { vaultPath, activeFilePath } = get();
+    const { vaultPath } = get();
     if (!vaultPath) return;
     if (!(await flushBeforeDocumentChange())) return;
 
@@ -207,7 +221,8 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
       set({ recents: nextRecents });
       persistRecents(nextRecents);
 
-      if (activeFilePath && sameVaultPath(activeFilePath, oldPath)) {
+      const currentActivePath = get().activeFilePath;
+      if (currentActivePath && sameVaultPath(currentActivePath, oldPath)) {
         set({ activeFilePath: newPath });
       }
 
@@ -236,24 +251,32 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         // never write into a newly opened document.
         const liveState = get();
         const capturedDocumentId = activeFileContent.id;
-        const baseFilePath =
-          capturedDocumentId &&
-          liveState.activeFilePath &&
-          liveState.activeFileContent?.id === capturedDocumentId
-            ? liveState.activeFilePath
-            : activeFilePath;
+        const sameLiveDocument =
+          !!capturedDocumentId &&
+          !!liveState.activeFilePath &&
+          liveState.activeFileContent?.id === capturedDocumentId;
+        const baseFilePath = sameLiveDocument
+          ? liveState.activeFilePath!
+          : activeFilePath;
+        // Use the newest queued document state for the same lesson, not the
+        // stale snapshot captured when this save was scheduled: an earlier
+        // queued save may have just updated metadata/notes on disk and in store.
+        const baseContent =
+          sameLiveDocument && liveState.activeFileContent
+            ? liveState.activeFileContent
+            : activeFileContent;
 
         const nextNotes =
           typeof updatedNotes === "string"
             ? updatedNotes
-            : typeof activeFileContent.notes === "string"
-              ? activeFileContent.notes
+            : typeof baseContent.notes === "string"
+              ? baseContent.notes
               : "";
 
         const newLessonData: LessonData = {
-          ...activeFileContent,
+          ...baseContent,
           metadata: {
-            ...activeFileContent.metadata,
+            ...baseContent.metadata,
             ...updatedMetadata,
           },
           notes: nextNotes,
@@ -270,9 +293,12 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         const normalizedPrefix =
           lessonPlansFolder.replace(/\\/g, "/").replace(/\/+$/, "") + "/";
         const normalizedActive = baseFilePath.replace(/\\/g, "/");
-        const relativeActive = normalizedActive.startsWith(normalizedPrefix)
-          ? normalizedActive.slice(normalizedPrefix.length)
-          : currentFileName;
+        if (!normalizedActive.startsWith(normalizedPrefix)) {
+          // Defensive guard: never write lesson JSON over a non-lesson path
+          // (e.g. a stale activeFilePath pointing at a mindmap).
+          return true;
+        }
+        const relativeActive = normalizedActive.slice(normalizedPrefix.length);
         const folderSlash = relativeActive.lastIndexOf("/");
         const folderPrefix = folderSlash >= 0 ? relativeActive.slice(0, folderSlash + 1) : "";
 
@@ -306,10 +332,16 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         // Rename only after the write succeeded, so a failed rename can never
         // leave the document at a path the store does not know about.
         if (renamedFileName) {
-          const requestedPath = await join(lessonPlansFolder, renamedFileName);
+          const renamedSegments = renamedFileName.split("/").filter(Boolean);
+          const renamedDir =
+            renamedSegments.length > 1
+              ? await join(lessonPlansFolder, ...renamedSegments.slice(0, -1))
+              : lessonPlansFolder;
+          const renamedBase = renamedSegments[renamedSegments.length - 1] ?? "";
+          const requestedPath = await join(renamedDir, renamedBase);
           if (!sameVaultPath(requestedPath, savePath)) {
             const targetPath = (await exists(requestedPath))
-              ? await ensureUniqueTargetPath(lessonPlansFolder, renamedFileName)
+              ? await ensureUniqueTargetPath(renamedDir, renamedBase)
               : requestedPath;
             try {
               const previousPath = savePath;
@@ -358,26 +390,21 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
             lessonSearchIndex: relativeKey
               ? { ...state.lessonSearchIndex, [relativeKey]: buildLessonSearchText(newLessonData) }
               : state.lessonSearchIndex,
-            lessonSubjectIndex:
-              relativeKey && state.lessonSubjectIndex[relativeKey] !== undefined
-                ? { ...state.lessonSubjectIndex, [relativeKey]: newLessonData.metadata.subject || "" }
-                : state.lessonSubjectIndex,
-            lessonClassIndex:
-              relativeKey && state.lessonClassIndex[relativeKey] !== undefined
-                ? { ...state.lessonClassIndex, [relativeKey]: newLessonData.metadata.className || "" }
-                : state.lessonClassIndex,
-            lessonPeriodIndex:
-              relativeKey && state.lessonPeriodIndex[relativeKey] !== undefined
-                ? { ...state.lessonPeriodIndex, [relativeKey]: newLessonData.metadata.period || "" }
-                : state.lessonPeriodIndex,
-            lessonRoomIndex:
-              relativeKey && state.lessonRoomIndex[relativeKey] !== undefined
-                ? { ...state.lessonRoomIndex, [relativeKey]: newLessonData.metadata.room || "" }
-                : state.lessonRoomIndex,
-            lessonTopicIndex:
-              relativeKey && state.lessonTopicIndex[relativeKey] !== undefined
-                ? { ...state.lessonTopicIndex, [relativeKey]: newLessonData.metadata.topic || "" }
-                : state.lessonTopicIndex,
+            lessonSubjectIndex: relativeKey
+              ? { ...state.lessonSubjectIndex, [relativeKey]: newLessonData.metadata.subject || "" }
+              : state.lessonSubjectIndex,
+            lessonClassIndex: relativeKey
+              ? { ...state.lessonClassIndex, [relativeKey]: newLessonData.metadata.className || "" }
+              : state.lessonClassIndex,
+            lessonPeriodIndex: relativeKey
+              ? { ...state.lessonPeriodIndex, [relativeKey]: newLessonData.metadata.period || "" }
+              : state.lessonPeriodIndex,
+            lessonRoomIndex: relativeKey
+              ? { ...state.lessonRoomIndex, [relativeKey]: newLessonData.metadata.room || "" }
+              : state.lessonRoomIndex,
+            lessonTopicIndex: relativeKey
+              ? { ...state.lessonTopicIndex, [relativeKey]: newLessonData.metadata.topic || "" }
+              : state.lessonTopicIndex,
             lessonPlannedDateIndex: relativeKey
               ? {
                   ...state.lessonPlannedDateIndex,
@@ -428,25 +455,27 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
             lessonSearchIndex: relativeKey
               ? { ...state.lessonSearchIndex, [relativeKey]: buildLessonSearchText(lessonData) }
               : state.lessonSearchIndex,
-            lessonSubjectIndex: state.lessonSubjectIndex[relativeKey] !== undefined
+            lessonSubjectIndex: relativeKey
               ? { ...state.lessonSubjectIndex, [relativeKey]: lessonData.metadata?.subject || "" }
               : state.lessonSubjectIndex,
-            lessonClassIndex: state.lessonClassIndex[relativeKey] !== undefined
+            lessonClassIndex: relativeKey
               ? { ...state.lessonClassIndex, [relativeKey]: lessonData.metadata?.className || "" }
               : state.lessonClassIndex,
-            lessonPeriodIndex: state.lessonPeriodIndex[relativeKey] !== undefined
+            lessonPeriodIndex: relativeKey
               ? { ...state.lessonPeriodIndex, [relativeKey]: lessonData.metadata?.period || "" }
               : state.lessonPeriodIndex,
-            lessonRoomIndex: state.lessonRoomIndex[relativeKey] !== undefined
+            lessonRoomIndex: relativeKey
               ? { ...state.lessonRoomIndex, [relativeKey]: lessonData.metadata?.room || "" }
               : state.lessonRoomIndex,
-            lessonTopicIndex: state.lessonTopicIndex[relativeKey] !== undefined
+            lessonTopicIndex: relativeKey
               ? { ...state.lessonTopicIndex, [relativeKey]: lessonData.metadata?.topic || "" }
               : state.lessonTopicIndex,
-            lessonPlannedDateIndex: {
-              ...state.lessonPlannedDateIndex,
-              [relativeKey]: lessonData.metadata?.plannedFor || null,
-            },
+            lessonPlannedDateIndex: relativeKey
+              ? {
+                  ...state.lessonPlannedDateIndex,
+                  [relativeKey]: lessonData.metadata?.plannedFor || null,
+                }
+              : state.lessonPlannedDateIndex,
           }));
         }
 
@@ -472,13 +501,15 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
   openLesson: async (fileName: string) => {
     const { vaultPath } = get();
     if (!vaultPath) return;
+    const requestId = ++openRequestSequence;
     if (!(await flushBeforeDocumentChange())) return;
+    if (requestId !== openRequestSequence) return;
 
     try {
       const parts = fileName.split("/").filter(Boolean);
       const filePath = await join(vaultPath, "Lesson Plans", ...parts);
       const text = await readTextFile(filePath);
-      get().addRecent({ type: "lesson", relativePath: fileName });
+      if (requestId !== openRequestSequence) return;
 
       if (fileName.toLowerCase().endsWith(".json")) {
         const rawContent = JSON.parse(text);
@@ -510,10 +541,13 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
             content: stripLegacyLessonHeading(rawLesson.content ?? { type: "doc", content: [] }),
           };
         }
+        if (requestId !== openRequestSequence) return;
+        get().addRecent({ type: "lesson", relativePath: fileName });
 
         set({
           activeFilePath: filePath,
           activeFileContent: lessonIdentityRegistry.identify(filePath, lessonData),
+          activeMindmapContent: null,
           currentView: "editor",
         });
       }
@@ -525,6 +559,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
   createNewMindmap: async (subFolder?: string) => {
     const { vaultPath } = get();
     if (!vaultPath) return;
+    openRequestSequence += 1;
     if (!(await flushBeforeDocumentChange())) return;
 
     try {
@@ -551,7 +586,12 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
       };
 
       await writeTextFileAtomic(filePath, JSON.stringify(initialContent, null, 2));
-      set({ activeFilePath: filePath, activeMindmapContent: initialContent, currentView: "mindmap" });
+      set({
+        activeFilePath: filePath,
+        activeFileContent: null,
+        activeMindmapContent: initialContent,
+        currentView: "mindmap",
+      });
       await get().refreshVault();
     } catch (error) {
       console.error("Failed to create mindmap:", error);
@@ -560,21 +600,28 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
   },
 
   deleteMindmap: async (fileName: string) => {
-    const { vaultPath, activeFilePath } = get();
+    const { vaultPath } = get();
     if (!vaultPath) return;
     if (!(await flushBeforeDocumentChange())) return;
 
     try {
       const mindmapsFolder = await join(vaultPath, "Mindmaps");
-      const filePath = await join(mindmapsFolder, fileName);
+      const filePath = await join(mindmapsFolder, ...fileName.split("/").filter(Boolean));
       // Extract just the basename for trash naming (handles nested paths like "Folder/Mindmap.json")
       const baseName = fileName.split("/").pop() || fileName;
       await enqueueDocumentWrite(() =>
         movePathToTrash(vaultPath, filePath, "Mindmaps", baseName),
       );
 
-      if (activeFilePath && relativePathWithin(activeFilePath, filePath) !== null) {
-        set({ activeFilePath: null, activeMindmapContent: null });
+      const currentActivePath = get().activeFilePath;
+      if (currentActivePath && relativePathWithin(currentActivePath, filePath) !== null) {
+        set({ activeFilePath: null, activeFileContent: null, activeMindmapContent: null });
+      }
+
+      const nextRecents = removeRecentPaths(get().recents, "mindmap", fileName);
+      if (nextRecents.length !== get().recents.length) {
+        set({ recents: nextRecents });
+        persistRecents(nextRecents);
       }
 
       await get().refreshVault();
@@ -585,7 +632,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
   },
 
   renameMindmap: async (oldFileName: string, newName: string) => {
-    const { vaultPath, activeFilePath } = get();
+    const { vaultPath } = get();
     if (!vaultPath) return;
     if (!(await flushBeforeDocumentChange())) return;
 
@@ -619,7 +666,8 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
       set({ recents: nextRecents });
       persistRecents(nextRecents);
 
-      if (activeFilePath && sameVaultPath(activeFilePath, oldPath)) {
+      const currentActivePath = get().activeFilePath;
+      if (currentActivePath && sameVaultPath(currentActivePath, oldPath)) {
         set({ activeFilePath: newPath });
       }
 
@@ -630,15 +678,24 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
     }
   },
 
-  saveActiveMindmap: async (nodes: FlowNode[], edges: FlowEdge[]) => {
+  saveActiveMindmap: async (nodes: FlowNode[], edges: FlowEdge[]): Promise<boolean> => {
     const { activeFilePath, vaultPath } = get();
-    if (!activeFilePath || !vaultPath) return;
+    if (!activeFilePath || !vaultPath) return true;
 
     return enqueueDocumentWrite(async () => {
       try {
+        const relativeKey = await relativePathForRoot(
+          vaultPath,
+          "Mindmaps",
+          activeFilePath,
+        );
+        if (!relativeKey) {
+          // Defensive guard: never write mindmap JSON over a non-mindmap path.
+          return true;
+        }
         if (!(await exists(activeFilePath))) {
           console.warn("Mindmap no longer exists; refusing to recreate it:", activeFilePath);
-          return;
+          return false;
         }
 
         const newMindmapData: MindmapData = {
@@ -650,19 +707,12 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         await backupDocumentBeforeWrite(vaultPath, activeFilePath);
         await writeTextFileAtomic(activeFilePath, JSON.stringify(newMindmapData, null, 2));
 
-        const relativeKey = await relativePathForRoot(
-          vaultPath,
-          "Mindmaps",
-          activeFilePath,
-        );
-        if (relativeKey) {
-          set((state) => ({
-            mindmapSearchIndex: {
-              ...state.mindmapSearchIndex,
-              [relativeKey]: buildMindmapSearchText(newMindmapData),
-            },
-          }));
-        }
+        set((state) => ({
+          mindmapSearchIndex: {
+            ...state.mindmapSearchIndex,
+            [relativeKey]: buildMindmapSearchText(newMindmapData),
+          },
+        }));
 
         // Only update the active-document state if the user is still on this
         // mindmap - an in-flight save must never clobber a newly opened file.
@@ -671,9 +721,11 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
           set({ activeMindmapContent: newMindmapData });
         }
         set({ lastSavedAt: Date.now() });
+        return true;
       } catch (error) {
         console.error("Failed to save mindmap:", error);
         alertT("alerts.saveMindmap", { error: String(error) });
+        return false;
       }
     });
   },
@@ -733,17 +785,26 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
   openMindmap: async (fileName: string) => {
     const { vaultPath } = get();
     if (!vaultPath) return;
+    const requestId = ++openRequestSequence;
     if (!(await flushBeforeDocumentChange())) return;
+    if (requestId !== openRequestSequence) return;
 
     try {
       const parts = fileName.split("/").filter(Boolean);
       const filePath = await join(vaultPath, "Mindmaps", ...parts);
       const text = await readTextFile(filePath);
-      get().addRecent({ type: "mindmap", relativePath: fileName });
+      if (requestId !== openRequestSequence) return;
 
       if (fileName.toLowerCase().endsWith(".json")) {
         const content = JSON.parse(text) as MindmapData;
-        set({ activeFilePath: filePath, activeMindmapContent: content, currentView: "mindmap" });
+        if (requestId !== openRequestSequence) return;
+        get().addRecent({ type: "mindmap", relativePath: fileName });
+        set({
+          activeFilePath: filePath,
+          activeFileContent: null,
+          activeMindmapContent: content,
+          currentView: "mindmap",
+        });
       }
     } catch (error) {
       console.error("Failed to open mindmap:", error);

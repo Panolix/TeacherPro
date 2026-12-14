@@ -259,10 +259,14 @@ pub fn ensure_reranker(app: &tauri::AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
+    // Start a fresh generation + cancellation flag for this download attempt
+    // instead of clearing a shared flag that a concurrent user cancel may own.
     let (cancel, generation) = {
-        let job = lock_unpoisoned(&RERANK_JOB);
-        job.cancel.store(false, Ordering::Relaxed);
-        (job.cancel.clone(), job.generation)
+        let mut job = lock_unpoisoned(&RERANK_JOB);
+        job.generation = job.generation.wrapping_add(1);
+        let cancel = Arc::new(AtomicBool::new(false));
+        job.cancel = cancel.clone();
+        (cancel, job.generation)
     };
 
     if !all_assets_present(&dir) {
@@ -439,12 +443,13 @@ pub fn ai_reranker_download_start(app: tauri::AppHandle) -> Result<RerankerStatu
             });
         }
         job.generation = job.generation.wrapping_add(1);
-        job.cancel.store(false, Ordering::Relaxed);
+        let cancel = Arc::new(AtomicBool::new(false));
+        job.cancel = cancel.clone();
         job.state = "queued".to_string();
         job.received = dir_bytes_on_disk(&dir);
         job.total = RERANKER_TOTAL_BYTES;
         job.error = None;
-        (job.generation, job.cancel.clone())
+        (job.generation, cancel)
     };
 
     let app_clone = app.clone();

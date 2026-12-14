@@ -14,18 +14,30 @@ import {
 } from "./helpers";
 import type { AppSlice, CalendarSlice, LessonData, LessonMetadata } from "./types";
 
+function lessonDayKey(relativePath: string, plannedFor: unknown): string {
+  if (typeof plannedFor === "string" && plannedFor.trim()) {
+    return plannedFor.slice(0, 10);
+  }
+  const match = relativePath.match(/\d{4}-\d{2}-\d{2}/);
+  return match ? match[0] : "";
+}
+
 export const createCalendarSlice: AppSlice<CalendarSlice> = (set, get) => ({
   lessonPlannedDateIndex: {},
   lessonCalendarOrderIndex: {},
 
-  rescheduleLesson: async (fileName: string, plannedDate: Date) => {
+  rescheduleLesson: async (
+    fileName: string,
+    plannedDate: Date,
+    options?: { skipRefresh?: boolean },
+  ) => {
     const { vaultPath, lessonSubjectIndex, subjects } = get();
     if (!vaultPath) return null;
     if (!(await flushBeforeDocumentChange())) return null;
 
     try {
       const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
-      const sourcePath = await join(lessonPlansFolder, fileName);
+      const sourcePath = await join(lessonPlansFolder, ...fileName.split("/").filter(Boolean));
       const nextLessonData = await enqueueDocumentWrite(async () => {
         const sourceText = await readTextFile(sourcePath);
         const rawContent = JSON.parse(sourceText);
@@ -86,7 +98,9 @@ export const createCalendarSlice: AppSlice<CalendarSlice> = (set, get) => ({
         set({ activeFileContent: nextLessonData });
       }
 
-      await get().refreshVault();
+      if (!options?.skipRefresh) {
+        await get().refreshVault();
+      }
       return extractBaseName(sourcePath);
     } catch (error) {
       console.error("Failed to reschedule lesson:", error);
@@ -96,17 +110,17 @@ export const createCalendarSlice: AppSlice<CalendarSlice> = (set, get) => ({
   },
 
   reorderCalendarLessons: async (orderedRelativePaths) => {
-    const { vaultPath, activeFilePath } = get();
+    const { vaultPath } = get();
     if (!vaultPath || orderedRelativePaths.length === 0) return;
     if (!(await flushBeforeDocumentChange())) return;
 
     const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
     const updates: Record<string, number> = {};
+    const dayCounters = new Map<string, number>();
     let activeUpdate: LessonData | null = null;
 
     try {
-      for (let order = 0; order < orderedRelativePaths.length; order += 1) {
-        const relativePath = orderedRelativePaths[order];
+      for (const relativePath of orderedRelativePaths) {
         if (!relativePath) continue;
 
         const filePath = await join(
@@ -119,6 +133,11 @@ export const createCalendarSlice: AppSlice<CalendarSlice> = (set, get) => ({
         const nextLessonData = await enqueueDocumentWrite(async (): Promise<LessonData | null> => {
           if (!(await exists(filePath))) return null;
           const parsed = JSON.parse(await readTextFile(filePath)) as LessonData;
+          // Cross-day drops pass source-day and target-day paths together;
+          // each day's calendarOrder must start at 0 independently.
+          const dayKey = lessonDayKey(relativePath, parsed.metadata?.plannedFor);
+          const order = dayCounters.get(dayKey) ?? 0;
+          dayCounters.set(dayKey, order + 1);
           const updated: LessonData = {
             ...parsed,
             metadata: {
@@ -126,13 +145,18 @@ export const createCalendarSlice: AppSlice<CalendarSlice> = (set, get) => ({
               calendarOrder: order,
             },
           };
+          if (parsed.metadata?.calendarOrder === order) {
+            // Nothing to persist; still update the in-memory index below.
+            return updated;
+          }
           await writeTextFileAtomic(filePath, JSON.stringify(updated, null, 2));
           return updated;
         });
         if (!nextLessonData) continue;
 
-        updates[relativePath] = order;
-        if (activeFilePath && sameVaultPath(activeFilePath, filePath)) {
+        updates[relativePath] = nextLessonData.metadata.calendarOrder ?? 0;
+        const currentActivePath = get().activeFilePath;
+        if (currentActivePath && sameVaultPath(currentActivePath, filePath)) {
           activeUpdate = nextLessonData;
         }
       }

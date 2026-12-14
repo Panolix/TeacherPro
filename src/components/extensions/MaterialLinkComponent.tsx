@@ -3,10 +3,10 @@ import { createPortal } from "react-dom";
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper } from "@tiptap/react";
 import { File, ExternalLink, Trash2, Folder, Eye, FolderOpen } from "lucide-react";
-import { join } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
 import { exists, readFile, readTextFile } from "@tauri-apps/plugin-fs";
 import { createImageBlobUrl } from "../../utils/filePreview";
+import { resolveVaultMaterialPath } from "../../utils/vaultMaterialPath";
 import { useAppStore } from "../../store";
 import { useTranslation } from "../../i18n/useTranslation";
 import { clampContextMenuPosition } from "../../utils/contextMenu";
@@ -30,6 +30,16 @@ export function MaterialLinkComponent(props: NodeViewProps) {
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<LinkContextMenuState | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
+  const previewRequestRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      previewRequestRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -94,13 +104,15 @@ export function MaterialLinkComponent(props: NodeViewProps) {
       return null;
     }
 
-    const pathSegments = filePath.split("/").filter(Boolean);
-    return join(vaultPath, "Materials", ...pathSegments);
+    return resolveVaultMaterialPath(vaultPath, filePath);
   };
 
   const handleOpen = async () => {
     const fullPath = await resolveMaterialPath();
-    if (!fullPath) return;
+    if (!fullPath) {
+      if (vaultPath) alert(t("editor.materialLink.pathNotFound", { path: filePath }));
+      return;
+    }
 
     try {
       const isPresent = await exists(fullPath);
@@ -117,7 +129,10 @@ export function MaterialLinkComponent(props: NodeViewProps) {
 
   const handleReveal = async () => {
     const fullPath = await resolveMaterialPath();
-    if (!fullPath) return;
+    if (!fullPath) {
+      if (vaultPath) alert(t("editor.materialLink.pathNotFound", { path: filePath }));
+      return;
+    }
 
     try {
       const isPresent = await exists(fullPath);
@@ -133,8 +148,16 @@ export function MaterialLinkComponent(props: NodeViewProps) {
   };
 
   const handlePreview = async () => {
+    const requestId = ++previewRequestRef.current;
+    const isStale = () => requestId !== previewRequestRef.current || !mountedRef.current;
     const fullPath = await resolveMaterialPath();
-    if (!fullPath) return;
+    if (isStale()) return;
+    if (!fullPath) {
+      if (!vaultPath) return;
+      setPreviewError(t("editor.materialLink.pathNotFound", { path: filePath }));
+      setPreviewOpen(true);
+      return;
+    }
 
     setPreviewError(null);
     setPreviewHtmlSrc(null);
@@ -146,6 +169,7 @@ export function MaterialLinkComponent(props: NodeViewProps) {
 
     try {
       const isPresent = await exists(fullPath);
+      if (isStale()) return;
       if (!isPresent) {
         setPreviewError(t("editor.materialLink.pathNotFound", { path: filePath }));
         setPreviewOpen(true);
@@ -160,6 +184,7 @@ export function MaterialLinkComponent(props: NodeViewProps) {
 
       if (previewKind === "text") {
         const content = await readTextFile(fullPath);
+        if (isStale()) return;
         setPreviewText(content);
         setPreviewOpen(true);
         return;
@@ -167,7 +192,12 @@ export function MaterialLinkComponent(props: NodeViewProps) {
 
       if (previewKind === "pdf") {
         const bytes = await readFile(fullPath);
+        if (isStale()) return;
         const blobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+        if (isStale()) {
+          URL.revokeObjectURL(blobUrl);
+          return;
+        }
         setPreviewBlobUrl(blobUrl);
         setPreviewHtmlSrc(blobUrl);
         setPreviewOpen(true);
@@ -175,10 +205,15 @@ export function MaterialLinkComponent(props: NodeViewProps) {
       }
 
       const blobUrl = await createImageBlobUrl(fullPath);
+      if (isStale()) {
+        URL.revokeObjectURL(blobUrl);
+        return;
+      }
       setPreviewBlobUrl(blobUrl);
       setPreviewHtmlSrc(blobUrl);
       setPreviewOpen(true);
     } catch (error) {
+      if (isStale()) return;
       console.error("Failed to preview file", error);
       setPreviewError(t("editor.materialLink.couldNotLoadPreview"));
       setPreviewOpen(true);

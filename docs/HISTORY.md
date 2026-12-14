@@ -38,6 +38,12 @@ were removed once their content became superseded by the current code,
   publisher/identifier migration, safe legacy settings migration, and
   checksummed release assets. Obsolete design/audit documents were condensed
   into this history file, and the README and AI status docs were refreshed.
+- **v2.14.9 (December 2026):** deep-audit fix release hardening lesson/mindmap
+  save and flush ordering, vault path containment, fs-scope batch validation,
+  AI engine crash detection/exit races, cancellable structured drafts,
+  downloader/reranker concurrency, Subject DB busy timeouts and chunk counts,
+  editor/chat/view lifecycle cleanup, universal macOS engine bundling, and
+  release CI gates.
 
 ## Where to look instead
 

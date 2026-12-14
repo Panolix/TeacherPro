@@ -25,20 +25,21 @@ jobs:
         run: |
           NOTES_FILE="release-notes/RELEASE_NOTES_v${VERSION}.md"
           LEGACY_NOTES_FILE="RELEASE_NOTES_v${VERSION}.md"
+          DELIM="RELEASE_BODY_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_${RANDOM}"
 
           if [ -f "$NOTES_FILE" ]; then
             echo "Using release notes from $NOTES_FILE"
             {
-              echo "RELEASE_BODY<<EOF"
+              echo "RELEASE_BODY<<${DELIM}"
               cat "$NOTES_FILE"
-              echo "EOF"
+              echo "${DELIM}"
             } >> "$GITHUB_ENV"
           elif [ -f "$LEGACY_NOTES_FILE" ]; then
             echo "Using release notes from $LEGACY_NOTES_FILE"
             {
-              echo "RELEASE_BODY<<EOF"
+              echo "RELEASE_BODY<<${DELIM}"
               cat "$LEGACY_NOTES_FILE"
-              echo "EOF"
+              echo "${DELIM}"
             } >> "$GITHUB_ENV"
           else
             echo "No release notes file found for ${VERSION}; using fallback body."
@@ -80,6 +81,8 @@ jobs:
 
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Add Apple universal targets
         if: matrix.platform == 'macos-latest'
@@ -98,12 +101,34 @@ jobs:
         uses: actions/cache@v6
         with:
           path: src-tauri/resources/engines
-          key: engines-${{ runner.os }}-${{ hashFiles('scripts/engine-config.json') }}
+          key: engines-${{ runner.os }}-${{ matrix.platform == 'macos-latest' && 'universal' || 'native' }}-${{ hashFiles('scripts/engine-config.json') }}
 
       - name: Fetch bundled llama-server engine
+        if: matrix.platform != 'macos-latest'
         run: npm run fetch:engines
+      - name: Fetch bundled llama-server engine (universal macOS)
+        if: matrix.platform == 'macos-latest'
+        run: npm run fetch:engines -- --universal-macos
       - name: Verify scrollbar style invariants
         run: npm run verify:scrollbars
+      - name: Verify i18n key parity
+        run: npm run verify:i18n
+      - name: Verify typography minimum size
+        run: npm run verify:typography
+      - name: Verify fs capabilities
+        run: npm run verify:capabilities
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: ESLint
+        run: npm run lint
+      - name: Frontend unit tests
+        run: npm test
+      - name: Rust unit tests
+        run: cargo test
+        working-directory: src-tauri
+      - name: Rust clippy
+        run: cargo clippy --all-targets -- -D warnings
+        working-directory: src-tauri
 
       - name: Validate and sync versions from tag
         shell: bash

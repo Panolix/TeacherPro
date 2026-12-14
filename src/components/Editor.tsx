@@ -25,6 +25,7 @@ import { parseEuropeanDateToIso } from "../utils/dates";
 import { normalizeColorForPicker } from "../utils/colors";
 import { snapSelectionInsideTextblock } from "../utils/editorSelection";
 import { registerCloseFlusher } from "../utils/closeFlush";
+import { lessonDocumentKey } from "../utils/lessonIdentity";
 import { useLessonMetadata } from "./editor/useLessonMetadata";
 import { AppLink, WordStyleTextAlign } from "./editor/editorExtensions";
 import { MenuBar } from "./editor/MenuBar";
@@ -222,7 +223,10 @@ export function Editor() {
   // Keyboard shortcuts: Cmd/Ctrl + = zoom in, - zoom out, 0 reset to Fit.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey)) return;
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const target = e.target;
+      if (target instanceof Element && target.closest("input, textarea, select")) return;
+      if (document.querySelector('[role="dialog"]')) return;
       if (e.key === "=" || e.key === "+") {
         e.preventDefault();
         const base = lessonZoomMode === "fit" ? lessonFitZoom : lessonZoomFixed;
@@ -627,7 +631,11 @@ export function Editor() {
         // Edits arrived while the save was in flight. Keep them dirty and
         // schedule another pass instead of marking the newer text as saved.
         setDocumentSaveState("dirty");
-        window.setTimeout(() => {
+        if (autosaveTimerRef.current !== null) {
+          window.clearTimeout(autosaveTimerRef.current);
+        }
+        autosaveTimerRef.current = window.setTimeout(() => {
+          autosaveTimerRef.current = null;
           void runAutosave();
         }, 600);
       }
@@ -734,11 +742,29 @@ export function Editor() {
         setDocumentSaveState("error");
         return false;
       }
+      // saveLessonAtPath echoes activeFileContent into the store before this
+      // promise resolves, which makes the baseline-sync effect skip while the
+      // dirty flag is still set. Update both baselines here so metaIsDirty()
+      // does not remain true after an in-place flush.
+      lastSavedSnapshotRef.current = payload.snapshot;
+      lastSavedMetaRef.current = {
+        subject: inputs.subject,
+        className: inputs.className,
+        period: inputs.period,
+        room: inputs.room,
+        topic: inputs.topic,
+        notes: inputs.lessonNotes,
+        plannedFor: effectivePlannedFor ?? null,
+      };
       if (docRevisionRef.current !== revisionAtStart) {
         // The flush did not cover the newest keystrokes. Keep the document
         // dirty and let the caller decide whether to abort the switch/close.
         setDocumentSaveState("dirty");
-        window.setTimeout(() => {
+        if (autosaveTimerRef.current !== null) {
+          window.clearTimeout(autosaveTimerRef.current);
+        }
+        autosaveTimerRef.current = window.setTimeout(() => {
+          autosaveTimerRef.current = null;
           void runAutosave();
         }, 600);
         return false;
@@ -1053,6 +1079,9 @@ export function Editor() {
       return;
     }
 
+    // Cancel armed autosave timers so a manual save cannot race a queued
+    // autosave of the same snapshot (double write / double .bak rotation).
+    clearAutosaveTimer();
     const json = editor.getJSON();
     const revisionAtStart = docRevisionRef.current;
     setDocumentSaveState("saving");
@@ -1098,6 +1127,7 @@ export function Editor() {
     editor,
     plannedForInput,
     saveActiveLesson,
+    clearAutosaveTimer,
     className,
     period,
     room,
@@ -1200,7 +1230,6 @@ export function Editor() {
     insertMethodFromSlash,
     handleInsertMethod,
     handleEditorDragOver,
-    handleEditorDragLeave,
     handleEditorDrop,
   } = useEditorMethodAndDrop({
     editor,
@@ -1230,11 +1259,13 @@ export function Editor() {
     };
 
     window.addEventListener("click", closeMenu);
-    window.addEventListener("keydown", onEscape, true);
+    // Bubble phase: modal dialogs register capture-phase Escape handlers that
+    // stop propagation, so Escape inside a modal never closes side panels.
+    window.addEventListener("keydown", onEscape);
 
     return () => {
       window.removeEventListener("click", closeMenu);
-      window.removeEventListener("keydown", onEscape, true);
+      window.removeEventListener("keydown", onEscape);
     };
   }, [closeEditorSidePanels, setSlashMenu]);
 
@@ -1395,7 +1426,6 @@ export function Editor() {
             ref={editorSurfaceRef}
             className="px-6 pb-6 flex-1 print:p-0 lesson-export-editor overflow-x-auto relative transition-colors"
             onDragOver={handleEditorDragOver}
-            onDragLeave={handleEditorDragLeave}
             onDrop={handleEditorDrop}
             onContextMenu={handleEditorContextMenu}
           >
@@ -1435,12 +1465,12 @@ export function Editor() {
 
       {/* AI Lesson Draft Generator (opt-in) */}
       <DraftGeneratorDialog
-        key={activeFilePath ?? "no-lesson"}
+        key={lessonDocumentKey(vaultPath, activeFileContent, activeFilePath)}
         open={draftDialogOpen}
         onClose={() => setDraftDialogOpen(false)}
         editor={editor}
         defaultTopic={topic.trim() || subject}
-        defaultGrade=""
+        defaultGrade={className}
         onInsertTitle={(title) => {
           // Keep a topic the lesson already had; the draft title is a
           // convenience for lessons that are still untitled.

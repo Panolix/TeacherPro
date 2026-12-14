@@ -64,6 +64,9 @@ pub struct EngineState {
     /// Background warmup duration, filled in after readiness.
     pub warmup_ms: Option<u64>,
     pub started_at: Option<Instant>,
+    /// Set by `kill_on_exit` so a concurrent spawn that finishes afterwards
+    /// cannot store a new child and leak an orphan engine on app exit.
+    pub exiting: bool,
 }
 
 impl EngineState {
@@ -83,6 +86,7 @@ impl EngineState {
             startup_ms: None,
             warmup_ms: None,
             started_at: None,
+            exiting: false,
         }
     }
 }
@@ -272,6 +276,9 @@ pub fn start_engine(
 ) -> Result<EngineStatus, String> {
     let ai = app.state::<AiState>();
     let _start_guard = lock_unpoisoned(&ai.start_lock);
+    if with_state(&ai, |e| e.exiting) {
+        return Err("Application is exiting.".into());
+    }
 
     let model: &'static ModelEntry = match model_id {
         Some(id) => catalog::find_model(id).ok_or_else(|| format!("Unknown model: {id}"))?,
@@ -332,25 +339,37 @@ pub fn start_engine(
     let attempt = &attempts[0];
     let use_mtp = mtp_usable(app, model, attempt);
     let startup_started = Instant::now();
-    let spawned = spawn_engine(app, model, &model_path, ctx, attempt, use_mtp)?;
+    let SpawnedEngine {
+        port,
+        api_key,
+        child,
+    } = spawn_engine(app, model, &model_path, ctx, attempt, use_mtp)?;
+    let mut child = Some(child);
 
     let generation = with_state(&ai, |e| {
+        if e.exiting {
+            return None;
+        }
         e.generation = e.generation.wrapping_add(1);
         e.status = STATUS_STARTING.to_string();
         e.error = None;
         e.model_id = Some(model.id.to_string());
-        e.port = Some(spawned.port);
+        e.port = Some(port);
         e.ctx = Some(ctx);
-        e.api_key = Some(spawned.api_key);
+        e.api_key = Some(api_key);
         e.variant = Some(attempt.label);
         e.attempt_index = 0;
         e.used_mtp = use_mtp;
         e.startup_ms = None;
         e.warmup_ms = None;
         e.started_at = Some(startup_started);
-        e.child = Some(spawned.child);
-        e.generation
+        e.child = child.take();
+        Some(e.generation)
     });
+    let Some(generation) = generation else {
+        kill_orphaned_child(child);
+        return Err("Application is exiting.".into());
+    };
 
     let app_handle = app.clone();
     let id_for_thread = model.id.to_string();
@@ -649,22 +668,34 @@ fn attempt_retry(app: &AppHandle, model_id: &str, generation: u64, run_warmup: b
 
         let startup_started = Instant::now();
         match spawn_engine(app, model, &model_path, ctx, attempt, use_mtp) {
-            Ok(spawned) => {
+            Ok(SpawnedEngine {
+                port,
+                api_key,
+                child,
+            }) => {
+                let mut child = Some(child);
                 let next_generation = with_state(&ai, |e| {
+                    if e.exiting {
+                        return None;
+                    }
                     e.generation = e.generation.wrapping_add(1);
                     e.status = STATUS_STARTING.to_string();
                     e.error = None;
-                    e.port = Some(spawned.port);
-                    e.api_key = Some(spawned.api_key);
+                    e.port = Some(port);
+                    e.api_key = Some(api_key);
                     e.variant = Some(attempt.label);
                     e.attempt_index = next_idx;
                     e.used_mtp = use_mtp;
                     e.startup_ms = None;
                     e.warmup_ms = None;
                     e.started_at = Some(startup_started);
-                    e.child = Some(spawned.child);
-                    e.generation
+                    e.child = child.take();
+                    Some(e.generation)
                 });
+                let Some(next_generation) = next_generation else {
+                    kill_orphaned_child(child);
+                    return;
+                };
                 let app_handle = app.clone();
                 let id_for_thread = model_id.to_string();
                 std::thread::spawn(move || {
@@ -686,6 +717,13 @@ fn attempt_retry(app: &AppHandle, model_id: &str, generation: u64, run_warmup: b
 
 fn kill_child(engine: &mut EngineState) {
     if let Some(mut child) = engine.child.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+fn kill_orphaned_child(mut child: Option<Child>) {
+    if let Some(mut child) = child.take() {
         let _ = child.kill();
         let _ = child.wait();
     }
@@ -719,26 +757,47 @@ pub fn shutdown(app: &AppHandle) {
 /// Called on RunEvent::Exit — kills the sidecar so nothing outlives the app.
 pub fn kill_on_exit(app: &AppHandle) {
     with_app_state(app, |e| {
+        e.exiting = true;
         kill_child(e);
         e.generation = e.generation.wrapping_add(1);
         e.status = STATUS_STOPPED.to_string();
     });
 }
 
-/// Connection info for client.rs: (model_entry, port, api_key).
-pub fn connection(app: &AppHandle) -> Option<(&'static ModelEntry, u16, String)> {
-    let state = app.state::<AiState>();
-    let guard = lock_unpoisoned(&state.engine);
-    if guard.status != STATUS_READY {
+/// Resolve connection info from an engine state, detecting a sidecar that
+/// exited after reaching READY (GPU OOM, driver reset, external kill). A
+/// crashed child transitions to FAILED so the next ensure_* call restarts it.
+fn connection_from_state(
+    engine: &mut EngineState,
+) -> Option<(&'static ModelEntry, u16, String)> {
+    if engine.status != STATUS_READY {
         return None;
     }
-    let model_id = guard.model_id.clone()?;
+    if let Some(status) = engine
+        .child
+        .as_mut()
+        .and_then(|child| child.try_wait().ok().flatten())
+    {
+        engine.child = None;
+        engine.status = STATUS_FAILED.to_string();
+        engine.port = None;
+        engine.error = Some(format!("Engine exited unexpectedly ({status})."));
+        return None;
+    }
+    let model_id = engine.model_id.clone()?;
     let model = catalog::find_model(&model_id)?;
     Some((
         model,
-        guard.port?,
-        guard.api_key.clone().unwrap_or_default(),
+        engine.port?,
+        engine.api_key.clone().unwrap_or_default(),
     ))
+}
+
+/// Connection info for client.rs: (model_entry, port, api_key).
+pub fn connection(app: &AppHandle) -> Option<(&'static ModelEntry, u16, String)> {
+    let state = app.state::<AiState>();
+    let mut guard = lock_unpoisoned(&state.engine);
+    connection_from_state(&mut guard)
 }
 
 fn current_ctx(app: &AppHandle) -> Option<u32> {
@@ -761,13 +820,23 @@ pub fn ensure_model_ready(
         }
     }
 
-    let status = with_app_state(app, |e| e.status.clone());
+    let (status, current_model, loaded_ctx) =
+        with_app_state(app, |e| (e.status.clone(), e.model_id.clone(), e.ctx));
     if matches!(status.as_str(), STATUS_STARTING | STATUS_LOADING) {
-        wait_for_ready(app)?;
-        if let Some((model, port, key)) = connection(app) {
-            if model.id == target.id && current_ctx(app) == Some(desired_ctx) {
-                return Ok((model, port, key));
+        let same_target = current_model.as_deref() == Some(target.id)
+            && loaded_ctx == Some(desired_ctx);
+        if same_target {
+            wait_for_ready(app)?;
+            if let Some((model, port, key)) = connection(app) {
+                if model.id == target.id && current_ctx(app) == Some(desired_ctx) {
+                    return Ok((model, port, key));
+                }
             }
+        } else {
+            // A different model/context is still loading: stop waiting on it
+            // (and never propagate its startup failure to this request) and
+            // preempt it before starting the requested target.
+            shutdown(app);
         }
     }
 
@@ -871,6 +940,33 @@ mod tests {
         assert!(!is_cuda_capable_gpu(Some(&gpu("intel"))));
         assert!(!is_cuda_capable_gpu(Some(&gpu("apple"))));
         assert!(!is_cuda_capable_gpu(None));
+    }
+
+    #[test]
+    fn a_crashed_child_transitions_ready_engine_to_failed() {
+        let mut state = EngineState::new();
+        state.status = STATUS_READY.to_string();
+        state.model_id = Some("qwen3.5-4b".to_string());
+        state.port = Some(51234);
+        state.api_key = Some("key".to_string());
+        #[cfg(windows)]
+        let child = std::process::Command::new("cmd")
+            .args(["/C", "exit", "0"])
+            .spawn()
+            .expect("spawn short-lived child");
+        #[cfg(not(windows))]
+        let child = std::process::Command::new("sh")
+            .args(["-c", "exit 0"])
+            .spawn()
+            .expect("spawn short-lived child");
+        state.child = Some(child);
+        std::thread::sleep(Duration::from_millis(250));
+
+        assert!(connection_from_state(&mut state).is_none());
+        assert_eq!(state.status, STATUS_FAILED);
+        assert!(state.child.is_none());
+        assert_eq!(state.port, None);
+        assert!(state.error.is_some());
     }
 
     #[test]

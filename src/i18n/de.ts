@@ -1,4 +1,4 @@
-﻿const de = {
+const de = {
   common: {
     save: "Speichern",
     yes: "Ja",

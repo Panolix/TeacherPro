@@ -15,7 +15,7 @@ on run argv
     tell application "Preview"
         activate
         set targetDoc to missing value
-        repeat 40 times
+        repeat 240 times
             repeat with d in (every document)
                 if my isTargetDocumentName((name of d), spoolName) then
                     set targetDoc to d
@@ -25,8 +25,9 @@ on run argv
             if targetDoc is not missing value then exit repeat
             delay 0.25
         end repeat
-        if targetDoc is not missing value then
-            print targetDoc with print dialog
+        if targetDoc is missing value then
+            error "Timed out waiting for Preview to open " & spoolName
         end if
+        print targetDoc with print dialog
     end tell
 end run

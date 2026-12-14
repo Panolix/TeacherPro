@@ -152,10 +152,10 @@ export function SubjectDbManager() {
 
   const handleAddPdfsToTopic = async (subject: string, grade: string, topic: string) => {
     if (!vaultPath) return;
+    setError(null);
     const paths = await pickPdfs();
     if (!paths) return;
     try {
-      setError(null);
       await invoke("subject_db_add_pdfs", { vaultPath, subject, grade, topic, filePaths: paths });
       await fetchDatabases();
     } catch (e) { setError(String(e)); }
@@ -163,10 +163,10 @@ export function SubjectDbManager() {
 
   const handleAddPdfsToGrade = async (subject: string, grade: string) => {
     if (!vaultPath) return;
+    setError(null);
     const paths = await pickPdfs();
     if (!paths) return;
     try {
-      setError(null);
       await invoke("subject_db_add_pdfs", {
         vaultPath, subject, grade, topic: null as string | null, filePaths: paths,
       });
@@ -176,10 +176,10 @@ export function SubjectDbManager() {
 
   const handleAddPdfsToSubject = async (subject: string) => {
     if (!vaultPath) return;
+    setError(null);
     const paths = await pickPdfs();
     if (!paths) return;
     try {
-      setError(null);
       await invoke("subject_db_add_pdfs", {
         vaultPath, subject, grade: null as string | null, topic: null as string | null, filePaths: paths,
       });
@@ -204,6 +204,7 @@ export function SubjectDbManager() {
 
   const confirmAdd = async () => {
     if (!vaultPath || !adding || !inputValue.trim()) return;
+    setError(null);
     try {
       const name = inputValue.trim();
       if (!isValidVaultEntryName(name)) {
@@ -237,6 +238,7 @@ export function SubjectDbManager() {
   const handleDeleteFile = async (subject: string, grade: string | null, topic: string | null, filename: string) => {
     if (!vaultPath) return;
     if (!(await confirmDelete(filename))) return;
+    setError(null);
     try {
       await invoke("subject_db_delete_file", {
         vaultPath, subject, grade, topic, filename,
@@ -247,18 +249,21 @@ export function SubjectDbManager() {
   const handleDeleteTopic = async (s: string, g: string, t: string) => {
     if (!vaultPath) return;
     if (!(await confirmDelete(`${s} / ${g} / ${t}`))) return;
+    setError(null);
     try { await invoke("subject_db_delete", { vaultPath, subject: s, grade: g, topic: t }); await fetchDatabases(); }
     catch (e) { setError(String(e)); }
   };
   const handleDeleteGrade = async (s: string, g: string) => {
     if (!vaultPath) return;
     if (!(await confirmDelete(`${s} / ${g}`))) return;
+    setError(null);
     try { await invoke("subject_db_delete", { vaultPath, subject: s, grade: g, topic: null }); await fetchDatabases(); }
     catch (e) { setError(String(e)); }
   };
   const handleDeleteSubject = async (s: string) => {
     if (!vaultPath) return;
     if (!(await confirmDelete(s))) return;
+    setError(null);
     try { await invoke("subject_db_delete", { vaultPath, subject: s, grade: null, topic: null }); await fetchDatabases(); }
     catch (e) { setError(String(e)); }
   };
@@ -361,7 +366,7 @@ export function SubjectDbManager() {
           )}
         </div>
       )}
-      {error && !importResult && (
+      {error && (
         <div className="mb-3 px-3 py-2 rounded-lg bg-red-900/30 text-[12.5px] text-red-400 flex items-center gap-1.5">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />{error}
         </div>
@@ -392,7 +397,14 @@ export function SubjectDbManager() {
                 <Folder className="w-4 h-4 shrink-0 text-[var(--tp-accent)]" />
                 <span className="text-sm font-medium text-[var(--tp-t-1)] truncate">{subject.subject}</span>
                 <span className="text-[11px] text-[var(--tp-t-3)]">
-                  {subject.grades.reduce((s, g) => s + g.topics.reduce((a, t) => a + t.chunk_count, 0), 0)} chunks
+                  {subject.files.reduce((a, f) => a + f.chunk_count, 0) +
+                    subject.grades.reduce(
+                      (s, g) =>
+                        s +
+                        g.files.reduce((a, f) => a + f.chunk_count, 0) +
+                        g.topics.reduce((a, t) => a + t.chunk_count, 0),
+                      0,
+                    )} chunks
                 </span>
               </div>
               <div className="flex items-center gap-0.5 shrink-0">
@@ -455,7 +467,8 @@ export function SubjectDbManager() {
                           <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--tp-t-3)]" />
                           <span className="text-[12.5px] font-medium text-[var(--tp-t-1)] truncate">{grade.name}</span>
                           <span className="text-[11px] text-[var(--tp-t-3)]">
-                            {grade.topics.reduce((s, t) => s + t.chunk_count, 0)} chunks
+                            {grade.files.reduce((a, f) => a + f.chunk_count, 0) +
+                              grade.topics.reduce((s, t) => s + t.chunk_count, 0)} chunks
                           </span>
                         </div>
                         <div className="flex items-center gap-0.5 shrink-0">

@@ -1,6 +1,6 @@
 # AI v3 — Implementation Status
 
-Current as of **2026-12-14** (`v2.14.8`). See [CHANGELOG.md](../CHANGELOG.md) for
+Current as of **2026-12-14** (`v2.14.9`). See [CHANGELOG.md](../CHANGELOG.md) for
 release history and [HISTORY.md](./HISTORY.md) for the archived project history.
 
 ## Engine and models
@@ -11,7 +11,9 @@ release history and [HISTORY.md](./HISTORY.md) for the archived project history.
 - **Lifecycle:** loopback-only on an ephemeral port with a per-spawn API key,
   lazy start on first use, background warmup after readiness, and shutdown on
   app exit. A monotonic generation counter prevents stale readiness/warmup
-  threads from affecting a restarted engine.
+  threads from affecting a restarted engine, an `exiting` flag prevents
+  orphans racing shutdown, and a crashed child transitions READY to FAILED so
+  the next request restarts it.
 - **Spawn flags:** `--jinja --no-webui -m <gguf> -c <ctx> -np 1 -fa on -ctk q8_0
   -ctv q8_0 --host 127.0.0.1 --port <p> --api-key <uuid>`. Supported draft
   models use `--spec-draft-model <file> --spec-type draft-mtp` (with
@@ -26,7 +28,8 @@ release history and [HISTORY.md](./HISTORY.md) for the archived project history.
   resumable and SHA-256 verified. Model selection is hardware-aware and the
   selected model is persisted in settings.
 - **Downloads and deletes:** cancellation is preserved through the MTP phase;
-  deleting models, legacy files, or engine packs runs on the blocking pool.
+  deleting models, legacy files, or engine packs runs on the blocking pool and
+  waits for download worker threads before removing files.
 
 ## Retrieval and generation
 
@@ -41,10 +44,11 @@ release history and [HISTORY.md](./HISTORY.md) for the archived project history.
   (`onnx-community/bge-reranker-v2-m3-ONNX`) with resumable SHA-256 downloads,
   cancellation, removal, and RRF fallback.
 - **Generation paths:** streaming chat (`ai_chat` + `ai_chat_cancel`), one-shot
-  generation (`ai_generate_text_v2`), and grammar-enforced JSON generation
-  (`ai_structured`). Non-streaming and structured paths explicitly disable
-  thinking/reasoning for thinking-capable models. Token counts use the engine
-  tokenizer (`ai_count_tokens`).
+  generation (`ai_generate_text_v2`), and cancellable grammar-enforced JSON
+  generation (`ai_structured`, async `reqwest` + `ai_chat_cancel`).
+  Non-streaming and structured paths explicitly disable thinking/reasoning for
+  thinking-capable models. Token counts use the engine tokenizer
+  (`ai_count_tokens`).
 - **UI:** AI Chat and Draft Generator support knowledge-base scope, method-bank
   injection, context-budget tracking, localized citation page labels, and
   closing the Draft Generator with Escape.
@@ -56,5 +60,5 @@ release history and [HISTORY.md](./HISTORY.md) for the archived project history.
 - Models and embeddings are downloaded at runtime, never bundled; the pinned
   llama.cpp engine is bundled as an app resource.
 - Verify with `npm test`, `npm run lint`, `npm run verify:i18n`, `cargo test`,
-  `cargo clippy -- -D warnings`, and a local installer build
+  `cargo clippy --all-targets -- -D warnings`, and a local installer build
   (`npm run release:windows` on Windows).

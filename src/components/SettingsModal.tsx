@@ -285,6 +285,8 @@ export function SettingsModal({ open, onClose }: Props) {
     .join("\n");
   const packState = packProgress?.state;
   const packDownloadActive = isActiveDownloadState(packState);
+  const packDownloadActiveRef = useRef(packDownloadActive);
+  packDownloadActiveRef.current = packDownloadActive;
   const previousPackStateRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
@@ -304,6 +306,7 @@ export function SettingsModal({ open, onClose }: Props) {
   useEffect(() => {
     if (!open || tab !== "ai") return;
     let alive = true;
+    let timeout: number | null = null;
     const tick = async () => {
       try {
         const s = await invoke<EngineStatusDto>("ai_engine_status");
@@ -313,26 +316,17 @@ export function SettingsModal({ open, onClose }: Props) {
       }
       try {
         const cat = await invoke<CatalogInfoDto>("ai_catalog_info");
-        if (alive) {
-          setCatalog(cat);
-          setV3Downloads((prev) => {
-            const next = { ...prev };
-            for (const m of cat.models) {
-              if (m.downloaded && !next[m.id]?.error) {
-                // keep completed states cached; refresh handled by downloads
-              }
-            }
-            return next;
-          });
-        }
+        if (alive) setCatalog(cat);
       } catch {
         /* catalog unavailable */
       }
-      try {
-        const p = await invoke<DownloadProgressDto>("ai_engine_pack_status");
-        if (alive) setPackProgress(p);
-      } catch {
-        /* pack commands unavailable */
+      if (!packDownloadActiveRef.current) {
+        try {
+          const p = await invoke<DownloadProgressDto>("ai_engine_pack_status");
+          if (alive) setPackProgress(p);
+        } catch {
+          /* pack commands unavailable */
+        }
       }
       try {
         const r = await invoke<RerankerStatusDto>("ai_reranker_status");
@@ -340,12 +334,22 @@ export function SettingsModal({ open, onClose }: Props) {
       } catch {
         /* reranker commands unavailable */
       }
+      // Chain the next tick only after this one finished so slow disk/IPC
+      // calls cannot overlap; the fast 750 ms pack poll covers active installs.
+      if (alive) {
+        timeout = window.setTimeout(() => {
+          timeout = null;
+          void tick();
+        }, 1000);
+      }
     };
     void tick();
-    const handle = window.setInterval(tick, 1000);
     return () => {
       alive = false;
-      window.clearInterval(handle);
+      if (timeout !== null) {
+        window.clearTimeout(timeout);
+        timeout = null;
+      }
     };
   }, [open, tab]);
 
@@ -464,6 +468,15 @@ export function SettingsModal({ open, onClose }: Props) {
         total: 0,
         error: String(e),
       });
+    }
+  };
+
+  const cancelPackInstall = async () => {
+    try {
+      const p = await invoke<DownloadProgressDto>("ai_engine_pack_cancel");
+      setPackProgress(p);
+    } catch (e) {
+      console.error("cancel pack install failed:", e);
     }
   };
 
@@ -1103,7 +1116,7 @@ export function SettingsModal({ open, onClose }: Props) {
                           </span>
                           <button
                             className="tp-btn"
-                            onClick={() => void invoke("ai_engine_pack_cancel")}
+                            onClick={() => void cancelPackInstall()}
                           >
                             {t("settings.aiV3.cancel")}
                           </button>

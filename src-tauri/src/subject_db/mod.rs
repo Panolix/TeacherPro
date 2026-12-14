@@ -1,4 +1,4 @@
-﻿pub mod pdf;
+pub mod pdf;
 pub mod chunk;
 pub mod store_sqlite;
 mod scan;
@@ -158,8 +158,14 @@ fn collect_dirs(path: &Path) -> Result<Vec<std::fs::DirEntry>, String> {
     Ok(entries)
 }
 
-/// List PDF files in a directory with embed status from a set of known sources.
-fn list_pdf_files(dir: &Path, existing_sources: &HashSet<String>) -> Result<Vec<SubjectDbFile>, String> {
+/// List PDF files in a directory with embed status and real chunk counts from SQLite.
+fn list_pdf_files(
+    dir: &Path,
+    conn: Option<&rusqlite::Connection>,
+    subject: &str,
+    grade: &str,
+    topic: &str,
+) -> Result<Vec<SubjectDbFile>, String> {
     if !dir.exists() { return Ok(Vec::new()); }
     let mut files: Vec<SubjectDbFile> = Vec::new();
     for entry in std::fs::read_dir(dir).map_err(|e| format!("read_dir failed: {e}"))? {
@@ -167,26 +173,20 @@ fn list_pdf_files(dir: &Path, existing_sources: &HashSet<String>) -> Result<Vec<
         let path = entry.path();
         if !path.is_file() || !is_pdf_path(&path) { continue; }
         let name = entry.file_name().to_string_lossy().to_string();
-        let is_embedded = existing_sources.contains(&name);
-        files.push(SubjectDbFile { name, is_embedded, chunk_count: if is_embedded { 1 } else { 0 } });
+        let chunk_count = match conn {
+            Some(conn) => store_sqlite::source_chunk_count(conn, subject, grade, topic, &name)
+                .map_err(|e| format!("Failed to count chunks for {name}: {e}"))?,
+            None => 0,
+        };
+        let chunk_count = chunk_count.max(0) as usize;
+        files.push(SubjectDbFile {
+            name,
+            is_embedded: chunk_count > 0,
+            chunk_count,
+        });
     }
     files.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(files)
-}
-
-fn read_existing_sources_with_conn(
-    conn: Option<&rusqlite::Connection>,
-    subject: &str,
-    grade: &str,
-    topic: &str,
-) -> HashSet<String> {
-    let Some(conn) = conn else {
-        return HashSet::new();
-    };
-    store_sqlite::embedded_sources(conn, subject, grade, topic)
-        .unwrap_or_default()
-        .into_iter()
-        .collect()
 }
 
 fn mark_loose_pdf_status(
@@ -197,8 +197,25 @@ fn mark_loose_pdf_status(
 ) {
     for pdf in files {
         let stem = Path::new(&pdf.name).file_stem().and_then(|s| s.to_str()).unwrap_or(&pdf.name);
-        pdf.is_embedded = read_existing_sources_with_conn(conn, subject, grade.unwrap_or(stem), stem).contains(&pdf.name);
-        pdf.chunk_count = usize::from(pdf.is_embedded);
+        let (index_grade, index_topic) = match grade {
+            Some(g) => (g.to_string(), stem.to_string()),
+            None => (stem.to_string(), stem.to_string()),
+        };
+        let chunk_count = conn
+            .and_then(|conn| {
+                store_sqlite::source_chunk_count(
+                    conn,
+                    subject,
+                    &index_grade,
+                    &index_topic,
+                    &pdf.name,
+                )
+                .ok()
+            })
+            .unwrap_or(0)
+            .max(0) as usize;
+        pdf.is_embedded = chunk_count > 0;
+        pdf.chunk_count = chunk_count;
     }
 }
 
@@ -209,40 +226,43 @@ pub async fn subject_db_list(vault_path: String) -> Result<Vec<SubjectDbInfo>, S
     let vault_path = crate::validated_vault_path(&vault_path)?
         .to_string_lossy()
         .to_string();
-    let db_dir = subject_db_dir_checked(&vault_path)?;
+    // Filesystem listings and SQLite reads can block while a scan holds the
+    // write lock; keep them off the async runtime worker threads.
+    tauri::async_runtime::spawn_blocking(move || subject_db_list_sync(&vault_path))
+        .await
+        .map_err(|e| format!("Subject DB list task failed: {e}"))?
+}
+
+fn subject_db_list_sync(vault_path: &str) -> Result<Vec<SubjectDbInfo>, String> {
+    let db_dir = subject_db_dir_checked(vault_path)?;
     if !db_dir.exists() { return Ok(Vec::new()); }
 
-    let sqlite_conn = {
-        let db_path = store_sqlite::checked_db_path(&vault_path)?;
-        if db_path.exists() {
-            rusqlite::Connection::open_with_flags(
-                &db_path,
-                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-            )
-            .ok()
-        } else {
-            None
-        }
+    let db_path = store_sqlite::checked_db_path(vault_path)?;
+    let sqlite_conn = if db_path.exists() {
+        Some(store_sqlite::open_read_only(vault_path)?)
+    } else {
+        None
     };
 
     let sqlite_counts: std::collections::HashMap<(String, String, String), i64> = {
         let mut map = std::collections::HashMap::new();
         if let Some(conn) = &sqlite_conn {
-            if let Ok(mut stmt) = conn.prepare(
-                "SELECT subject, grade, topic, COUNT(*) FROM chunks GROUP BY subject, grade, topic",
-            ) {
-                if let Ok(rows) = stmt.query_map([], |r| {
+            let mut stmt = conn
+                .prepare("SELECT subject, grade, topic, COUNT(*) FROM chunks GROUP BY subject, grade, topic")
+                .map_err(|e| format!("Failed to list SubjectDB chunks: {e}"))?;
+            let rows = stmt
+                .query_map([], |r| {
                     Ok((
                         r.get::<_, String>(0)?,
                         r.get::<_, String>(1)?,
                         r.get::<_, String>(2)?,
                         r.get::<_, i64>(3)?,
                     ))
-                }) {
-                    for row in rows.flatten() {
-                        map.insert((row.0.clone(), row.1.clone(), row.2.clone()), row.3);
-                    }
-                }
+                })
+                .map_err(|e| format!("Failed to list SubjectDB chunks: {e}"))?;
+            for row in rows {
+                let row = row.map_err(|e| format!("Failed to list SubjectDB chunks: {e}"))?;
+                map.insert((row.0.clone(), row.1.clone(), row.2.clone()), row.3);
             }
         }
         map
@@ -251,7 +271,7 @@ pub async fn subject_db_list(vault_path: String) -> Result<Vec<SubjectDbInfo>, S
     let mut subjects = Vec::new();
     for s_entry in collect_dirs(&db_dir)? {
         let subject_name = s_entry.file_name().to_string_lossy().to_string();
-        let subject_path = checked_db_target(&vault_path, &s_entry.path())?;
+        let subject_path = checked_db_target(vault_path, &s_entry.path())?;
 
         let mut subject_pdfs = list_pdf_files_in_dir(&subject_path);
         mark_loose_pdf_status(sqlite_conn.as_ref(), &subject_name, None, &mut subject_pdfs);
@@ -259,7 +279,7 @@ pub async fn subject_db_list(vault_path: String) -> Result<Vec<SubjectDbInfo>, S
         let mut grades = Vec::new();
         for g_entry in collect_dirs(&subject_path)? {
             let grade_name = g_entry.file_name().to_string_lossy().to_string();
-            let grade_path = checked_db_target(&vault_path, &g_entry.path())?;
+            let grade_path = checked_db_target(vault_path, &g_entry.path())?;
 
             // Grade-pdfs live in the DB with topic = stem; check per-topic counts.
             let mut grade_pdfs = list_pdf_files_in_dir(&grade_path);
@@ -268,15 +288,20 @@ pub async fn subject_db_list(vault_path: String) -> Result<Vec<SubjectDbInfo>, S
             let mut topics = Vec::new();
             for t_entry in collect_dirs(&grade_path)? {
                 let topic_name = t_entry.file_name().to_string_lossy().to_string();
-                let topic_path = checked_db_target(&vault_path, &t_entry.path())?;
+                let topic_path = checked_db_target(vault_path, &t_entry.path())?;
 
                 let chunk_count = sqlite_counts
                     .get(&(subject_name.clone(), grade_name.clone(), topic_name.clone()))
                     .copied()
                     .unwrap_or(0);
-                let existing = read_existing_sources_with_conn(sqlite_conn.as_ref(), &subject_name, &grade_name, &topic_name);
 
-                let files = list_pdf_files(&topic_path, &existing)?;
+                let files = list_pdf_files(
+                    &topic_path,
+                    sqlite_conn.as_ref(),
+                    &subject_name,
+                    &grade_name,
+                    &topic_name,
+                )?;
                 let pending_pdfs = files.iter().filter(|f| !f.is_embedded).count();
 
                 topics.push(SubjectDbTopic { name: topic_name, chunk_count: chunk_count as usize, pending_pdfs, files });
@@ -385,7 +410,20 @@ async fn process_and_embed_pdf(
 
     let chunks = chunk::chunk_pages(&pages, meta, filename);
     if chunks.is_empty() {
-        return Ok(Some(0));
+        // The replacement PDF yielded no indexable chunks: remove any stale
+        // chunks/vectors from the previous version of this file and record
+        // the new fingerprint so the next scan can skip it.
+        let conn = store_sqlite::open(vault_path)?;
+        store_sqlite::replace_document(
+            &conn,
+            &meta.subject,
+            &meta.grade,
+            &meta.topic,
+            filename,
+            &[],
+            &fingerprint,
+        )?;
+        return Ok(None);
     }
     let texts: Vec<String> = chunks.iter().map(|c| c.text.clone()).collect();
 
@@ -474,36 +512,50 @@ pub async fn subject_db_add_pdfs(
     };
     let target_dir = checked_db_target(&vault_path, &target_dir)?;
 
-    // Native filesystem calls do not enforce the dialog/plugin scope for us.
-    let sources = file_paths.iter().map(|src| {
-        let path = std::fs::canonicalize(src).map_err(|e| format!("Cannot resolve PDF source: {e}"))?;
-        if !path.is_file() || !is_pdf_path(&path) || !app.fs_scope().is_allowed(&path) {
-            return Err("PDF source was not selected or is not an allowed PDF.".to_string());
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        // Native filesystem calls do not enforce the dialog/plugin scope for us.
+        let scope = app.fs_scope();
+        let sources = file_paths.iter().map(|src| {
+            let raw = Path::new(src);
+            if raw.components().any(|part| matches!(part, std::path::Component::ParentDir)) {
+                return Err("PDF source path must not contain `..` components.".to_string());
+            }
+            let path = std::fs::canonicalize(raw).map_err(|e| format!("Cannot resolve PDF source: {e}"))?;
+            if !path.is_file() || !is_pdf_path(&path) {
+                return Err("PDF source was not selected or is not an allowed PDF.".to_string());
+            }
+            // Canonicalization on Windows returns a verbatim `\\?\` path while
+            // the dialog plugin scope stores the ordinary path, so accept either.
+            if !scope.is_allowed(&path) && !scope.is_allowed(raw) {
+                return Err("PDF source was not selected or is not an allowed PDF.".to_string());
+            }
+            Ok(path)
+        }).collect::<Result<Vec<_>, String>>()?;
+
+        std::fs::create_dir_all(&target_dir)
+            .map_err(|e| format!("Failed to create target dir: {e}"))?;
+
+        let mut copied = 0usize;
+        for src_path in &sources {
+            let filename = src_path.file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "unknown.pdf".to_string());
+            if !filename.to_lowercase().ends_with(".pdf") { continue; }
+            let dest = checked_db_target(&vault_path, &target_dir.join(&filename))?;
+            if dest.exists() { continue; }
+            match std::fs::copy(src_path, &dest) {
+                Ok(_) => copied += 1,
+                Err(e) => eprintln!("Copy failed for {filename}: {e}"),
+            }
         }
-        Ok(path)
-    }).collect::<Result<Vec<_>, String>>()?;
 
-    std::fs::create_dir_all(&target_dir)
-        .map_err(|e| format!("Failed to create target dir: {e}"))?;
-
-    let mut copied = 0usize;
-    for src_path in &sources {
-        let filename = src_path.file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| "unknown.pdf".to_string());
-        if !filename.to_lowercase().ends_with(".pdf") { continue; }
-        let dest = checked_db_target(&vault_path, &target_dir.join(&filename))?;
-        if dest.exists() { continue; }
-        match std::fs::copy(src_path, &dest) {
-            Ok(_) => copied += 1,
-            Err(e) => eprintln!("Copy failed for {filename}: {e}"),
+        if copied == 0 && !file_paths.is_empty() {
+            return Err("No files were copied (already exist or invalid).".to_string());
         }
-    }
-
-    if copied == 0 && !file_paths.is_empty() {
-        return Err("No files were copied (already exist or invalid).".to_string());
-    }
-    Ok(())
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Subject DB add PDFs task failed: {e}"))?
 }
 
 // ── subject_db_delete_file ────────────────────────────────────
@@ -524,6 +576,9 @@ pub async fn subject_db_delete_file(
     let grade = grade.map(|g| validate_segment(&g, "grade")).transpose()?;
     let topic = topic.map(|t| validate_segment(&t, "topic")).transpose()?;
     let filename = validate_segment(&filename, "filename")?;
+    if grade.is_none() && topic.is_some() {
+        return Err("A topic cannot be deleted without a grade.".to_string());
+    }
 
     let base = subject_db_dir_checked(&vault_path)?.join(&subject);
     let file_path = match (&grade, &topic) {
@@ -533,31 +588,31 @@ pub async fn subject_db_delete_file(
     };
     let file_path = checked_db_target(&vault_path, &file_path)?;
 
-    if file_path.exists() {
-        std::fs::remove_file(&file_path)
-            .map_err(|e| format!("Failed to delete file: {e}"))?;
-    }
-
     // Purge index rows for this source file. Loose grade-level PDFs are
     // stored with topic = filename stem, and subject-level files with
     // grade = topic = stem. Resolve that synthetic hierarchy instead of
     // deleting by source name across every topic (which would also remove a
     // same-named PDF that lives in a real topic folder).
-    {
-        let stem = Path::new(&filename)
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .map(str::to_string);
-        let index_grade = match (&grade, &topic) {
-            (Some(g), _) => Some(g.clone()),
-            (None, _) => stem.clone(),
-        };
-        let index_topic = match (&grade, &topic) {
-            (Some(_), Some(t)) => Some(t.clone()),
-            (Some(_), None) => stem.clone(),
-            (None, Some(t)) => Some(t.clone()),
-            (None, None) => stem.clone(),
-        };
+    let stem = Path::new(&filename)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(str::to_string);
+    let index_grade = match (&grade, &topic) {
+        (Some(g), _) => Some(g.clone()),
+        (None, _) => stem.clone(),
+    };
+    let index_topic = match (&grade, &topic) {
+        (Some(_), Some(t)) => Some(t.clone()),
+        (Some(_), None) => stem.clone(),
+        (None, Some(t)) => Some(t.clone()),
+        (None, None) => stem.clone(),
+    };
+
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        if file_path.exists() {
+            std::fs::remove_file(&file_path)
+                .map_err(|e| format!("Failed to delete file: {e}"))?;
+        }
         let conn = store_sqlite::open(&vault_path)?;
         store_sqlite::delete_document_by_source(
             &conn,
@@ -566,9 +621,10 @@ pub async fn subject_db_delete_file(
             index_topic.as_deref(),
             &filename,
         )?;
-    }
-
-    Ok(())
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Subject DB delete file task failed: {e}"))?
 }
 
 // ── subject_db_query ─────────────────────────────────────────
@@ -695,6 +751,9 @@ pub async fn subject_db_delete(
     let subject = validate_segment(&subject, "subject")?;
     let grade = grade.map(|g| validate_segment(&g, "grade")).transpose()?;
     let topic = topic.map(|t| validate_segment(&t, "topic")).transpose()?;
+    if grade.is_none() && topic.is_some() {
+        return Err("A topic cannot be deleted without a grade.".to_string());
+    }
 
     let db_dir = subject_db_dir_checked(&vault_path)?;
     let target = checked_db_target(&vault_path, &db_dir.join(&subject))?;
@@ -704,12 +763,11 @@ pub async fn subject_db_delete(
         (None, _) => target,
     };
 
-    // Validate the full hierarchy before changing either disk or index rows.
-    if target.exists() {
-        std::fs::remove_dir_all(&target).map_err(|e| format!("delete database folder: {e}"))?;
-    }
-
-    {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        // Validate the full hierarchy before changing either disk or index rows.
+        if target.exists() {
+            std::fs::remove_dir_all(&target).map_err(|e| format!("delete database folder: {e}"))?;
+        }
         let conn = store_sqlite::open(&vault_path)?;
         store_sqlite::delete_hierarchy(
             &conn,
@@ -717,9 +775,10 @@ pub async fn subject_db_delete(
             grade.as_deref(),
             topic.as_deref(),
         )?;
-    }
-
-    Ok(())
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Subject DB delete task failed: {e}"))?
 }
 // ── Utility ──────────────────────────────────────────────────
 
@@ -737,8 +796,10 @@ mod tests {
         let mut files = vec![SubjectDbFile { name: "curriculum.pdf".into(), is_embedded: false, chunk_count: 0 }];
         mark_loose_pdf_status(Some(&conn), "English", None, &mut files);
         assert!(files[0].is_embedded);
+        assert_eq!(files[0].chunk_count, 1);
         mark_loose_pdf_status(Some(&conn), "English", Some("9"), &mut files);
         assert!(!files[0].is_embedded);
+        assert_eq!(files[0].chunk_count, 0);
     }
 
     #[test]

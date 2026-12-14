@@ -104,6 +104,21 @@ fn ocr_fallback(path: &Path) -> Result<Vec<PageText>, String> {
     // `-l deu+eng` made every page fail on the common English-only installs.
     let language = tesseract_language_arg();
 
+    // Check the page count before rendering: pdftoppm would otherwise render
+    // MAX_OCR_PAGES + 1 full 300 DPI pages only to reject the file afterwards.
+    if let Ok(info) = crate::command_for("pdfinfo").arg(path).output() {
+        if info.status.success() {
+            let info_text = String::from_utf8_lossy(&info.stdout);
+            if let Some(pages) = parse_pdfinfo_pages(&info_text) {
+                if pages > MAX_OCR_PAGES {
+                    return Err(format!(
+                        "Scanned PDF has more than {MAX_OCR_PAGES} pages; OCR is limited to {MAX_OCR_PAGES} pages per file."
+                    ));
+                }
+            }
+        }
+    }
+
     // Create a temp directory for rendered page images
     let tmp_dir = tempfile::tempdir().map_err(|e| format!("Failed to create temp dir: {e}"))?;
     let tmp_path = tmp_dir.path();
@@ -234,6 +249,13 @@ fn tesseract_language_arg() -> String {
         .to_string()
 }
 
+fn parse_pdfinfo_pages(output: &str) -> Option<usize> {
+    output.lines().find_map(|line| {
+        line.strip_prefix("Pages:")
+            .and_then(|rest| rest.trim().parse::<usize>().ok())
+    })
+}
+
 /// Extract the numeric page suffix from `page-12.png` / `page-12`.
 fn page_number_from_filename(name: &std::ffi::OsStr) -> u32 {
     name.to_string_lossy()
@@ -256,8 +278,16 @@ fn command_exists(cmd: &str) -> bool {
 mod tests {
     use super::{
         choose_tesseract_language, extracted_text_is_sufficient, page_number_from_filename,
+        parse_pdfinfo_pages,
     };
     use std::ffi::OsStr;
+
+    #[test]
+    fn parses_page_count_from_pdfinfo_output() {
+        let sample = "Title: Example\nPages:          301\nEncrypted:      no\n";
+        assert_eq!(parse_pdfinfo_pages(sample), Some(301));
+        assert_eq!(parse_pdfinfo_pages("Title: x\n"), None);
+    }
 
     #[test]
     fn parses_page_numbers_from_pdftoppm_names() {

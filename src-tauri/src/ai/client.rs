@@ -39,6 +39,16 @@ static BENCHMARK_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
         .timeout(Duration::from_secs(300))
         .build()
 });
+
+static STRUCTURED_CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
+    reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(600))
+        .build()
+        .map_err(|e| e.to_string())
+});
 #[derive(Deserialize, Serialize, Clone)]
 pub struct ChatMsg {
     pub role: String,
@@ -571,12 +581,7 @@ fn generate_text_sync(
 
     let content = parsed["choices"][0]["message"]["content"]
         .as_str()
-        .unwrap_or_default()
-        .trim()
-        .to_string();
-    if content.is_empty() {
-        return Err("Engine returned an empty response.".into());
-    }
+        .unwrap_or_default();
 
     let usage = parsed["usage"].as_object().map(|_| Usage {
         prompt_tokens: parsed["usage"]["prompt_tokens"].as_u64().unwrap_or(0),
@@ -584,9 +589,19 @@ fn generate_text_sync(
     });
 
     Ok(GenerateResult {
-        text: strip_think_fallback(&content),
+        text: finalize_generation_text(content)?,
         usage,
     })
+}
+
+/// Strip leaked think blocks, then reject responses that were non-empty only
+/// because they contained reasoning (e.g. `<think>...</think>` with no answer).
+fn finalize_generation_text(raw: &str) -> Result<String, String> {
+    let cleaned = strip_think_fallback(raw);
+    if cleaned.is_empty() {
+        return Err("Engine returned an empty response.".into());
+    }
+    Ok(cleaned)
 }
 
 /// Defensive cleanup for engines that leak think tags into content.
@@ -639,7 +654,12 @@ fn count_tokens_sync(
     num_ctx: Option<u32>,
     texts: &[String],
 ) -> Result<Vec<u64>, String> {
-    let target = model_id.as_deref().and_then(catalog::find_model);
+    let target = match model_id.as_deref() {
+        Some(id) => Some(
+            catalog::find_model(id).ok_or_else(|| format!("Unknown model: {id}"))?,
+        ),
+        None => None,
+    };
     let (_model, port, key) = match target {
         Some(want) => engine::ensure_model_ready(app, want, num_ctx)?,
         None => engine::ensure_ready_for_request(app, num_ctx)?,
@@ -809,14 +829,15 @@ fn benchmark_sync(
 
 /// Grammar-enforced structured generation: the model cannot produce output
 /// that violates `schema` (llama-server compiles it to a GBNF grammar).
-/// Async contract: like generation, this blocks up to the 600 s HTTP timeout,
-/// so the work runs on the blocking pool off the main thread.
+/// Cancellable via the same `ai_chat_cancel(request_id)` path as chat: the
+/// request runs asynchronously so dropping the HTTP future closes the socket
+/// and releases llama-server's single generation slot immediately.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-#[allow(unused_variables)]
 pub async fn ai_structured(
     app: AppHandle,
-    _request_id: String,
+    state: tauri::State<'_, AiState>,
+    request_id: String,
     messages: Vec<ChatMsg>,
     schema: serde_json::Value,
     temperature: Option<f64>,
@@ -824,22 +845,26 @@ pub async fn ai_structured(
     model_id: Option<String>,
     num_ctx: Option<u32>,
 ) -> Result<serde_json::Value, String> {
-    run_blocking(move || {
-        structured_sync(
-            &app,
-            messages,
-            schema,
-            temperature,
-            max_tokens,
-            model_id,
-            num_ctx,
-        )
-    })
-    .await
+    let cancel = Arc::new(Cancellation::new());
+    lock_unpoisoned(&state.stream_cancels).insert(request_id.clone(), cancel.clone());
+
+    let result = structured_request(
+        &app,
+        messages,
+        schema,
+        temperature,
+        max_tokens,
+        model_id,
+        num_ctx,
+        cancel.clone(),
+    )
+    .await;
+    cleanup_stream(&app, &request_id, &cancel);
+    result
 }
 
-#[allow(unused_variables)]
-fn structured_sync(
+#[allow(clippy::too_many_arguments)]
+async fn structured_request(
     app: &AppHandle,
     messages: Vec<ChatMsg>,
     schema: serde_json::Value,
@@ -847,21 +872,17 @@ fn structured_sync(
     max_tokens: Option<u32>,
     model_id: Option<String>,
     num_ctx: Option<u32>,
+    cancel: Arc<Cancellation>,
 ) -> Result<serde_json::Value, String> {
-    let target = match model_id.as_deref() {
-        Some(id) => Some(catalog::find_model(id).ok_or_else(|| format!("Unknown model: {id}"))?),
-        None => {
-            let selected = app.state::<AiState>().selected();
-            selected
-                .as_deref()
-                .and_then(catalog::find_model)
-                .filter(|model| catalog::is_downloaded(app, model))
-        }
+    let app_for_ready = app.clone();
+    let prepared = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => Err("cancelled".to_string()),
+        result = run_blocking(move || {
+            prepare_structured_connection(&app_for_ready, model_id.as_deref(), num_ctx)
+        }) => result,
     };
-    let (model, port, key) = match target {
-        Some(want) => engine::ensure_model_ready(app, want, num_ctx)?,
-        None => engine::ensure_ready_for_request(app, num_ctx)?,
-    };
+    let (model, port, key) = prepared?;
 
     let mut body = serde_json::json!({
         "model": model.id,
@@ -888,23 +909,34 @@ fn structured_sync(
         model.thinking_control,
     );
 
+    let client = STRUCTURED_CLIENT.as_ref().map_err(Clone::clone)?;
     let url = format!("http://127.0.0.1:{port}/v1/chat/completions");
-    let response = CHAT_AGENT
+    let request = client
         .post(&url)
-        .set("Authorization", &format!("Bearer {key}"))
-        .set("Content-Type", "application/json")
-        .send_string(&body.to_string())
-        .map_err(|e| format!("Structured request failed: {e}"))?;
-
-    let parsed: serde_json::Value = response
-        .into_json()
-        .map_err(|e| format!("Invalid JSON response: {e}"))?;
+        .bearer_auth(&key)
+        .header("Content-Type", "application/json")
+        .body(body.to_string())
+        .send();
+    let response = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return Err("cancelled".into()),
+        response = request => response.map_err(|e| format!("Structured request failed: {e}"))?,
+    };
+    let status = response.status();
+    let parsed: serde_json::Value = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return Err("cancelled".into()),
+        parsed = response.json() => parsed.map_err(|e| format!("Invalid JSON response: {e}"))?,
+    };
 
     if parsed["error"].is_object() {
         let msg = parsed["error"]["message"]
             .as_str()
             .unwrap_or("unknown error");
         return Err(format!("Engine error: {msg}"));
+    }
+    if !status.is_success() {
+        return Err(format!("Structured request failed: HTTP {status}"));
     }
 
     let content = parsed["choices"][0]["message"]["content"]
@@ -913,6 +945,27 @@ fn structured_sync(
     let value: serde_json::Value = serde_json::from_str(content.trim())
         .map_err(|e| format!("Model output was not valid JSON: {e}"))?;
     Ok(value)
+}
+
+fn prepare_structured_connection(
+    app: &AppHandle,
+    model_id: Option<&str>,
+    num_ctx: Option<u32>,
+) -> Result<(&'static catalog::ModelEntry, u16, String), String> {
+    let target = match model_id {
+        Some(id) => Some(catalog::find_model(id).ok_or_else(|| format!("Unknown model: {id}"))?),
+        None => {
+            let selected = app.state::<AiState>().selected();
+            selected
+                .as_deref()
+                .and_then(catalog::find_model)
+                .filter(|model| catalog::is_downloaded(app, model))
+        }
+    };
+    match target {
+        Some(want) => engine::ensure_model_ready(app, want, num_ctx),
+        None => engine::ensure_ready_for_request(app, num_ctx),
+    }
 }
 /// Run a blocking closure on Tauri's blocking pool and await its result.
 /// MUST be `.await`ed (never `block_on`'d): callers are async Tauri commands
@@ -930,7 +983,7 @@ pub(crate) async fn run_blocking<T: Send + 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::{build_chat_body, strip_think_fallback, ChatMsg};
+    use super::{build_chat_body, finalize_generation_text, strip_think_fallback, ChatMsg};
 
     #[test]
     fn strips_closed_think_blocks() {
@@ -956,6 +1009,17 @@ mod tests {
     #[test]
     fn leaves_normal_content_alone() {
         assert_eq!(strip_think_fallback("  Answer  "), "Answer");
+    }
+
+    #[test]
+    fn think_only_generation_is_rejected_as_empty() {
+        assert!(finalize_generation_text("<think>only reasoning</think>").is_err());
+        assert!(finalize_generation_text("  <think>unterminated").is_err());
+        assert!(finalize_generation_text("   ").is_err());
+        assert_eq!(
+            finalize_generation_text("<think>x</think> Answer ").unwrap(),
+            "Answer"
+        );
     }
 
     #[test]

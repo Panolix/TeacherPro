@@ -254,7 +254,12 @@ export function useLessonPdf({
       const tempPdfPath = await join(sysTempDir, fileName);
 
       await writeFile(tempPdfPath, pdfBytes);
-      await invoke("print_pdf_file", { path: tempPdfPath });
+      try {
+        await invoke("print_pdf_file", { path: tempPdfPath });
+      } finally {
+        const { remove } = await import("@tauri-apps/plugin-fs");
+        await remove(tempPdfPath).catch(() => {});
+      }
     } catch (error) {
       console.error("Lesson PDF print failed:", error);
       alert(t("editor.pdf.printFailed", { error: error instanceof PdfExportError ? t(error.messageKey) : describePdfRenderError(error) }));

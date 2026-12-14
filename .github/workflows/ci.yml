@@ -52,7 +52,7 @@ jobs:
       - name: Rust clippy
         run: |
           set -o pipefail
-          cargo clippy -- -D warnings 2>&1 | tee clippy.log
+          cargo clippy --all-targets -- -D warnings 2>&1 | tee clippy.log
         working-directory: src-tauri
 
       - name: Rust clippy failure details

@@ -26,6 +26,7 @@ import type { SubjectDbScope } from "./SubjectDbPicker";
 // Chat is session-level, not persisted to disk. Keeping it in a module-level
 // cache keyed by document identity means remounting the editor (which we do to
 // reset TipTap's undo history between lessons) does not drop the conversation.
+const MAX_CHAT_CACHE_DOCUMENTS = 40;
 const chatCacheByDocument = new Map<string, AiChatMessage[]>();
 let lastChatDocumentId: string | null = null;
 
@@ -125,10 +126,14 @@ export function useEditorAiChat({
   const ragChunksRef = useRef<ScoredChunk[]>([]);
   const activeStreamIdRef = useRef<string | null>(null);
   const chatBusyRef = useRef(false);
+  const aiBusyRef = useRef(false);
   const chatMountedRef = useRef(true);
   const chatCancelledRef = useRef(false);
   const chatAttemptIdRef = useRef(0);
   const activeChatCleanupRef = useRef<(() => void) | null>(null);
+  const chatMessagesRef = useRef(chatMessages);
+  chatMessagesRef.current = chatMessages;
+  const chatVaultPathRef = useRef(vaultPath);
 
   const stopAiStreaming = useCallback(async () => {
     chatCancelledRef.current = true;
@@ -163,12 +168,27 @@ export function useEditorAiChat({
     ? lessonDocumentKey(vaultPath, activeFileContent, activeFilePath)
     : null;
 
-  // Keep the session-level chat cache current across editor remounts.
+  // Keep the session-level chat cache current across editor remounts, bounded
+  // as an LRU so old lessons/vaults cannot grow the cache without limit.
   useEffect(() => {
     if (chatDocumentId && aiPersistChats) {
+      chatCacheByDocument.delete(chatDocumentId);
       chatCacheByDocument.set(chatDocumentId, chatMessages);
+      while (chatCacheByDocument.size > MAX_CHAT_CACHE_DOCUMENTS) {
+        const oldestKey = chatCacheByDocument.keys().next().value;
+        if (oldestKey === undefined) break;
+        chatCacheByDocument.delete(oldestKey);
+      }
     }
   }, [chatDocumentId, aiPersistChats, chatMessages]);
+
+  // A vault switch invalidates cached chats from the previous vault.
+  useEffect(() => {
+    if (chatVaultPathRef.current === vaultPath) return;
+    chatVaultPathRef.current = vaultPath;
+    chatCacheByDocument.clear();
+    lastChatDocumentId = null;
+  }, [vaultPath]);
 
   // Reset the knowledge-base scope when the document identity changes.
   useEffect(() => {
@@ -243,6 +263,7 @@ export function useEditorAiChat({
       options?: { tone?: string; language?: string },
     ) => {
       if (!editor) return;
+      if (aiBusyRef.current) return;
       if (!aiEnabled) {
         setAiStatusMessage(t("editor.aiMenu.enableLocalAiFirst"));
         return;
@@ -282,6 +303,7 @@ export function useEditorAiChat({
             ? t("editor.chat.rewriting")
             : t("editor.chat.rewritingWithTone", { tone });
 
+      aiBusyRef.current = true;
       setIsAiBusy(true);
       setAiStatusMessage(statusLabel);
       logDebug("ai", "rewrite-translate-invoke", `${mode} | v3 engine auto-model | temp=0.35`);
@@ -294,6 +316,7 @@ export function useEditorAiChat({
           temperature: 0.35,
           numCtx: aiV3ContextSize,
         });
+        if (!chatMountedRef.current || editor.isDestroyed) return;
 
         const transformedText = normalizeAiFragmentOutput(result.text, sourceText);
         if (!transformedText) {
@@ -323,10 +346,14 @@ export function useEditorAiChat({
           mode === "rewrite" ? t("editor.chat.rewriteDone") : t("editor.chat.translateDone"),
         );
       } catch (error) {
+        if (!chatMountedRef.current || editor.isDestroyed) return;
         console.error("AI action failed:", error);
         setAiStatusMessage(t("editor.chat.failed", { error: String(error) }));
       } finally {
-        setIsAiBusy(false);
+        aiBusyRef.current = false;
+        if (chatMountedRef.current && !editor.isDestroyed) {
+          setIsAiBusy(false);
+        }
       }
     },
     [
@@ -410,7 +437,7 @@ export function useEditorAiChat({
       const userTokens = estimateTokens(userText);
       const maxHistoryTokens = Math.floor(promptBudget * 0.25);
       const { messages: recentMessages, tokens: historyTokens } = selectBoundedHistoryMessages(
-        chatMessages,
+        chatMessagesRef.current,
         aiChatHistoryLimit,
         maxHistoryTokens,
       );
@@ -631,7 +658,11 @@ export function useEditorAiChat({
             applyStream();
           } else if (payload.kind === "done") {
             cleanup();
-            if (payload.error && payload.error !== "cancelled") {
+            if (payload.error === "cancelled" || isAttemptCancelled()) {
+              reject(new Error("cancelled"));
+              return;
+            }
+            if (payload.error) {
               reject(new Error(payload.error));
               return;
             }
@@ -644,6 +675,7 @@ export function useEditorAiChat({
           .then((unlisten) => {
             if (isAttemptCancelled()) {
               unlisten();
+              cleanup();
               reject(new Error("cancelled"));
               return;
             }
@@ -664,6 +696,7 @@ export function useEditorAiChat({
           });
       });
 
+      if (isAttemptCancelled()) throw new Error("cancelled");
       activeStreamIdRef.current = null;
       const assistantText = streamText.trim() || t("editor.chat.noResponse");
       setChatMessages((previous) =>
@@ -721,7 +754,6 @@ export function useEditorAiChat({
     modelSupportsThinking,
     buildLessonContextText,
     chatInput,
-    chatMessages,
     topic,
     className,
     period,

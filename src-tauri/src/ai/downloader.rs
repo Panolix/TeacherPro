@@ -42,6 +42,9 @@ pub struct JobProgress {
 pub struct DownloadJob {
     pub progress: Arc<Mutex<JobProgress>>,
     pub cancel: Arc<AtomicBool>,
+    /// Worker thread handle so deletion can wait for the worker to close `.part`
+    /// handles before removing files (important on Windows).
+    worker: Arc<Mutex<Option<std::thread::JoinHandle<()>>>>,
 }
 
 impl DownloadJob {
@@ -55,6 +58,18 @@ impl DownloadJob {
                 error: None,
             })),
             cancel: Arc::new(AtomicBool::new(false)),
+            worker: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    fn set_worker(&self, handle: std::thread::JoinHandle<()>) {
+        *lock_unpoisoned(&self.worker) = Some(handle);
+    }
+
+    fn join_worker(&self) {
+        let handle = lock_unpoisoned(&self.worker).take();
+        if let Some(handle) = handle {
+            let _ = handle.join();
         }
     }
 }
@@ -119,10 +134,10 @@ pub fn ai_download_model_start(
         model.size_bytes + model.mtp_size.unwrap_or(0)
     };
 
-    {
+    let job = {
         let mut guard = lock_unpoisoned(&state.downloads);
-        if let Some(job) = guard.get(model.id) {
-            let snap = snapshot(job);
+        if let Some(existing) = guard.get(model.id) {
+            let snap = snapshot(existing);
             if matches!(
                 snap.state.as_str(),
                 DL_QUEUED | DL_DOWNLOADING | DL_VERIFYING
@@ -130,22 +145,16 @@ pub fn ai_download_model_start(
                 return Ok(snap);
             }
         }
-        guard.insert(
-            model.id.to_string(),
-            DownloadJob::new(model.id.to_string(), total),
-        );
-    }
-
-    let job = {
-        let guard = lock_unpoisoned(&state.downloads);
-        guard.get(model.id).unwrap().clone()
+        let job = DownloadJob::new(model.id.to_string(), total);
+        let job_for_thread = job.clone();
+        let model_id = model.id.to_string();
+        let handle = std::thread::spawn(move || {
+            run_download(model_id, model, dest, part, job_for_thread);
+        });
+        job.set_worker(handle);
+        guard.insert(model.id.to_string(), job.clone());
+        job
     };
-
-    let job_for_thread = job.clone();
-    let model_id = model.id.to_string();
-    std::thread::spawn(move || {
-        run_download(model_id, model, dest, part, job_for_thread);
-    });
 
     Ok(snapshot(&job))
 }
@@ -194,12 +203,16 @@ fn delete_model_blocking(app: &AppHandle, model_id: &str) -> Result<(), String> 
     let models_dir = catalog::models_dir(app)?;
     let dest = models_dir.join(model.filename);
 
-    // Stop and forget any in-flight download for this model.
-    {
+    // Stop and forget any in-flight download for this model, then wait for its
+    // worker thread to exit and release `.part` file handles before deleting.
+    let removed_job = {
         let mut guard = lock_unpoisoned(&state.downloads);
-        if let Some(job) = guard.remove(model.id) {
+        guard.remove(model.id).inspect(|job| {
             job.cancel.store(true, Ordering::Relaxed);
-        }
+        })
+    };
+    if let Some(job) = removed_job {
+        job.join_worker();
     }
 
     // Unload the model before its file disappears.
@@ -345,9 +358,11 @@ fn download_verified(
             sha,
             cancel: Some(&job.cancel),
         },
-        |received, total| {
+        |received, _total| {
             let mut p = lock_unpoisoned(&job.progress);
-            p.total = base + total;
+            // Keep the aggregate total initialized by the caller (model + MTP
+            // or engine + cudart) so the bar never jumps backwards when the
+            // next file in a multi-file job starts.
             p.received = base + received;
         },
         || set_status(job, DL_VERIFYING),
@@ -449,10 +464,11 @@ pub fn ai_engine_pack_start(
     if catalog::cuda_pack_installed(&app) {
         return Ok(pack_progress(&app, &state));
     }
-    {
+    let dest_dir = catalog::engine_pack_dir(&app)?;
+    let job = {
         let mut guard = lock_unpoisoned(&state.downloads);
-        if let Some(job) = guard.get(ENGINE_PACK_KEY) {
-            let snap = snapshot(job);
+        if let Some(existing) = guard.get(ENGINE_PACK_KEY) {
+            let snap = snapshot(existing);
             if matches!(
                 snap.state.as_str(),
                 DL_QUEUED | DL_DOWNLOADING | DL_VERIFYING
@@ -460,25 +476,18 @@ pub fn ai_engine_pack_start(
                 return Ok(snap);
             }
         }
-        guard.insert(
+        let job = DownloadJob::new(
             ENGINE_PACK_KEY.to_string(),
-            DownloadJob::new(
-                ENGINE_PACK_KEY.to_string(),
-                pack.main_size + pack.cudart_size,
-            ),
+            pack.main_size + pack.cudart_size,
         );
-    }
-    let job = {
-        lock_unpoisoned(&state.downloads)
-            .get(ENGINE_PACK_KEY)
-            .unwrap()
-            .clone()
+        let job_for_thread = job.clone();
+        let handle = std::thread::spawn(move || {
+            run_engine_pack(dest_dir, pack, job_for_thread);
+        });
+        job.set_worker(handle);
+        guard.insert(ENGINE_PACK_KEY.to_string(), job.clone());
+        job
     };
-    let job_for_thread = job.clone();
-    let dest_dir = catalog::engine_pack_dir(&app)?;
-    std::thread::spawn(move || {
-        run_engine_pack(dest_dir, pack, job_for_thread);
-    });
     Ok(snapshot(&job))
 }
 
@@ -502,11 +511,14 @@ pub async fn ai_engine_pack_remove(app: AppHandle) -> Result<(), String> {
 
 fn remove_engine_pack_blocking(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<AiState>();
-    {
+    let removed_job = {
         let mut guard = lock_unpoisoned(&state.downloads);
-        if let Some(job) = guard.remove(ENGINE_PACK_KEY) {
+        guard.remove(ENGINE_PACK_KEY).inspect(|job| {
             job.cancel.store(true, Ordering::Relaxed);
-        }
+        })
+    };
+    if let Some(job) = removed_job {
+        job.join_worker();
     }
     engine::shutdown(app);
     let dir = catalog::engine_pack_dir(app)?;

@@ -123,32 +123,24 @@ export function updateTrashManifest(
 }
 
 /**
- * Register paths in the Tauri fs scope at runtime (canonicalized on the Rust
- * side). The static scope is intentionally narrow, so every path the frontend
- * wants to read or write must be granted here or by a dialog selection.
+ * Grant the registered vault directory in the runtime fs scope. The Rust side
+ * validates containment and treats the path explicitly as a directory.
  */
-export async function registerFsPaths(paths: Array<string | null | undefined>): Promise<void> {
-  const cleaned = paths.filter(
-    (path): path is string => typeof path === "string" && path.trim().length > 0,
-  );
-
-  try {
-    await invoke("allow_fs_scopes", { paths: cleaned });
-  } catch (error) {
-    console.warn("Could not register fs scope", error);
-  }
-}
-
 export async function grantVaultScope(path: string | null): Promise<void> {
-  if (path) await invoke("allow_fs_scopes", { paths: [path] });
+  if (path) await invoke("allow_fs_scopes", { paths: [path], directory: true });
 }
 
 /**
- * Write a file atomically: content goes to a temp file in the same directory,
- * then replaces the target via rename. Keeps the temp recovery file on error.
+ * Write a file atomically: content goes to a hidden temp file in the same
+ * directory, then replaces the target via rename. Keeps the temp recovery
+ * file on error; the leading dot hides it from vault listings.
  */
 export async function writeTextFileAtomic(path: string, contents: string): Promise<void> {
-  const tmpPath = `${path}.${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`;
+  const separatorIndex = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const directory = separatorIndex >= 0 ? path.slice(0, separatorIndex + 1) : "";
+  const baseName = path.slice(separatorIndex + 1);
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const tmpPath = `${directory}.${baseName}.${stamp}.tmp`;
   await writeTextFile(tmpPath, contents);
   try {
     await rename(tmpPath, path);

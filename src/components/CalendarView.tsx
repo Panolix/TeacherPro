@@ -310,7 +310,7 @@ export function CalendarView() {
           .filter((path) => path && path !== lessonName)
       : [];
 
-    const nextFileName = await rescheduleLesson(lessonName, targetDay);
+    const nextFileName = await rescheduleLesson(lessonName, targetDay, { skipRefresh: true });
     if (!nextFileName) {
       return;
     }

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import type { JSONContent } from "@tiptap/react";
 import { FileText, Network, Calendar, Users, Clock, MapPin, BookOpen } from "lucide-react";
 import { join } from "@tauri-apps/api/path";
 import { exists, readTextFile } from "@tauri-apps/plugin-fs";
 import { useAppStore, type LessonData, type MindmapData } from "../store";
 import { useTranslation } from "../i18n/useTranslation";
 import { parseIsoToLocalDate } from "../utils/dates";
+import { renderTipTapContent } from "../utils/tiptapPreview";
+import { parseVaultRelativeSegments } from "../utils/vaultMaterialPath";
 import { PreviewDialog } from "./ui/PreviewDialog";
 import {
   ReactFlow,
@@ -23,89 +24,6 @@ interface Props {
   rootFolder?: "Lesson Plans" | "Mindmaps" | "Trash";
   displayName?: string;
   onClose: () => void;
-}
-
-// Simple HTML renderer for TipTap lesson content
-function sanitizeHighlightColor(value: unknown): string {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) {
-      return trimmed;
-    }
-  }
-  return "#fbbf24";
-}
-
-function renderTipTapContent(content: JSONContent | JSONContent[] | undefined): string {
-  if (!content || typeof content !== "object") return "";
-  
-  if (Array.isArray(content)) {
-    return content.map(renderTipTapContent).join("");
-  }
-  
-  if (content.type === "text") {
-    let text = escapeHtml(content.text || "");
-    if (content.marks) {
-      for (const mark of content.marks) {
-        if (mark.type === "bold") text = `<strong>${text}</strong>`;
-        else if (mark.type === "italic") text = `<em>${text}</em>`;
-        else if (mark.type === "underline") text = `<u>${text}</u>`;
-        else if (mark.type === "strike") text = `<s>${text}</s>`;
-        else if (mark.type === "code") text = `<code>${text}</code>`;
-        else if (mark.type === "highlight") {
-          const color = sanitizeHighlightColor(mark.attrs?.color);
-          text = `<mark style="background:${color};padding:2px 4px;border-radius:3px;">${text}</mark>`;
-        }
-      }
-    }
-    return text;
-  }
-  
-  const attrs = content.attrs || {};
-  switch (content.type) {
-    case "paragraph":
-      return `<p style="margin:0.5em 0;">${renderTipTapContent(content.content)}</p>`;
-    case "heading":
-      const rawLevel = Number(attrs.level);
-      const level = Number.isInteger(rawLevel) && rawLevel >= 1 && rawLevel <= 6 ? rawLevel : 1;
-      const sizes = ["1.75em", "1.5em", "1.25em", "1.1em", "1em", "0.9em"];
-      return `<h${level} style="margin:0.75em 0 0.5em;font-size:${sizes[level-1]};font-weight:600;">${renderTipTapContent(content.content)}</h${level}>`;
-    case "bulletList":
-      return `<ul style="margin:0.5em 0;padding-left:1.5em;">${renderTipTapContent(content.content)}</ul>`;
-    case "orderedList":
-      return `<ol style="margin:0.5em 0;padding-left:1.5em;">${renderTipTapContent(content.content)}</ol>`;
-    case "listItem":
-      return `<li style="margin:0.25em 0;">${renderTipTapContent(content.content)}</li>`;
-    case "blockquote":
-      return `<blockquote style="margin:0.5em 0;padding-left:1em;border-left:3px solid var(--tp-accent, #60a5fa);color:var(--tp-t-3,#9ca3af);">${renderTipTapContent(content.content)}</blockquote>`;
-    case "horizontalRule":
-      return `<hr style="margin:1em 0;border:none;border-top:1px solid var(--tp-b-1,#374151);" />`;
-    case "hardBreak":
-      return "<br />";
-    case "table":
-      return `<table style="width:100%;border-collapse:collapse;margin:0.5em 0;">${renderTipTapContent(content.content)}</table>`;
-    case "tableRow":
-      return `<tr>${renderTipTapContent(content.content)}</tr>`;
-    case "tableCell":
-      const cellTag = attrs.header ? "th" : "td";
-      const cellStyle = attrs.header 
-        ? "padding:8px;border:1px solid var(--tp-b-1,#374151);background:var(--tp-bg-2,#232323);font-weight:600;text-align:left;"
-        : "padding:8px;border:1px solid var(--tp-b-1,#374151);";
-      return `<${cellTag} style="${cellStyle}">${renderTipTapContent(content.content)}</${cellTag}>`;
-    case "tableHeader":
-      return `<th style="padding:8px;border:1px solid var(--tp-b-1,#374151);background:var(--tp-bg-2,#232323);font-weight:600;text-align:left;">${renderTipTapContent(content.content)}</th>`;
-    default:
-      return renderTipTapContent(content.content);
-  }
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 export function VaultItemPreviewModal({
@@ -148,7 +66,11 @@ export function VaultItemPreviewModal({
       try {
         const effectiveRootFolder =
           rootFolder ?? (itemType === "lesson" ? "Lesson Plans" : "Mindmaps");
-        const segs = relativePath.split("/").filter(Boolean);
+        const segs = parseVaultRelativeSegments(relativePath);
+        if (!segs) {
+          if (!cancelled) setError(t("vaultPreview.fileNotFound"));
+          return;
+        }
         const fullPath = await join(vaultPath, effectiveRootFolder, ...segs);
 
         const present = await exists(fullPath);

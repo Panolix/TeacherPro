@@ -49,6 +49,20 @@ describe("trash manifest", () => {
     expect(parseTrashManifest('{"version":2,"entries":[]}')).toEqual(emptyTrashManifest());
   });
 
+  it("drops manifest entries whose original path escapes the section root", () => {
+    const manifest = parseTrashManifest(JSON.stringify({
+      version: 1,
+      entries: [
+        manifestEntry(),
+        manifestEntry({ trashName: "2026-01-02T03-04-05-678Z-Bad.json", originalRelativePath: "../secret.json" }),
+        manifestEntry({ trashName: "2026-01-02T03-04-05-678Z-Bad2.json", originalRelativePath: "Folder/../../secret.json" }),
+        manifestEntry({ trashName: "2026-01-02T03-04-05-678Z-Bad3.json", originalRelativePath: "Folder\\secret.json" }),
+      ],
+    }));
+    expect(manifest.entries).toHaveLength(1);
+    expect(manifest.entries[0].originalRelativePath).toBe("Englisch/Lesson.json");
+  });
+
   it("adds, finds and replaces entries by section and trash name", () => {
     const entry = manifestEntry();
     const withEntry = addTrashManifestEntry(emptyTrashManifest(), entry);

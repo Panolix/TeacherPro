@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   files: new Map<string, string>(), settings: new Map<string, unknown>(),
   open: vi.fn(), ask: vi.fn(), invoke: vi.fn(),
   write: vi.fn(), rename: vi.fn(), copy: vi.fn(),
+  beforeRead: null as null | ((path: string) => Promise<void>),
 }));
 const normalize = (path: string) => path.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open, ask: mocks.ask }));
@@ -22,6 +23,7 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   exists: async (path: string) => mocks.files.has(normalize(path)),
   readDir: async () => [], mkdir: async () => {},
   readTextFile: async (path: string) => {
+    if (mocks.beforeRead) await mocks.beforeRead(normalize(path));
     const text = mocks.files.get(normalize(path));
     if (text === undefined) throw new Error("File not found");
     return text;
@@ -41,6 +43,7 @@ let unregister: (() => void) | undefined;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.files.clear(); mocks.settings.clear();
+  mocks.beforeRead = null;
   mocks.files.set(pathA, JSON.stringify(lesson));
   mocks.open.mockResolvedValue("/vaultB");
   mocks.ask.mockResolvedValue(false);
@@ -376,7 +379,9 @@ describe("document persistence", () => {
     mocks.rename.mockRejectedValueOnce(new Error("Target is locked"));
     await expect(useAppStore.getState().saveLessonAtPath(pathA, { ...lesson, notes: "newer" }, { silent: true })).resolves.toBe(false);
     expect(JSON.parse(mocks.files.get(pathA)!).notes).toBe("original notes");
-    const recovery = [...mocks.files.entries()].find(([p]) => p.startsWith(`${pathA}.`) && p.endsWith(".tmp"));
+    const recovery = [...mocks.files.entries()].find(
+      ([p]) => p.startsWith("/vaultA/Lesson Plans/.A.json.") && p.endsWith(".tmp"),
+    );
     expect(JSON.parse(recovery![1]).notes).toBe("newer");
     expect(mocks.write).not.toHaveBeenCalledWith(pathA, expect.any(String));
   });
@@ -409,5 +414,106 @@ describe("document persistence", () => {
     mocks.files.set("/vaultA/Mindmaps/UPPER.JSON", JSON.stringify({ version: 1, nodes: [], edges: [] }));
     await useAppStore.getState().openMindmap("UPPER.JSON");
     expect(useAppStore.getState().activeFilePath).toBe("/vaultA/Mindmaps/UPPER.JSON");
+  });
+
+  it("merges queued lesson saves onto the newest live document state", async () => {
+    await useAppStore.getState().openLesson("A.json");
+    const first = useAppStore.getState().saveActiveLesson(lesson.content, { topic: "First Topic" });
+    const second = useAppStore.getState().saveActiveLesson(lesson.content, { className: "9a" });
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+
+    const saved = JSON.parse(mocks.files.get(pathA)!);
+    expect(saved.metadata.topic).toBe("First Topic");
+    expect(saved.metadata.className).toBe("9a");
+  });
+
+  it("updates metadata indexes for keys not yet present from the background indexer", async () => {
+    await useAppStore.getState().openLesson("A.json");
+    useAppStore.setState({
+      lessonSubjectIndex: {},
+      lessonClassIndex: {},
+      lessonPeriodIndex: {},
+      lessonRoomIndex: {},
+      lessonTopicIndex: {},
+    });
+    await useAppStore.getState().saveActiveLesson(lesson.content, {
+      subject: "Math",
+      className: "9b",
+      period: "2",
+      room: "101",
+      topic: "Fractions",
+    });
+    const state = useAppStore.getState();
+    expect(state.lessonSubjectIndex["A.json"]).toBe("Math");
+    expect(state.lessonClassIndex["A.json"]).toBe("9b");
+    expect(state.lessonPeriodIndex["A.json"]).toBe("2");
+    expect(state.lessonRoomIndex["A.json"]).toBe("101");
+    expect(state.lessonTopicIndex["A.json"]).toBe("Fractions");
+  });
+
+  it("ignores a stale openLesson read that finishes after a newer open", async () => {
+    mocks.files.set("/vaultA/Lesson Plans/B.json", JSON.stringify({ ...lesson, id: "lesson-b", notes: "B" }));
+    let releaseFirst!: () => void;
+    const firstReadGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    mocks.beforeRead = async (path) => {
+      if (path === pathA) await firstReadGate;
+    };
+
+    const openA = useAppStore.getState().openLesson("A.json");
+    await useAppStore.getState().openLesson("B.json");
+    releaseFirst();
+    await openA;
+
+    expect(useAppStore.getState().activeFilePath).toBe("/vaultA/Lesson Plans/B.json");
+    expect(useAppStore.getState().activeFileContent?.id).toBe("lesson-b");
+  });
+
+  it("clears cross-view content when switching between lessons and mindmaps", async () => {
+    mocks.files.set("/vaultA/Mindmaps/M.json", JSON.stringify({ version: 1, nodes: [], edges: [] }));
+    useAppStore.setState({
+      activeMindmapContent: { version: 1, nodes: [], edges: [] },
+    });
+    await useAppStore.getState().openLesson("A.json");
+    expect(useAppStore.getState().activeMindmapContent).toBeNull();
+
+    await useAppStore.getState().openMindmap("M.json");
+    expect(useAppStore.getState().activeFileContent).toBeNull();
+    expect(useAppStore.getState().activeMindmapContent).not.toBeNull();
+  });
+
+  it("prunes deleted lessons from recents", async () => {
+    await useAppStore.getState().openLesson("A.json");
+    expect(useAppStore.getState().recents.map((r) => r.relativePath)).toContain("A.json");
+    await useAppStore.getState().deleteLesson("A.json");
+    expect(useAppStore.getState().recents.map((r) => r.relativePath)).not.toContain("A.json");
+  });
+
+  it("does not record a recent entry when lesson JSON parsing fails", async () => {
+    mocks.files.set("/vaultA/Lesson Plans/Broken.json", "{not json");
+    await useAppStore.getState().openLesson("Broken.json");
+    expect(useAppStore.getState().recents.map((r) => r.relativePath)).not.toContain("Broken.json");
+  });
+
+  it("normalizes each day's calendar order and skips unchanged writes", async () => {
+    const lessonA = "/vaultA/Lesson Plans/A.json";
+    const lessonB = "/vaultA/Lesson Plans/B.json";
+    const lessonC = "/vaultA/Lesson Plans/C.json";
+    mocks.files.set(lessonA, JSON.stringify({
+      version: 1, metadata: { plannedFor: "2026-01-05T11:00:00.000Z", calendarOrder: 0 }, content: {},
+    }));
+    mocks.files.set(lessonB, JSON.stringify({
+      version: 1, metadata: { plannedFor: "2026-01-05T11:00:00.000Z", calendarOrder: 5 }, content: {},
+    }));
+    mocks.files.set(lessonC, JSON.stringify({
+      version: 1, metadata: { plannedFor: "2026-01-06T11:00:00.000Z", calendarOrder: 5 }, content: {},
+    }));
+
+    await useAppStore.getState().reorderCalendarLessons(["A.json", "B.json", "C.json"]);
+
+    expect(JSON.parse(mocks.files.get(lessonA)!).metadata.calendarOrder).toBe(0);
+    expect(JSON.parse(mocks.files.get(lessonB)!).metadata.calendarOrder).toBe(1);
+    expect(JSON.parse(mocks.files.get(lessonC)!).metadata.calendarOrder).toBe(0);
+    // A was already at order 0 and must not be rewritten; B and C changed.
+    expect(mocks.write).toHaveBeenCalledTimes(2);
   });
 });

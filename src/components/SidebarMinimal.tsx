@@ -31,6 +31,7 @@ import { useContextMenu } from "./useContextMenu";
 import { MaterialPreviewModal } from "./MaterialPreviewModal";
 import { VaultItemPreviewModal } from "./VaultItemPreviewModal";
 import { stripTrashEntryName, type TrashSection } from "../utils/trash";
+import { isValidVaultEntryName } from "../utils/lessonFileName";
 import { FolderIcon, LessonIcon, MindmapIcon } from "./sidebar/SidebarIcons";
 import {
   buildUnifiedTreeData,
@@ -204,7 +205,7 @@ export function SidebarMinimal() {
     if (renameModal.material) {
       await renameMaterialEntry(renameModal.relativePath, newName);
     } else {
-      if (!newName || newName.includes("/") || newName.includes("\\")) {
+      if (!isValidVaultEntryName(newName)) {
         alert(t("alerts.nameEmptyOrSeparators"));
         return;
       }

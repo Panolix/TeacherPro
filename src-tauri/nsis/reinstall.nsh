@@ -84,7 +84,10 @@ Function FindWixInstall
     ReadRegStr $WixUninstallString HKLM "${WINDOWSUNINSTKEY}\$WixSearchKey" "UninstallString"
     ${StrCase} $WixUninstallString $WixUninstallString "L"
     ${StrLoc} $WixMsiexecOffset $WixUninstallString "msiexec" ">"
-    StrCmp $WixMsiexecOffset 0 0 wix_loop_done
+    ; StrLoc returns an empty string when not found, or the offset (including
+    ; "0" when the string starts with msiexec). A full path prefix therefore
+    ; still matches; only a missing msiexec continues the registry loop.
+    StrCmp $WixMsiexecOffset "" wix_loop
     StrCpy $WixSearchResult "${WINDOWSUNINSTKEY}\$WixSearchKey"
   wix_loop_done:
 FunctionEnd

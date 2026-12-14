@@ -304,7 +304,11 @@ export interface CalendarSlice {
   lessonPlannedDateIndex: Record<string, string | null>;
   lessonCalendarOrderIndex: Record<string, number>;
 
-  rescheduleLesson: (fileName: string, plannedDate: Date) => Promise<string | null>;
+  rescheduleLesson: (
+    fileName: string,
+    plannedDate: Date,
+    options?: { skipRefresh?: boolean },
+  ) => Promise<string | null>;
   reorderCalendarLessons: (orderedRelativePaths: string[]) => Promise<void>;
 }
 
@@ -380,7 +384,7 @@ export interface EditorSlice {
   createNewMindmap: (subFolder?: string) => Promise<void>;
   deleteMindmap: (fileName: string) => Promise<void>;
   renameMindmap: (oldFileName: string, newName: string) => Promise<void>;
-  saveActiveMindmap: (nodes: FlowNode[], edges: FlowEdge[]) => Promise<void>;
+  saveActiveMindmap: (nodes: FlowNode[], edges: FlowEdge[]) => Promise<boolean>;
   /**
    * Write a complete mindmap payload to an explicit path without touching the
    * active-document state. Used by the MindmapView switch/unmount/close

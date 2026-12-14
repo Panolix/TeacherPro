@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type RefObject } from "react";
 import type { Editor as TipTapEditor } from "@tiptap/react";
 import type { DraggedMaterialRef, PendingMaterialDropRef } from "../../store";
-import { useAppStore } from "../../store";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { MaterialDropPayload } from "../../utils/editorDnD";
 import { getMaterialDropPayload, hasMaterialDropData, hasMethodDropData } from "../../utils/editorDnD";
@@ -54,9 +53,7 @@ export function useEditorMethodAndDrop({
   const [methodBankItems, setMethodBankItems] = useState<MethodBankItem[]>([]);
   const [methodBankLoading, setMethodBankLoading] = useState(true);
   const [methodBankError, setMethodBankError] = useState<string | null>(null);
-  const [draggedMethod, setDraggedMethod] = useState<MethodDropPayload | null>(null);
   const [slashMenu, setSlashMenu] = useState<SlashMenuState | null>(null);
-  const [, setIsEditorDropActive] = useState(false);
 
   useEffect(() => {
     let isCancelled = false;
@@ -284,42 +281,15 @@ export function useEditorMethodAndDrop({
 
       if (
         draggedMaterial ||
-        draggedMethod ||
         hasMaterialDropData(event.dataTransfer) ||
         hasMethodDropData(event.dataTransfer)
       ) {
         event.preventDefault();
         event.dataTransfer.dropEffect = "copy";
-        setIsEditorDropActive(true);
-      } else {
-        setIsEditorDropActive(false);
       }
     },
-    [draggedMaterial, draggedMethod, lessonEditorDragDropEnabled],
+    [draggedMaterial, lessonEditorDragDropEnabled],
   );
-
-  const handleEditorDragLeave = useCallback((event: React.DragEvent) => {
-    if (!lessonEditorDragDropEnabled) {
-      return;
-    }
-
-    const surface = editorSurfaceRef.current;
-    if (!surface) {
-      setIsEditorDropActive(false);
-      return;
-    }
-
-    const rect = surface.getBoundingClientRect();
-    const outsideSurface =
-      event.clientX <= rect.left ||
-      event.clientX >= rect.right ||
-      event.clientY <= rect.top ||
-      event.clientY >= rect.bottom;
-
-    if (outsideSurface) {
-      setIsEditorDropActive(false);
-    }
-  }, [editorSurfaceRef, lessonEditorDragDropEnabled]);
 
   const insertMethodTextAtSelection = useCallback(
     (
@@ -373,7 +343,7 @@ export function useEditorMethodAndDrop({
         return false;
       }
 
-      const payload = getMethodDropPayload(dataTransfer) || draggedMethod;
+      const payload = getMethodDropPayload(dataTransfer);
       if (!payload) {
         logDebug("editor", "method-drop-payload-missing", `types=${Array.from(dataTransfer.types || []).join(",")}`);
         return false;
@@ -386,10 +356,9 @@ export function useEditorMethodAndDrop({
       }
 
       logDebug("editor", "method-drop-insert-success", `${payload.type}:${payload.title}`);
-      setDraggedMethod(null);
       return true;
     },
-    [draggedMethod, editor, insertMethodTextAtSelection, logDebug],
+    [editor, insertMethodTextAtSelection, logDebug],
   );
 
   const handleInsertMethod = useCallback(
@@ -530,7 +499,7 @@ export function useEditorMethodAndDrop({
         return;
       }
 
-      const isMethodDrop = !!draggedMethod || hasMethodDropData(event.dataTransfer);
+      const isMethodDrop = hasMethodDropData(event.dataTransfer);
       const isMaterialDrop = !!draggedMaterial || hasMaterialDropData(event.dataTransfer);
       if (!isMethodDrop && !isMaterialDrop) {
         return;
@@ -538,7 +507,6 @@ export function useEditorMethodAndDrop({
 
       event.preventDefault();
       event.stopPropagation();
-      setIsEditorDropActive(false);
 
       if (isMethodDrop) {
         if (!insertDroppedMethod(event.dataTransfer, event.clientX, event.clientY)) {
@@ -551,7 +519,7 @@ export function useEditorMethodAndDrop({
         logDebug("editor", "drop-react-handler-skip", "insertDroppedMaterial returned false");
       }
     },
-    [draggedMaterial, draggedMethod, editor, insertDroppedMaterial, insertDroppedMethod, lessonEditorDragDropEnabled, logDebug],
+    [draggedMaterial, editor, insertDroppedMaterial, insertDroppedMethod, lessonEditorDragDropEnabled, logDebug],
   );
 
   useEffect(() => {
@@ -566,7 +534,6 @@ export function useEditorMethodAndDrop({
 
       if (
         draggedMaterial ||
-        draggedMethod ||
         hasMaterialDropData(event.dataTransfer) ||
         hasMethodDropData(event.dataTransfer)
       ) {
@@ -578,7 +545,7 @@ export function useEditorMethodAndDrop({
     const onNativeDrop = (event: DragEvent) => {
       if (!event.dataTransfer) return;
 
-      const isMethodDrop = !!draggedMethod || hasMethodDropData(event.dataTransfer);
+      const isMethodDrop = hasMethodDropData(event.dataTransfer);
       const isMaterialDrop = !!draggedMaterial || hasMaterialDropData(event.dataTransfer);
       if (!isMethodDrop && !isMaterialDrop) {
         return;
@@ -586,7 +553,6 @@ export function useEditorMethodAndDrop({
 
       event.preventDefault();
       event.stopPropagation();
-      setIsEditorDropActive(false);
 
       if (isMethodDrop) {
         if (!insertDroppedMethod(event.dataTransfer, event.clientX, event.clientY)) {
@@ -607,86 +573,7 @@ export function useEditorMethodAndDrop({
       dom.removeEventListener("dragover", onNativeDragOver, true);
       dom.removeEventListener("drop", onNativeDrop, true);
     };
-  }, [draggedMaterial, draggedMethod, editor, insertDroppedMaterial, insertDroppedMethod, lessonEditorDragDropEnabled, logDebug]);
-
-  useEffect(() => {
-    if (!editor || !lessonEditorDragDropEnabled) {
-      return;
-    }
-
-    const onWindowDragOver = (event: DragEvent) => {
-      const activeMaterialDrag = useAppStore.getState().draggedMaterial;
-      if (!activeMaterialDrag && !draggedMethod) {
-        return;
-      }
-
-      event.preventDefault();
-      if (event.dataTransfer) {
-        event.dataTransfer.dropEffect = "copy";
-      }
-    };
-
-    const onWindowDrop = (event: DragEvent) => {
-      const activeMaterialDrag = useAppStore.getState().draggedMaterial;
-      const activeMethodDrag = draggedMethod;
-      if (!activeMaterialDrag && !activeMethodDrag) {
-        return;
-      }
-
-      const surface = editorSurfaceRef.current;
-      if (!surface) return;
-
-      const rect = surface.getBoundingClientRect();
-      const isInsideSurface =
-        event.clientX >= rect.left &&
-        event.clientX <= rect.right &&
-        event.clientY >= rect.top &&
-        event.clientY <= rect.bottom;
-
-      if (!isInsideSurface) {
-        logDebug("editor", "drop-window-outside", `x=${event.clientX},y=${event.clientY}`);
-        return;
-      }
-
-      event.preventDefault();
-      event.stopPropagation();
-      setIsEditorDropActive(false);
-
-      if (activeMethodDrag) {
-        const didInsertMethod = insertMethodTextAtSelection(activeMethodDrag, event.clientX, event.clientY);
-        if (didInsertMethod) {
-          logDebug("editor", "method-drop-window-success", `${activeMethodDrag.type}:${activeMethodDrag.title}`);
-          setDraggedMethod(null);
-        } else {
-          logDebug("editor", "method-drop-window-failed", `${activeMethodDrag.type}:${activeMethodDrag.title}`);
-        }
-        return;
-      }
-
-      const payload =
-        (event.dataTransfer && getMaterialDropPayload(event.dataTransfer)) ||
-        {
-          relativePath: activeMaterialDrag!.relativePath,
-          itemType: activeMaterialDrag!.isDirectory ? "folder" : "file",
-        };
-
-      const didInsert = insertMaterialLinkAtSelection(payload, event.clientX, event.clientY);
-      if (didInsert) {
-        logDebug("editor", "drop-window-success", payload.relativePath);
-        setDraggedMaterial(null);
-      } else {
-        logDebug("editor", "drop-window-failed", payload.relativePath);
-      }
-    };
-
-    window.addEventListener("dragover", onWindowDragOver, true);
-    window.addEventListener("drop", onWindowDrop, true);
-
-    return () => {
-      window.removeEventListener("dragover", onWindowDragOver, true);
-      window.removeEventListener("drop", onWindowDrop, true);
-    };
-  }, [draggedMethod, editor, editorSurfaceRef, insertMaterialLinkAtSelection, insertMethodTextAtSelection, lessonEditorDragDropEnabled, setDraggedMaterial, logDebug]);
+  }, [draggedMaterial, editor, insertDroppedMaterial, insertDroppedMethod, lessonEditorDragDropEnabled, logDebug]);
 
   useEffect(() => {
     if (!editor || !pendingMaterialDrop) {
@@ -771,7 +658,6 @@ export function useEditorMethodAndDrop({
     insertMethodFromSlash,
     handleInsertMethod,
     handleEditorDragOver,
-    handleEditorDragLeave,
     handleEditorDrop,
   };
 }

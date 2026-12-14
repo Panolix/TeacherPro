@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { join } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
 import { exists, readFile, readTextFile } from "@tauri-apps/plugin-fs";
 import { useAppStore } from "../store";
 import { useTranslation } from "../i18n/useTranslation";
 import { createImageBlobUrl } from "../utils/filePreview";
+import { parseVaultRelativeSegments } from "../utils/vaultMaterialPath";
 import { FilePreviewBody, PreviewDialog } from "./ui/PreviewDialog";
 
 type PreviewKind = "pdf" | "image" | "text" | null;
@@ -30,7 +31,7 @@ export function MaterialPreviewModal({
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const blobUrlRef = useRef<string | null>(null);
 
   const fileName = useMemo(() => {
     if (displayName) return displayName;
@@ -49,23 +50,27 @@ export function MaterialPreviewModal({
     return null;
   }, [extension]);
 
-  // Cleanup blob URL on unmount / change
+  // Release the preview blob on unmount and when the modal closes.
   useEffect(() => {
     return () => {
-      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
     };
-  }, [blobUrl]);
+  }, []);
 
   // Closing the modal must release the preview blob, not only changing files
   // or unmounting the always-mounted sidebar dialog.
   useEffect(() => {
-    if (open || !blobUrl) {
-      return;
+    if (open) return;
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = null;
     }
-    URL.revokeObjectURL(blobUrl);
-    setBlobUrl(null);
     setSrc(null);
-  }, [open, blobUrl]);
+    setText(null);
+  }, [open]);
 
   // Load preview content whenever modal opens for a new file
   useEffect(() => {
@@ -80,12 +85,19 @@ export function MaterialPreviewModal({
       setError(null);
       setSrc(null);
       setText(null);
-      if (blobUrl) {
-        URL.revokeObjectURL(blobUrl);
-        setBlobUrl(null);
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
       }
 
-      const segs = relativePath.split("/").filter(Boolean);
+      const segs = parseVaultRelativeSegments(relativePath);
+      if (!segs) {
+        if (!cancelled) {
+          setError(t("materialPreview.fileNotFound"));
+          setLoading(false);
+        }
+        return;
+      }
       const fullPath = await join(vaultPath, rootFolder, ...segs);
 
       try {
@@ -97,10 +109,11 @@ export function MaterialPreviewModal({
 
         if (previewKind === "pdf") {
           const bytes = await readFile(fullPath);
+          if (cancelled) return;
           const blob = new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
           const url = URL.createObjectURL(blob);
           if (!cancelled) {
-            setBlobUrl(url);
+            blobUrlRef.current = url;
             setSrc(url);
           } else {
             URL.revokeObjectURL(url);
@@ -108,7 +121,7 @@ export function MaterialPreviewModal({
         } else if (previewKind === "image") {
           const url = await createImageBlobUrl(fullPath);
           if (!cancelled) {
-            setBlobUrl(url);
+            blobUrlRef.current = url;
             setSrc(url);
           } else {
             URL.revokeObjectURL(url);
@@ -130,7 +143,6 @@ export function MaterialPreviewModal({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, relativePath, vaultPath, rootFolder, previewKind, t]);
 
   if (!open || !relativePath) return null;
@@ -159,7 +171,11 @@ export function MaterialPreviewModal({
               type="button"
               onClick={async () => {
                 if (!vaultPath || !relativePath) return;
-                const segs = relativePath.split("/").filter(Boolean);
+                const segs = parseVaultRelativeSegments(relativePath);
+                if (!segs) {
+                  setError(t("materialPreview.fileNotFound"));
+                  return;
+                }
                 const fullPath = await join(vaultPath, rootFolder, ...segs);
                 try {
                   await invoke("open_file_in_default_app", { path: fullPath });

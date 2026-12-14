@@ -100,6 +100,41 @@ export function buildMindmapSearchText(rawMindmap: unknown): string {
   return chunks.join(" ").toLowerCase();
 }
 
+const READ_CONCURRENCY = 8;
+
+function collectJsonFiles(entries: MaterialEntry[], out: MaterialEntry[] = []): MaterialEntry[] {
+  for (const entry of entries) {
+    if (entry.isDirectory) {
+      collectJsonFiles(entry.children, out);
+    } else if (entry.name?.toLowerCase().endsWith(".json")) {
+      out.push(entry);
+    }
+  }
+  return out;
+}
+
+/** Run async work over items with a fixed concurrency cap (avoids EMFILE on large vaults). */
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const runners = Array.from(
+    { length: Math.min(Math.max(1, limit), items.length) },
+    async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex;
+        nextIndex += 1;
+        results[index] = await worker(items[index], index);
+      }
+    },
+  );
+  await Promise.all(runners);
+  return results;
+}
+
 async function buildJsonSearchIndex(
   vaultPath: string,
   folderName: "Lesson Plans" | "Mindmaps",
@@ -108,33 +143,20 @@ async function buildJsonSearchIndex(
 ): Promise<Record<string, string>> {
   const rootFolder = await join(vaultPath, folderName);
   const result: Record<string, string> = {};
+  const files = collectJsonFiles(tree);
 
-  const walk = async (entries: MaterialEntry[]) => {
-    await Promise.all(
-      entries.map(async (entry) => {
-        if (entry.isDirectory) {
-          await walk(entry.children);
-          return;
-        }
-        if (!entry.name?.toLowerCase().endsWith(".json")) {
-          return;
-        }
-
-        const filePath = await join(
-          rootFolder,
-          ...entry.relativePath.split("/").filter(Boolean),
-        );
-        try {
-          const text = await readTextFile(filePath);
-          result[entry.relativePath] = extractText(JSON.parse(text));
-        } catch {
-          result[entry.relativePath] = "";
-        }
-      }),
+  await mapWithConcurrency(files, READ_CONCURRENCY, async (entry) => {
+    const filePath = await join(
+      rootFolder,
+      ...entry.relativePath.split("/").filter(Boolean),
     );
-  };
-
-  await walk(tree);
+    try {
+      const text = await readTextFile(filePath);
+      result[entry.relativePath] = extractText(JSON.parse(text));
+    } catch {
+      result[entry.relativePath] = "";
+    }
+  });
   return result;
 }
 
@@ -152,6 +174,90 @@ export function buildMindmapSearchIndex(
   return buildJsonSearchIndex(vaultPath, "Mindmaps", mindmapTree, buildMindmapSearchText);
 }
 
+export async function buildLessonIndices(
+  vaultPath: string,
+  lessonTree: MaterialEntry[],
+): Promise<{
+  searchIndex: Record<string, string>;
+  subjects: Record<string, string>;
+  classNames: Record<string, string>;
+  periods: Record<string, string>;
+  rooms: Record<string, string>;
+  topics: Record<string, string>;
+  plannedDates: Record<string, string | null>;
+  calendarOrders: Record<string, number>;
+}> {
+  const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
+  const searchIndex: Record<string, string> = {};
+  const subjects: Record<string, string> = {};
+  const classNames: Record<string, string> = {};
+  const periods: Record<string, string> = {};
+  const rooms: Record<string, string> = {};
+  const topics: Record<string, string> = {};
+  const plannedDates: Record<string, string | null> = {};
+  const calendarOrders: Record<string, number> = {};
+  const files = collectJsonFiles(lessonTree);
+
+  // One read + parse per lesson feeds both the search index and the metadata
+  // indexes instead of reading every lesson JSON twice concurrently.
+  await mapWithConcurrency(files, READ_CONCURRENCY, async (entry) => {
+    const filePath = await join(
+      lessonPlansFolder,
+      ...entry.relativePath.split("/").filter(Boolean),
+    );
+    try {
+      const text = await readTextFile(filePath);
+      const parsed = JSON.parse(text) as {
+        metadata?: {
+          subject?: unknown;
+          className?: unknown;
+          period?: unknown;
+          room?: unknown;
+          topic?: unknown;
+          plannedFor?: unknown;
+          calendarOrder?: unknown;
+        };
+      };
+      searchIndex[entry.relativePath] = buildLessonSearchText(parsed);
+      subjects[entry.relativePath] = metadataText(parsed?.metadata?.subject);
+      classNames[entry.relativePath] = metadataText(parsed?.metadata?.className);
+      periods[entry.relativePath] = metadataText(parsed?.metadata?.period);
+      rooms[entry.relativePath] = metadataText(parsed?.metadata?.room);
+      topics[entry.relativePath] = metadataText(parsed?.metadata?.topic);
+      plannedDates[entry.relativePath] =
+        typeof parsed?.metadata?.plannedFor === "string" &&
+        parsed.metadata.plannedFor.trim()
+          ? parsed.metadata.plannedFor
+          : null;
+      if (
+        typeof parsed?.metadata?.calendarOrder === "number" &&
+        Number.isFinite(parsed.metadata.calendarOrder)
+      ) {
+        calendarOrders[entry.relativePath] = parsed.metadata.calendarOrder;
+      }
+    } catch {
+      searchIndex[entry.relativePath] = "";
+      subjects[entry.relativePath] = "";
+      classNames[entry.relativePath] = "";
+      periods[entry.relativePath] = "";
+      rooms[entry.relativePath] = "";
+      topics[entry.relativePath] = "";
+      plannedDates[entry.relativePath] = null;
+    }
+  });
+
+  return {
+    searchIndex,
+    subjects,
+    classNames,
+    periods,
+    rooms,
+    topics,
+    plannedDates,
+    calendarOrders,
+  };
+}
+
 export async function buildLessonMetadataIndex(
   vaultPath: string,
   lessonTree: MaterialEntry[],
@@ -164,65 +270,11 @@ export async function buildLessonMetadataIndex(
   plannedDates: Record<string, string | null>;
   calendarOrders: Record<string, number>;
 }> {
-  const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
-  const subjects: Record<string, string> = {};
-  const classNames: Record<string, string> = {};
-  const periods: Record<string, string> = {};
-  const rooms: Record<string, string> = {};
-  const topics: Record<string, string> = {};
-  const plannedDates: Record<string, string | null> = {};
-  const calendarOrders: Record<string, number> = {};
-
-  const walk = async (entries: MaterialEntry[]) => {
-    await Promise.all(entries.map(async (entry) => {
-      if (entry.isDirectory) {
-        await walk(entry.children);
-        return;
-      }
-      if (!entry.name?.toLowerCase().endsWith(".json")) return;
-      const filePath = await join(lessonPlansFolder, entry.relativePath);
-      try {
-        const text = await readTextFile(filePath);
-        const parsed = JSON.parse(text) as {
-          metadata?: {
-            subject?: unknown;
-            className?: unknown;
-            period?: unknown;
-            room?: unknown;
-            topic?: unknown;
-            plannedFor?: unknown;
-            calendarOrder?: unknown;
-          };
-        };
-        subjects[entry.relativePath] = metadataText(parsed?.metadata?.subject);
-        classNames[entry.relativePath] = metadataText(parsed?.metadata?.className);
-        periods[entry.relativePath] = metadataText(parsed?.metadata?.period);
-        rooms[entry.relativePath] = metadataText(parsed?.metadata?.room);
-        topics[entry.relativePath] = metadataText(parsed?.metadata?.topic);
-        plannedDates[entry.relativePath] =
-          typeof parsed?.metadata?.plannedFor === "string" &&
-          parsed.metadata.plannedFor.trim()
-            ? parsed.metadata.plannedFor
-            : null;
-        if (
-          typeof parsed?.metadata?.calendarOrder === "number" &&
-          Number.isFinite(parsed.metadata.calendarOrder)
-        ) {
-          calendarOrders[entry.relativePath] = parsed.metadata.calendarOrder;
-        }
-      } catch {
-        subjects[entry.relativePath] = "";
-        classNames[entry.relativePath] = "";
-        periods[entry.relativePath] = "";
-        rooms[entry.relativePath] = "";
-        topics[entry.relativePath] = "";
-        plannedDates[entry.relativePath] = null;
-      }
-    }));
-  };
-
-  await walk(lessonTree);
-  return { subjects, classNames, periods, rooms, topics, plannedDates, calendarOrders };
+  const { searchIndex: _searchIndex, ...metadata } = await buildLessonIndices(
+    vaultPath,
+    lessonTree,
+  );
+  return metadata;
 }
 
 let searchIndexBuildVersion = 0;

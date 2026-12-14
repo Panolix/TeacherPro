@@ -1,4 +1,12 @@
+import { isValidVaultEntryName } from "./lessonFileName";
+
 const TRASH_ENTRY_PATTERN = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z-/;
+
+/** True when every `/` segment is a safe single vault entry name. */
+export function isValidRelativeVaultPath(relativePath: string): boolean {
+  const segments = relativePath.split("/");
+  return segments.length > 0 && segments.every((segment) => isValidVaultEntryName(segment));
+}
 
 export const TRASH_SECTIONS = ["Lesson Plans", "Mindmaps", "Materials"] as const;
 export type TrashSection = (typeof TRASH_SECTIONS)[number];
@@ -45,6 +53,7 @@ export function parseTrashManifest(raw: string | null | undefined): TrashManifes
         isTrashSection(candidate.section) &&
         typeof candidate.originalRelativePath === "string" &&
         candidate.originalRelativePath.length > 0 &&
+        isValidRelativeVaultPath(candidate.originalRelativePath) &&
         typeof candidate.deletedAt === "string" &&
         typeof candidate.isDirectory === "boolean"
       );

@@ -10,8 +10,6 @@
 ;   - removal of legacy <=2.14.7 shortcuts and registry keys
 ;   - safe cleanup of legacy com.pano.temp-app application data
 
-Var TeacherProLegacyInstallDir
-
 ; Called from installer.nsi .onInit before RestorePreviousInstallLocation.
 ; Copies the previous install directory from the legacy publisher key into the
 ; new publisher key so Tauri's reinstall/uninstall flow sees the same path.
@@ -43,6 +41,8 @@ FunctionEnd
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
   ; Close an orphaned bundled engine so its DLLs and exe are not locked.
   !insertmacro CheckIfAppIsRunning "$INSTDIR\resources\engines\windows-x64-vulkan\llama-server.exe" "TeacherPro AI engine"
+  ; Also close an active downloaded CUDA pack engine in app data.
+  !insertmacro CheckIfAppIsRunning "$APPDATA\com.pano.teacherpro\engines\cuda-win-x64\llama-server.exe" "TeacherPro AI engine (CUDA)"
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL

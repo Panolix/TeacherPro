@@ -73,6 +73,34 @@ pub fn open(vault_path: &str) -> Result<Connection, String> {
     Ok(conn)
 }
 
+/// Open an existing index read-only with the same busy timeout as writer
+/// connections, so listings wait briefly during a scan instead of failing
+/// with SQLITE_BUSY and appearing empty.
+pub fn open_read_only(vault_path: &str) -> Result<Connection, String> {
+    let path = checked_db_path(vault_path)?;
+    let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| format!("Failed to open SubjectDB index: {e}"))?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| format!("Failed to configure SubjectDB busy timeout: {e}"))?;
+    Ok(conn)
+}
+
+/// Actual chunk count for one PDF source under its hierarchy.
+pub fn source_chunk_count(
+    conn: &Connection,
+    subject: &str,
+    grade: &str,
+    topic: &str,
+    source_file: &str,
+) -> Result<i64, String> {
+    conn.query_row(
+        "SELECT COUNT(*) FROM chunks WHERE subject=?1 AND grade=?2 AND topic=?3 AND source_file=?4",
+        params![subject, grade, topic, source_file],
+        |r| r.get(0),
+    )
+    .map_err(|e| e.to_string())
+}
+
 fn create_schema(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         r#"
@@ -229,6 +257,9 @@ pub fn delete_document_by_source(
     topic: Option<&str>,
     source_file: &str,
 ) -> Result<(), String> {
+    if grade.is_none() && topic.is_some() {
+        return Err("A topic cannot be deleted without a grade.".to_string());
+    }
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     // Remove fingerprints while the matching chunk metadata still exists.
     tx.execute(
@@ -263,6 +294,9 @@ pub fn delete_hierarchy(
     grade: Option<&str>,
     topic: Option<&str>,
 ) -> Result<(), String> {
+    if grade.is_none() && topic.is_some() {
+        return Err("A topic cannot be deleted without a grade.".to_string());
+    }
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     tx.execute(
         "DELETE FROM documents WHERE doc_key IN (SELECT doc_key FROM chunks WHERE subject=?1
@@ -539,8 +573,8 @@ pub fn fuse(dense: Vec<ScoredRow>, fts: Vec<ScoredRow>, top_k: usize) -> Vec<Sco
         .collect();
     out.sort_by(|a, b| {
         b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(std::cmp::Ordering::Equal)
+            .total_cmp(&a.score)
+            .then_with(|| a.row.chunk_id.cmp(&b.row.chunk_id))
     });
     out.truncate(top_k);
     out
@@ -596,23 +630,6 @@ pub fn assert_embedder(conn: &Connection, embedder_id: &str) -> Result<(), Strin
         return Ok(());
     }
     Err("The knowledge index was built with a different embedding model. Run \"Scan & Import\" in Datenbanken to re-index.".to_string())
-}
-
-pub fn embedded_sources(
-    conn: &Connection,
-    subject: &str,
-    grade: &str,
-    topic: &str,
-) -> Result<Vec<String>, String> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT DISTINCT source_file FROM chunks WHERE subject=?1 AND grade=?2 AND topic=?3",
-        )
-        .map_err(|e| e.to_string())?;
-    let rows = stmt
-        .query_map(params![subject, grade, topic], |r| r.get::<_, String>(0))
-        .map_err(|e| e.to_string())?;
-    Ok(rows.flatten().collect())
 }
 
 // ---- blob helpers (little-endian f32) ----
@@ -768,6 +785,62 @@ mod tests {
             "hash-two"
         )
         .unwrap());
+    }
+
+    #[test]
+    fn topic_without_grade_is_rejected_without_deleting_rows() {
+        let (_dir, conn) = fixture();
+        insert(&conn, "Grammar", "lesson.pdf", "grammar", "hash-one");
+        let key = document_key("English", "9", "Grammar", "lesson.pdf");
+        assert!(delete_hierarchy(&conn, "English", None, Some("Grammar")).is_err());
+        assert!(
+            delete_document_by_source(&conn, "English", None, Some("Grammar"), "lesson.pdf")
+                .is_err()
+        );
+        assert_eq!(chunk_total(&conn).unwrap(), 1);
+        assert!(document_unchanged(&conn, &key, "hash-one").unwrap());
+        assert_eq!(
+            source_chunk_count(&conn, "English", "9", "Grammar", "lesson.pdf").unwrap(),
+            1
+        );
+        assert_eq!(
+            source_chunk_count(&conn, "English", "9", "Grammar", "missing.pdf").unwrap(),
+            0
+        );
+    }
+
+    #[test]
+    fn fuse_breaks_equal_scores_by_chunk_id_deterministically() {
+        let row = |id: i64| ScoredRow {
+            row: StoredChunkRow {
+                chunk_id: id,
+                subject: "English".into(),
+                grade: "9".into(),
+                topic: "Grammar".into(),
+                source_file: format!("file-{id}.pdf"),
+                page: 1,
+                lang: "en".into(),
+                text: format!("chunk {id}"),
+            },
+            score: 0.0,
+        };
+        // Both chunks get the same two reciprocal ranks, one from each list.
+        let fused = fuse(vec![row(5), row(3)], vec![row(3), row(5)], 2);
+        assert_eq!(
+            fused
+                .iter()
+                .map(|item| item.row.chunk_id)
+                .collect::<Vec<_>>(),
+            vec![3, 5]
+        );
+        let reversed = fuse(vec![row(3), row(5)], vec![row(5), row(3)], 2);
+        assert_eq!(
+            reversed
+                .iter()
+                .map(|item| item.row.chunk_id)
+                .collect::<Vec<_>>(),
+            vec![3, 5]
+        );
     }
 
     #[test]

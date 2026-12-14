@@ -14,6 +14,7 @@ import { load } from "@tauri-apps/plugin-store";
 import {
   findTrashManifestEntry,
   isTrashEntryExpired,
+  isValidRelativeVaultPath,
   removeTrashManifestEntry,
   stripTrashEntryName,
   TRASH_SECTIONS,
@@ -26,8 +27,7 @@ import {
   appendRelativePath,
   applyUiSettingsToState,
   awaitUiSettingsPersistChain,
-  buildLessonMetadataIndex,
-  buildLessonSearchIndex,
+  buildLessonIndices,
   buildMindmapSearchIndex,
   bumpSearchIndexBuildVersion,
   byName,
@@ -47,7 +47,7 @@ import {
   readSidebarOrder,
   readTrashManifest,
   readUiSettingsBackup,
-  registerFsPaths,
+  removeRecentPaths,
   relativePathWithin,
   remapRecentPaths,
   STORE_KEY,
@@ -58,6 +58,8 @@ import {
   writeUiSettingsBackup,
 } from "./helpers";
 import type { AppSlice, UISettings, VaultSlice } from "./types";
+
+let lastTrashCleanupKey: string | null = null;
 
 export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
   isInitialized: false,
@@ -196,6 +198,7 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
               aiChatHistoryLimit: _aiChatHistoryLimit,
               aiTemperature: _aiTemperature,
               aiThinkingEnabled: _aiThinkingEnabled,
+              aiRagRerankEnabled: _aiRagRerankEnabled,
               ...portableBackup
             } = vaultBackup;
             mergedSettings = portableBackup;
@@ -289,9 +292,14 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
     const { vaultPath, trashAutoClearDays, cleanupOldTrashItems } = get();
     if (!vaultPath) return;
 
-    // Clean up old trash items before refreshing
+    // Clean up old trash items at most once per vault/day instead of on every
+    // create/rename/import refresh.
     if (trashAutoClearDays !== null) {
-      await cleanupOldTrashItems();
+      const cleanupKey = `${vaultPath}|${trashAutoClearDays}|${new Date().toDateString()}`;
+      if (lastTrashCleanupKey !== cleanupKey) {
+        await cleanupOldTrashItems();
+        lastTrashCleanupKey = cleanupKey;
+      }
     }
 
     const folders = ["Lesson Plans", "Mindmaps", "Materials", "Exports", "Trash"];
@@ -341,10 +349,9 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
 
       void (async () => {
         try {
-          const [nextLessonIndex, nextMindmapIndex, nextMetadataIndex] = await Promise.all([
-            buildLessonSearchIndex(vaultPath, lessonTree),
+          const [nextLessonIndices, nextMindmapIndex] = await Promise.all([
+            buildLessonIndices(vaultPath, lessonTree),
             buildMindmapSearchIndex(vaultPath, mindmapTree),
-            buildLessonMetadataIndex(vaultPath, lessonTree),
           ]);
 
           if (buildVersion !== getSearchIndexBuildVersion()) {
@@ -352,15 +359,15 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
           }
 
           set({
-            lessonSearchIndex: nextLessonIndex,
+            lessonSearchIndex: nextLessonIndices.searchIndex,
             mindmapSearchIndex: nextMindmapIndex,
-            lessonSubjectIndex: nextMetadataIndex.subjects,
-            lessonClassIndex: nextMetadataIndex.classNames,
-            lessonPeriodIndex: nextMetadataIndex.periods,
-            lessonRoomIndex: nextMetadataIndex.rooms,
-            lessonTopicIndex: nextMetadataIndex.topics,
-            lessonPlannedDateIndex: nextMetadataIndex.plannedDates,
-            lessonCalendarOrderIndex: nextMetadataIndex.calendarOrders,
+            lessonSubjectIndex: nextLessonIndices.subjects,
+            lessonClassIndex: nextLessonIndices.classNames,
+            lessonPeriodIndex: nextLessonIndices.periods,
+            lessonRoomIndex: nextLessonIndices.rooms,
+            lessonTopicIndex: nextLessonIndices.topics,
+            lessonPlannedDateIndex: nextLessonIndices.plannedDates,
+            lessonCalendarOrderIndex: nextLessonIndices.calendarOrders,
             isSearchIndexing: false,
           });
         } catch (indexError) {
@@ -435,7 +442,6 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
       }
 
       const selectedFiles = Array.isArray(selected) ? selected : [selected];
-      await registerFsPaths(selectedFiles);
       const subSegs = (targetSubFolder || "").split("/").filter(Boolean);
       const materialsFolder = subSegs.length > 0
         ? await join(vaultPath, "Materials", ...subSegs)
@@ -477,7 +483,6 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
         return null;
       }
 
-      await registerFsPaths([selected]);
       const subSegs = (targetSubFolder || "").split("/").filter(Boolean);
       const materialsFolder = subSegs.length > 0
         ? await join(vaultPath, "Materials", ...subSegs)
@@ -569,7 +574,10 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
 
     try {
       const pathSegments = relativePath.split("/").filter(Boolean);
-      if (pathSegments.length < 2) {
+      if (
+        pathSegments.length < 2 ||
+        pathSegments.some((segment) => !isValidVaultEntryName(segment))
+      ) {
         alertT("alerts.restoreTrash");
         return;
       }
@@ -590,7 +598,7 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
       let destinationRoot = await join(vaultPath, section);
 
       const originalRelativePath = manifestEntry?.originalRelativePath.trim();
-      if (originalRelativePath) {
+      if (originalRelativePath && isValidRelativeVaultPath(originalRelativePath)) {
         const originalSegments = originalRelativePath.split("/").filter(Boolean);
         const originalBaseName = originalSegments.pop();
         if (originalBaseName) {
@@ -666,7 +674,7 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
 
   // ===== Generic vault path operations =====
   renameVaultPath: async (root, relativePath, newName) => {
-    const { vaultPath, activeFilePath } = get();
+    const { vaultPath } = get();
     if (!vaultPath) return;
     if (!(await flushBeforeDocumentChange())) return;
     try {
@@ -693,11 +701,13 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
         return;
       }
 
-      const activeRelative = activeFilePath
-        ? relativePathWithin(activeFilePath, oldPath)
-        : null;
-
       await enqueueDocumentWrite(() => rename(oldPath, newPath));
+      // Re-read the active path after awaiting: flushing a placeholder lesson
+      // above may have auto-renamed it before the queued rename ran.
+      const currentActivePath = get().activeFilePath;
+      const activeRelative = currentActivePath
+        ? relativePathWithin(currentActivePath, oldPath)
+        : null;
       if (activeRelative !== null) {
         set({ activeFilePath: appendRelativePath(newPath, activeRelative) });
       }
@@ -725,7 +735,7 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
   },
 
   moveVaultPath: async (root, sourceRelative, targetFolderRelative) => {
-    const { vaultPath, activeFilePath } = get();
+    const { vaultPath } = get();
     if (!vaultPath) return;
     if (!(await flushBeforeDocumentChange())) return;
     try {
@@ -753,12 +763,13 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
         await mkdir(targetFolderPath, { recursive: true });
       }
       const newPath = await ensureUniqueTargetPath(targetFolderPath, itemName);
-      const activeRelative = activeFilePath
-        ? relativePathWithin(activeFilePath, sourcePath)
-        : null;
 
       await enqueueDocumentWrite(() => rename(sourcePath, newPath));
       if (root === "Lesson Plans") lessonIdentityRegistry.rebind(sourcePath, newPath);
+      const currentActivePath = get().activeFilePath;
+      const activeRelative = currentActivePath
+        ? relativePathWithin(currentActivePath, sourcePath)
+        : null;
       if (activeRelative !== null) {
         set({ activeFilePath: appendRelativePath(newPath, activeRelative) });
       }
@@ -784,7 +795,7 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
   },
 
   deleteVaultPath: async (root, relativePath, isDirectory) => {
-    const { vaultPath, activeFilePath } = get();
+    const { vaultPath } = get();
     if (!vaultPath) return;
     if (!(await flushBeforeDocumentChange())) return;
     try {
@@ -793,12 +804,18 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
       const sourcePath = await join(vaultPath, root, ...segs);
       const originalName = segs[segs.length - 1];
       const trashSection = root === "Materials" ? "Materials" : root;
+      // Materials entries carry the same file-/folder- prefix as
+      // deleteMaterialEntry, so manifest-less restores strip it consistently.
+      const trashEntryName =
+        trashSection === "Materials"
+          ? `${isDirectory ? "folder" : "file"}-${originalName}`
+          : originalName;
       const moved = await enqueueDocumentWrite(() =>
         movePathToTrash(
           vaultPath,
           sourcePath,
           trashSection,
-          originalName,
+          trashEntryName,
           isDirectory,
         ),
       );
@@ -812,8 +829,17 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
           }
         });
       }
-      if (activeFilePath && relativePathWithin(activeFilePath, sourcePath) !== null) {
+      const currentActivePath = get().activeFilePath;
+      if (currentActivePath && relativePathWithin(currentActivePath, sourcePath) !== null) {
         set({ activeFilePath: null, activeFileContent: null, activeMindmapContent: null });
+      }
+      if (root === "Lesson Plans" || root === "Mindmaps") {
+        const recentType = root === "Lesson Plans" ? "lesson" : "mindmap";
+        const nextRecents = removeRecentPaths(get().recents, recentType, relativePath);
+        if (nextRecents.length !== get().recents.length) {
+          set({ recents: nextRecents });
+          persistRecents(nextRecents);
+        }
       }
       if (root === "Lesson Plans") lessonIdentityRegistry.rebind(sourcePath, null);
       await get().refreshVault();

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { Loader2, Sparkles, X } from "lucide-react";
 import type { Editor } from "@tiptap/react";
@@ -100,12 +100,39 @@ export function DraftGeneratorDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<DraftResult | null>(null);
+  const generationRef = useRef(0);
+  const activeRequestIdRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+
+  const invalidateGeneration = useCallback(() => {
+    generationRef.current += 1;
+    const requestId = activeRequestIdRef.current;
+    activeRequestIdRef.current = null;
+    if (requestId) {
+      void tauriInvoke("ai_chat_cancel", { requestId }).catch((cancelError) => {
+        console.warn("Draft cancel failed:", cancelError);
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      invalidateGeneration();
+    };
+  }, [invalidateGeneration]);
 
   // Re-seed the draft form whenever the dialog opens so it mirrors the
   // lesson's current topic/grade and the active knowledge-base scope instead
-  // of values left over from an earlier opening.
+  // of values left over from an earlier opening. Closing cancels any in-flight
+  // generation so reopening on another topic can never apply a stale draft.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      invalidateGeneration();
+      setBusy(false);
+      return;
+    }
     setTopic(defaultTopic);
     setGrade(defaultGrade);
     setDb(defaultDb);
@@ -120,6 +147,7 @@ export function DraftGeneratorDialog({
     defaultGradeProp,
     defaultTopicProp,
     defaultFileProp,
+    invalidateGeneration,
   ]);
 
   useEffect(() => {
@@ -136,12 +164,21 @@ export function DraftGeneratorDialog({
 
   if (!open) return null;
 
+  const cancelGeneration = () => {
+    invalidateGeneration();
+    setBusy(false);
+    setError(null);
+  };
+
   const generate = async () => {
     if (!aiEnabled) {
       setError(t("editor.aiMenu.enableLocalAiFirst"));
       return;
     }
     if (!topic.trim()) return;
+    const generation = ++generationRef.current;
+    const requestId = `draft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    activeRequestIdRef.current = requestId;
     setBusy(true);
     setError(null);
     setResult(null);
@@ -177,6 +214,7 @@ export function DraftGeneratorDialog({
             topK: 6,
             rerank: aiRagRerankEnabled,
           });
+          if (generation !== generationRef.current || !mountedRef.current) return;
           if (chunks && chunks.length > 0) {
             const parts = chunks.map(
               (c) =>
@@ -189,6 +227,7 @@ export function DraftGeneratorDialog({
           console.error("draft knowledge query failed:", e);
         }
       }
+      if (generation !== generationRef.current || !mountedRef.current) return;
       const userPrompt =
         t("editor.aiDraft.userPrompt", {
           topic: topic.trim(),
@@ -197,7 +236,7 @@ export function DraftGeneratorDialog({
           focus: focus.trim() || t("editor.aiDraft.focusFallback"),
         }) + methodBankBlock + knowledgeBlock;
       const value = await tauriInvoke<DraftResult>("ai_structured", {
-        requestId: `draft-${Date.now()}`,
+        requestId,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
@@ -208,6 +247,8 @@ export function DraftGeneratorDialog({
         modelId: modelId ?? null,
         numCtx,
       });
+      if (generation !== generationRef.current || !mountedRef.current) return;
+      activeRequestIdRef.current = null;
       const phases = Array.isArray(value.phases)
         ? value.phases
             .map((p: Partial<DraftPhase>) => ({
@@ -231,9 +272,17 @@ export function DraftGeneratorDialog({
         phases,
       });
     } catch (e) {
+      if (generation !== generationRef.current || !mountedRef.current) return;
+      if (e instanceof Error && e.message === "cancelled") {
+        setError(null);
+        return;
+      }
       setError(t("editor.aiDraft.failed", { error: String(e) }));
     } finally {
-      setBusy(false);
+      if (generation === generationRef.current && mountedRef.current) {
+        activeRequestIdRef.current = null;
+        setBusy(false);
+      }
     }
   };
 
@@ -393,14 +442,25 @@ export function DraftGeneratorDialog({
             )}
           </div>
 
-          <button
-            className="tp-btn inline-flex items-center justify-center gap-2"
-            disabled={busy || !topic.trim()}
-            onClick={() => void generate()}
-          >
-            {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-            {busy ? t("editor.aiDraft.generating") : result ? t("editor.aiDraft.regenerate") : t("editor.aiDraft.generate")}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              className="tp-btn inline-flex items-center justify-center gap-2"
+              disabled={busy || !topic.trim()}
+              onClick={() => void generate()}
+            >
+              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+              {busy ? t("editor.aiDraft.generating") : result ? t("editor.aiDraft.regenerate") : t("editor.aiDraft.generate")}
+            </button>
+            {busy && (
+              <button
+                type="button"
+                className="tp-btn inline-flex items-center justify-center gap-2"
+                onClick={cancelGeneration}
+              >
+                {t("common.cancel")}
+              </button>
+            )}
+          </div>
 
           {error && (
             <div className="rounded-md px-3 py-2 text-[12.5px]" style={{ background: "var(--tp-bg-2)", border: "1px solid var(--tp-b-2)", color: "#f87171" }}>

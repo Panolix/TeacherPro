@@ -88,12 +88,7 @@ fn register_vault_root(path: String) -> Result<(), String> {
 /// root or the OS temp directory. Canonicalization happens before the
 /// comparison, so `..` segments, symlinks and Windows case differences are
 /// judged against the real on-disk location.
-fn is_allowed_path(path: &Path) -> bool {
-    let resolved = match std::fs::canonicalize(path) {
-        Ok(canonical) => canonical,
-        Err(_) => return false,
-    };
-
+fn is_in_temp_dir(resolved: &Path) -> bool {
     let temp_dir = std::env::temp_dir();
     if resolved.starts_with(&temp_dir) {
         return true;
@@ -103,13 +98,33 @@ fn is_allowed_path(path: &Path) -> bool {
             return true;
         }
     }
+    false
+}
 
+fn is_in_vault_resolved(resolved: &Path) -> bool {
     if let Ok(guard) = VAULT_ROOT.lock() {
         if let Some(root) = guard.as_ref() {
             return resolved.starts_with(root);
         }
     }
     false
+}
+
+/// Vault-only containment (open/reveal must never accept `$TEMP` paths).
+fn is_in_vault(path: &Path) -> bool {
+    match std::fs::canonicalize(path) {
+        Ok(resolved) => is_in_vault_resolved(&resolved),
+        Err(_) => false,
+    }
+}
+
+/// Vault or temp containment (print spool files may live in `$TEMP`).
+fn is_in_vault_or_temp(path: &Path) -> bool {
+    let resolved = match std::fs::canonicalize(path) {
+        Ok(canonical) => canonical,
+        Err(_) => return false,
+    };
+    is_in_temp_dir(&resolved) || is_in_vault_resolved(&resolved)
 }
 
 /// File types that may be handed to the OS default application from a
@@ -222,8 +237,8 @@ pub(crate) fn validated_vault_path(vault_path: &str) -> Result<PathBuf, String> 
     // setups where canonicalize fails keep working.
     let resolved = std::fs::canonicalize(&candidate).ok();
     let contained = roots.iter().any(|root| match &resolved {
-        Some(resolved) => resolved.starts_with(root),
-        None => path_string_below(&candidate, root),
+        Some(resolved) => resolved == root,
+        None => normalized_path_string(&candidate) == normalized_path_string(root),
     });
     if !contained {
         return Err("Vault path is outside the registered vault.".to_string());
@@ -329,18 +344,16 @@ fn path_below_root(base: &Path, root: &Path) -> bool {
 }
 
 #[tauri::command]
-fn allow_fs_scopes(window: tauri::Window, paths: Vec<String>) -> Result<(), String> {
+fn allow_fs_scopes(
+    window: tauri::Window,
+    paths: Vec<String>,
+    directory: Option<bool>,
+) -> Result<(), String> {
     let scope = window.fs_scope();
 
-    // Always grant the OS temp directory (used to spool print PDFs). Both the
-    // raw and canonical forms are needed because Tauri canonicalizes existing
-    // paths but not ones about to be created (macOS: /var -> /private/var).
-    let temp_dir = std::env::temp_dir();
-    let _ = scope.allow_directory(&temp_dir, true);
-    if let Ok(canonical_temp) = std::fs::canonicalize(&temp_dir) {
-        let _ = scope.allow_directory(canonical_temp, true);
-    }
-
+    // Validate the entire batch before mutating the scope so a bad entry later
+    // in the list can never leave earlier entries partially granted.
+    let mut grants: Vec<(PathBuf, Option<PathBuf>)> = Vec::new();
     for raw_path in paths {
         let trimmed = raw_path.trim();
         if trimmed.is_empty() {
@@ -359,23 +372,39 @@ fn allow_fs_scopes(window: tauri::Window, paths: Vec<String>) -> Result<(), Stri
         if !grant_path_contained(&canonical) && !grant_path_contained(&raw) {
             return Err("Path is outside the registered vault.".to_string());
         }
+        grants.push((
+            raw.clone(),
+            if canonical != raw { Some(canonical) } else { None },
+        ));
+    }
 
-        // Tauri canonicalizes checked paths when they exist but not when they
-        // are about to be created, and scope patterns are never canonicalized.
-        // Grant both forms so existing and new files work, including paths that
-        // contain symlinked components.
-        let grant = |path: &Path| -> Result<(), String> {
-            let result = if path.is_dir() {
-                scope.allow_directory(path, true)
-            } else {
-                scope.allow_file(path)
-            };
-            result.map_err(|error| format!("Failed to grant file access: {error}"))
+    // Always grant the OS temp directory (used to spool print PDFs). Both the
+    // raw and canonical forms are needed because Tauri canonicalizes existing
+    // paths but not ones about to be created (macOS: /var -> /private/var).
+    let temp_dir = std::env::temp_dir();
+    let _ = scope.allow_directory(&temp_dir, true);
+    if let Ok(canonical_temp) = std::fs::canonicalize(&temp_dir) {
+        let _ = scope.allow_directory(canonical_temp, true);
+    }
+
+    // Tauri canonicalizes checked paths when they exist but not when they
+    // are about to be created, and scope patterns are never canonicalized.
+    // Grant both forms so existing and new files work, including paths that
+    // contain symlinked components. An explicit `directory` flag avoids
+    // granting not-yet-created directories as files.
+    let grant = |path: &Path, is_directory: bool| -> Result<(), String> {
+        let result = if is_directory {
+            scope.allow_directory(path, true)
+        } else {
+            scope.allow_file(path)
         };
-
-        grant(&raw)?;
-        if canonical != raw {
-            grant(&canonical)?;
+        result.map_err(|error| format!("Failed to grant file access: {error}"))
+    };
+    for (raw, canonical) in grants {
+        let is_directory = directory.unwrap_or_else(|| raw.is_dir());
+        grant(&raw, is_directory)?;
+        if let Some(canonical) = canonical {
+            grant(&canonical, is_directory)?;
         }
     }
 
@@ -385,7 +414,7 @@ fn allow_fs_scopes(window: tauri::Window, paths: Vec<String>) -> Result<(), Stri
 #[tauri::command]
 fn open_file_in_default_app(path: String) -> Result<(), String> {
     let target = validated_existing_path(&path)?;
-    if !is_allowed_path(&target) {
+    if !is_in_vault(&target) {
         return Err("Path is outside the vault.".to_string());
     }
     if !is_openable_material(&target) {
@@ -433,7 +462,7 @@ async fn print_pdf_file(path: String) -> Result<(), String> {
 
 fn print_pdf_file_blocking(path: &str) -> Result<(), String> {
     let target = validated_pdf_path(path)?;
-    if !is_allowed_path(&target) {
+    if !is_in_vault_or_temp(&target) {
         return Err("Path is outside the vault and the temporary directory.".to_string());
     }
     #[cfg(target_os = "macos")]
@@ -518,7 +547,17 @@ fn print_pdf_file_blocking(path: &str) -> Result<(), String> {
 
     #[cfg(target_os = "linux")]
     {
-        spawn_detached(command_for("lpr").arg(&target))?;
+        let submitted = command_for("lpr")
+            .arg("--")
+            .arg(&target)
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        if !submitted {
+            // Match the Windows fallback: when lpr/CUPS is missing or rejected
+            // the job, open the PDF so the user can print it manually.
+            spawn_detached(command_for("xdg-open").arg(&target))?;
+        }
     }
 
     Ok(())
@@ -527,7 +566,7 @@ fn print_pdf_file_blocking(path: &str) -> Result<(), String> {
 #[tauri::command]
 fn reveal_item_in_file_manager(path: String) -> Result<(), String> {
     let target = validated_existing_path(&path)?;
-    if !is_allowed_path(&target) {
+    if !is_in_vault(&target) {
         return Err("Path is outside the vault.".to_string());
     }
     tauri_plugin_opener::reveal_item_in_dir(&target).map_err(|error| error.to_string())
@@ -580,8 +619,8 @@ const CLOSE_FLUSH_GRACE: Duration = Duration::from_secs(30);
 /// another CloseRequested, so the flush cannot loop).
 #[tauri::command]
 fn confirm_close_window(app: tauri::AppHandle) -> Result<(), String> {
-    CLOSE_GENERATION.fetch_add(1, Ordering::Relaxed);
-    CLOSE_CONFIRMED.store(true, Ordering::Relaxed);
+    CLOSE_GENERATION.fetch_add(1, Ordering::AcqRel);
+    CLOSE_CONFIRMED.store(true, Ordering::Release);
     ai::engine::kill_on_exit(&app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.destroy();
@@ -594,8 +633,8 @@ fn confirm_close_window(app: tauri::AppHandle) -> Result<(), String> {
 /// window; the user can retry the close later.
 #[tauri::command]
 fn cancel_close_window() {
-    CLOSE_GENERATION.fetch_add(1, Ordering::Relaxed);
-    CLOSE_CONFIRMED.store(true, Ordering::Relaxed);
+    CLOSE_GENERATION.fetch_add(1, Ordering::AcqRel);
+    CLOSE_CONFIRMED.store(true, Ordering::Release);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -623,15 +662,14 @@ pub fn run() {
             // hung webview so the window can always be closed.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let generation = CLOSE_GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
-                CLOSE_CONFIRMED.store(false, Ordering::Relaxed);
+                let generation = CLOSE_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
+                CLOSE_CONFIRMED.store(false, Ordering::Release);
                 let _ = window.emit("app-close-requested", ());
                 let handle = window.app_handle().clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(CLOSE_FLUSH_GRACE);
-                    let still_current =
-                        CLOSE_GENERATION.load(Ordering::Relaxed) == generation;
-                    if still_current && !CLOSE_CONFIRMED.load(Ordering::Relaxed) {
+                    let still_current = CLOSE_GENERATION.load(Ordering::Acquire) == generation;
+                    if still_current && !CLOSE_CONFIRMED.load(Ordering::Acquire) {
                         ai::engine::kill_on_exit(&handle);
                         if let Some(window) = handle.get_webview_window("main") {
                             let _ = window.destroy();
@@ -705,8 +743,8 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{
-        contains_parent_dir, is_openable_material, path_below_root, validated_existing_path,
-        validated_pdf_path,
+        contains_parent_dir, is_in_vault, is_in_vault_or_temp, is_openable_material,
+        path_below_root, validated_existing_path, validated_pdf_path,
     };
     use std::io::Write;
     use std::path::Path;
@@ -722,6 +760,15 @@ mod tests {
         assert!(contains_parent_dir(Path::new("../etc")));
         assert!(contains_parent_dir(Path::new("vault/../Windows")));
         assert!(!contains_parent_dir(Path::new("vault/sub/file.pdf")));
+    }
+
+    #[test]
+    fn temp_paths_are_allowed_for_printing_but_not_open_or_reveal() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let pdf_path = dir.path().join("spool.pdf");
+        std::fs::write(&pdf_path, b"%PDF-1.4").expect("write pdf");
+        assert!(!is_in_vault(&pdf_path));
+        assert!(is_in_vault_or_temp(&pdf_path));
     }
 
     #[test]
