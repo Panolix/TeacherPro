@@ -41,7 +41,7 @@ shared here in case it's useful to someone else.
     <td align="center" width="50%">
       <img src="docs/screenshots/screenshot2.webp" alt="Mindmap" width="100%"><br>
       <b>Mindmaps</b><br>
-      <sub>Infinite canvas for curriculum maps. Nodes support four-sided connections, custom colours, undo/redo, and linked material files from the sidebar.</sub>
+      <sub>Infinite canvas for curriculum maps. Nodes have eight attachment points and support multiple connections between the same pair, custom colours, undo/redo, and linked material files from the sidebar.</sub>
     </td>
   </tr>
 </table>
@@ -91,7 +91,8 @@ lesson-table body cell to get column-aware suggestions (`Time`, `Phase`,
 </p>
 
 **Mindmaps.** A node-based canvas for mapping out units or topics. Nodes have
-four-sided connection handles, support preset and custom hex colour pickers with
+eight connection handles (four side centers and four corners) and support
+multiple connections between the same pair at different points, preset and custom hex colour pickers with
 automatic text-contrast adjustment, full undo/redo (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Y`),
 and material files can be dragged directly from the sidebar to create linked
 material nodes that preview, open, or reveal on click.

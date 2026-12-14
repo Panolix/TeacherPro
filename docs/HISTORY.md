@@ -44,6 +44,10 @@ were removed once their content became superseded by the current code,
   downloader/reranker concurrency, Subject DB busy timeouts and chunk counts,
   editor/chat/view lifecycle cleanup, universal macOS engine bundling, and
   release CI gates.
+- **v2.15.0 (December 2026):** mindmap nodes gained eight attachment points
+  (four side centers plus four corners), loose connection mode so any handle
+  can connect to any handle, and support for multiple connections between the
+  same node pair at different handles.
 
 ## Where to look instead
 

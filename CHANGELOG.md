@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.15.0] - 2026-12-14
+
+### Added
+- Mindmap nodes now expose eight attachment points: the existing top/left/bottom/right center handles plus four corner handles (`top-left`, `top-right`, `bottom-right`, `bottom-left`). Existing saved edge handle ids remain compatible.
+
+### Changed
+- Mindmap connections use React Flow's loose connection mode, so any handle can start or end an edge (no longer restricted to bottom/right → top/left).
+- Multiple connections between the same pair of nodes are allowed at different attachment points; duplicate detection compares exact handle endpoints and blocks only exact duplicates or the same physical connection in reverse.
+- Updated README mindmap feature description for the new handles and multi-connection support.
+- Added unit coverage for same-pair connections at different handles and duplicate/reverse rejection.
+
 ## [2.14.9] - 2026-12-14
 
 ### Fixed
