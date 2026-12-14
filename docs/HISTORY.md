@@ -1,0 +1,45 @@
+# Historical Notes
+
+This file replaces the earlier long-form design, handoff, feature-tracker, and
+audit documents that described intermediate states of TeacherPro. Those files
+were removed once their content became superseded by the current code,
+[CHANGELOG.md](../CHANGELOG.md), and [release-notes/](../release-notes/).
+
+## Timeline
+
+- **Early 2026 — foundations:** Tauri + React/TypeScript desktop app with a
+  local-first vault model (lesson JSON files, mindmaps, materials, trash),
+  TipTap lesson editor, weekly calendar, and bilingual Method Bank.
+- **Method Bank:** evolved to 101 source-driven entries (23 phases, 13 social
+  forms, 65 methods) generated from `scripts/method-bank-source.json`. Earlier
+  drag-to-insert and older spec drafts were superseded by click/double-click,
+  Enter, the Insert button, and the `/` quick picker.
+- **AI v3 (October 2026):** replaced the early Ollama-based prototype with the
+  bundled `llama-server` sidecar, resumable SHA-256 model downloads, streaming
+  chat with thinking traces, grammar-constrained lesson drafts, hardware-aware
+  model recommendations, and the optional CUDA acceleration pack. The
+  Ollama-era implementation plan was retired.
+- **RAG (October–December 2026):** moved Subject DB storage to a single SQLite
+  index per vault (dense vectors + FTS5), switched embeddings to IBM Granite
+  311M Multilingual R2, added the optional BAAI BGE Reranker v2 M3, and added
+  PDF page margins/OCR fixes and conversational FTS queries.
+- **Audit releases (November–December 2026):** hardened persistence/path
+  containment, close/save flushing, trash restore and retention, calendar and
+  recents consistency, PDF export/print handling, drag lifecycle cleanup, and
+  AI download/engine concurrency. Full per-release details live in
+  [CHANGELOG.md](../CHANGELOG.md) and [release-notes/](../release-notes/).
+- **v2.14.6 → v2.14.7 (December 2026):** post-release audits fixed CUDA vendor
+  gating, Linux hardware/RAM detection, MTP cancellation status, blocking-pool
+  model deletion, structured-draft thinking flags, batched embeddings, modal
+  and drag lifecycle leaks, and localized polish. The Windows installer
+  standard was then consolidated around a single per-user NSIS `.exe` with a
+  stable publisher, license/metadata bundling, Start Menu folder with app and
+  Uninstall shortcuts, legacy publisher/identifier migration, and checksummed
+  release assets.
+
+## Where to look instead
+
+- Current user documentation: [README.md](../README.md)
+- Current AI implementation status: [AI_V3_STATUS.md](./AI_V3_STATUS.md)
+- Version-by-version changes: [CHANGELOG.md](../CHANGELOG.md)
+- Per-release notes: [release-notes/](../release-notes/)

@@ -35,11 +35,35 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
-    "copyright": "Copyright (c) 2025-2026 Panagiotis Smponias. Licensed under CC BY-NC-SA 4.0.",
-    "resources": [
-      "resources/engines/"
-    ],
+    "targets": ["nsis", "app", "dmg", "deb", "rpm", "appimage"],
+    "publisher": "Panagiotis Smponias",
+    "homepage": "https://github.com/Panolix/TeacherPro/releases",
+    "copyright": "Copyright © 2025-2026 Panagiotis Smponias. Licensed under CC BY-NC-SA 4.0.",
+    "category": "Education",
+    "shortDescription": "Local-first lesson planning desktop app for teachers",
+    "longDescription": "TeacherPro combines a lesson-plan editor, weekly calendar, notes, bilingual method bank, mind maps, and optional local AI in one privacy-focused desktop app.",
+    "license": "CC-BY-NC-SA-4.0",
+    "licenseFile": "../LICENSE",
+    "resources": {
+      "resources/engines/": "resources/engines/",
+      "../LICENSE": "resources/licenses/LICENSE",
+      "../NOTICE": "resources/licenses/NOTICE",
+      "../COMMERCIAL.md": "resources/licenses/COMMERCIAL.md",
+      "../CLA.md": "resources/licenses/CLA.md",
+      "../THIRD_PARTY_LICENSES.md": "resources/licenses/THIRD_PARTY_LICENSES.md",
+      "../src/assets/fonts/LICENSE.txt": "resources/licenses/fonts-LICENSE.txt",
+      "resources/licenses/llama.cpp-LICENSE.txt": "resources/licenses/llama.cpp-LICENSE.txt"
+    },
+    "windows": {
+      "nsis": {
+        "template": "nsis/installer.nsi",
+        "installerHooks": "nsis/hooks.nsh",
+        "installMode": "currentUser",
+        "startMenuFolder": "TeacherPro",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

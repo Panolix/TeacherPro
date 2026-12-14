@@ -2,7 +2,14 @@
   "name": "teacherpro",
   "private": true,
   "version": "2.14.7",
+  "description": "Local-first, privacy-focused lesson planning desktop app with a lesson editor, weekly calendar, mind maps, bilingual method bank, and optional local AI",
+  "author": "Panagiotis Smponias <info@cityframe-photography.com>",
   "license": "CC-BY-NC-SA-4.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Panolix/TeacherPro.git"
+  },
+  "homepage": "https://github.com/Panolix/TeacherPro/releases",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -18,7 +25,9 @@
     "lint": "eslint src --max-warnings=0",
     "qa:method-bank": "node scripts/method-bank-qa-checklist.mjs",
     "build:method-bank": "node scripts/build-method-bank.mjs",
-    "fetch:engines": "node scripts/fetch-engines.mjs"
+    "fetch:engines": "node scripts/fetch-engines.mjs",
+    "release:assets": "node scripts/release-assets.mjs",
+    "release:windows": "tauri build --bundles nsis && node scripts/release-assets.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

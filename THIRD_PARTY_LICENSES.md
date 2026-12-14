@@ -32,10 +32,25 @@ The in-app model catalog lists each model with its source.
 
 ### llama.cpp / llama-server
 - License: MIT — <https://github.com/ggml-org/llama.cpp/blob/master/LICENSE>
+- Pinned build: `b12977` (`v1.1.1`) in `scripts/engine-config.json`.
 - Distribution: pinned prebuilt binaries are fetched by CI
   (`npm run fetch:engines`) and bundled as app resources; no separate install.
+- License text bundled with the app: `resources/licenses/llama.cpp-LICENSE.txt`.
+
+### Bundled fonts
+- 12 font families (Inter, Lato, Nunito, Lexend, Atkinson Hyperlegible,
+  Merriweather, Lora, Playfair Display, EB Garamond, Caveat, Patrick Hand,
+  Shadows Into Light) are licensed under the SIL Open Font License 1.1.
+- See `src/assets/fonts/LICENSE.txt` (also bundled as
+  `resources/licenses/fonts-LICENSE.txt`).
 
 ### Rust / JavaScript dependencies
 All Rust crates and npm packages are pinned in `src-tauri/Cargo.lock` and
 `package-lock.json`. Their licenses are listed in their respective package
 metadata.
+
+## Bundled license files
+
+The installer places these documents under `<install dir>\resources\licenses\`:
+`LICENSE`, `NOTICE`, `COMMERCIAL.md`, `CLA.md`, `THIRD_PARTY_LICENSES.md`,
+`fonts-LICENSE.txt`, and `llama.cpp-LICENSE.txt`.

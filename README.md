@@ -80,9 +80,10 @@ itself.
 
 **Method bank & `/` quick picker.** Ships with a unified bilingual set of **101
 entries** (23 phases, 13 social forms, 65 methods) in English and German. Filter
-by type or search in the side panel, double-click or drag an entry into a lesson
-table row, or type `/` inside any lesson-table body cell to get column-aware
-suggestions (`Time`, `Phase`, `Method`, `Social Form`) with keyboard navigation.
+by type or search in the side panel, double-click an entry, press Enter, or use
+the Insert button to add it to a lesson table row, or type `/` inside any
+lesson-table body cell to get column-aware suggestions (`Time`, `Phase`,
+`Method`, `Social Form`) with keyboard navigation.
 
 <p align="center">
   <img src="public/screenshot6.webp" alt="Method bank side panel" width="220"><br>
@@ -97,15 +98,15 @@ material nodes that preview, open, or reveal on click.
 
 **Calendar.** A week view of planned lessons grouped by day with colour-coded
 subject badges, class/period/room/topic pills, custom per-day ordering,
-drag-to-reschedule between days, quick `+ Add` lesson creation, lesson
-duplication, and multi-select bulk move to trash.
+drag-to-reschedule between days, quick `+ Add` lesson creation, and multi-select
+bulk move to trash. Lessons can be duplicated from the Explorer context menu.
 
 **Explorer, search, recents, and previews.** A unified folder tree shows lessons
 and mindmaps together alongside a separate Materials tree. Files can be renamed,
 duplicated, reordered inside folders, or dragged between folders. A dedicated
 **Recents** panel tracks your last opened documents, and the **Search** panel
-indexes full lesson and mindmap content (with snippet previews) across lessons,
-mindmaps, materials, and trash. Clicking material links or sidebar items opens
+searches full lesson and mindmap content (with snippet previews); materials and
+trash entries are matched by name and path. Clicking material links or sidebar items opens
 a unified in-app preview modal for PDFs, images (including `.avif` and safe
 in-app `.svg` viewing), and text/code files. Deleted items move to the vault's
 `Trash` with original-folder restore tracking and configurable auto-clear retention.
@@ -135,8 +136,9 @@ internet.
 
 - **Models & hardware recommendations.** Models are downloaded in Settings →
   AI Features as GGUF files from Hugging Face and verified with SHA-256. The
-  catalog spans `2B`–`35B A3B` models across Qwen (`3.5` / `3.6` / `3.8`), Gemma `4`,
-  and Ministral `3`, with per-model capability and translation-quality badges.
+  catalog spans `2B`–`35B A3B` models across Qwen (`3.5` / `3.6` / `3.8`),
+  Gemma `4`, Ministral `3`, and GPT-OSS `20B`, with per-model capability and
+  translation-quality badges.
   A hardware probe recommends a model for the detected GPU/RAM, and you can
   pick separate models for **Chat** and **Rewrite/Translate** plus context size,
   temperature, custom system prompt, thinking mode (model-aware), and target
@@ -189,9 +191,20 @@ default, and disabling it leaves the rest of the app untouched.
 
 ## Installation
 
-Ready-to-run installers for Windows, macOS and Linux are on the
-[Releases](https://github.com/Panolix/TeacherPro/releases) page. On Linux both
-`.deb` and `.rpm` packages plus an AppImage are provided.
+Ready-to-run installers are on the
+[Releases](https://github.com/Panolix/TeacherPro/releases) page. Asset
+availability varies by release — check the assets list for that release before
+downloading. Windows releases ship a per-user NSIS `.exe` installer; releases
+that include macOS provide a `.dmg`, and releases that include Linux provide
+`.deb`, `.rpm`, and `.AppImage` packages. Linux release builds use Ubuntu 24.04
+as the compatibility baseline so they remain usable on newer Ubuntu releases
+that provide WebKitGTK 4.1.
+
+### Windows: SmartScreen warning
+
+Windows installers are not code-signed, so SmartScreen may warn about an
+unknown publisher. Download only from this repository's Releases page and
+compare the installer's SHA-256 hash with the release's `SHA256SUMS.txt`.
 
 ### macOS: "App is damaged"
 
@@ -237,22 +250,37 @@ pin there and regenerate the checksum with
 
 Releases are tag-driven. Sync versions across manifests with
 `npm run sync:version <X.Y.Z>`, write the notes in
-`release-notes/RELEASE_NOTES_vX.Y.Z.md`, then push a matching tag:
+`release-notes/RELEASE_NOTES_vX.Y.Z.md`, then push a matching annotated tag:
 
 ```bash
-git tag v2.14.3
-git push origin v2.14.3
+git tag -a vX.Y.Z -m "TeacherPro vX.Y.Z"
+git push origin vX.Y.Z
 ```
 
 The Release workflow builds the Windows, macOS and Linux installers and
 attaches them to a draft release. The "Build Installers" workflow can rebuild
 an existing version from the Actions tab.
 
+To build and package the canonical Windows installer locally:
+
+```bash
+npm run release:windows
+```
+
+This builds the per-user NSIS installer only and writes
+`release-assets/TeacherPro-<version>-windows-x64-setup.exe` together with
+`release-assets/SHA256SUMS.txt` for uploading to a GitHub release. The
+installer detects and migrates existing per-user installs from earlier
+publisher keys, keeps a Start Menu folder with app and Uninstall shortcuts,
+and does not produce an MSI so duplicate per-machine/per-user installs cannot
+occur.
+
 ## Documentation
 
 - [CHANGELOG.md](CHANGELOG.md) — version-by-version change history
 - [release-notes/](release-notes/) — notes for every release
-- [docs/FEATURE_TRACKER.md](docs/FEATURE_TRACKER.md) — historical implementation notes
+- [docs/AI_V3_STATUS.md](docs/AI_V3_STATUS.md) — current AI implementation status
+- [docs/HISTORY.md](docs/HISTORY.md) — consolidated historical notes
 
 ## Third-party models
 
