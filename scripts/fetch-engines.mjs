@@ -206,7 +206,7 @@ function existingFiles(dir) {
   const walk = (d) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = path.join(d, e.name);
-      e.isDirectory() ? walk(p) : out.push(path.relative(destDir, p));
+      e.isDirectory() ? walk(p) : out.push(path.relative(dir, p));
     }
   };
   try { walk(dir); } catch { /* ignore */ }

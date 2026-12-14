@@ -32,7 +32,7 @@ tauri-plugin-fs = "2.8.0"
 tauri-plugin-os = "2.4.0"
 tauri-plugin-store = "2.5.1"
 ureq = { version = "2", features = ["json"] }
-reqwest = { version = "0.12", default-features = false }
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
 tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
 pdf-extract = "0.12"
 uuid = { version = "1", features = ["v4"] }

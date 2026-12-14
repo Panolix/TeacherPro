@@ -516,4 +516,22 @@ describe("document persistence", () => {
     // A was already at order 0 and must not be rewritten; B and C changed.
     expect(mocks.write).toHaveBeenCalledTimes(2);
   });
+
+  it("groups calendar order by local day for lessons created around local midnight", async () => {
+    const earlyMorning = new Date(2026, 0, 5, 0, 30, 0).toISOString();
+    const midday = new Date(2026, 0, 5, 12, 0, 0).toISOString();
+    const lessonA = "/vaultA/Lesson Plans/Early.json";
+    const lessonB = "/vaultA/Lesson Plans/Noon.json";
+    mocks.files.set(lessonA, JSON.stringify({
+      version: 1, metadata: { plannedFor: earlyMorning, calendarOrder: 5 }, content: {},
+    }));
+    mocks.files.set(lessonB, JSON.stringify({
+      version: 1, metadata: { plannedFor: midday, calendarOrder: 5 }, content: {},
+    }));
+
+    await useAppStore.getState().reorderCalendarLessons(["Early.json", "Noon.json"]);
+
+    expect(JSON.parse(mocks.files.get(lessonA)!).metadata.calendarOrder).toBe(0);
+    expect(JSON.parse(mocks.files.get(lessonB)!).metadata.calendarOrder).toBe(1);
+  });
 });

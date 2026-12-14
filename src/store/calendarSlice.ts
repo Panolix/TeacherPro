@@ -1,5 +1,6 @@
 import { exists, readTextFile } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
+import { parseIsoToLocalDate } from "../utils/dates";
 import { enqueueDocumentWrite } from "../utils/documentWriteQueue";
 import {
   alertT,
@@ -16,7 +17,13 @@ import type { AppSlice, CalendarSlice, LessonData, LessonMetadata } from "./type
 
 function lessonDayKey(relativePath: string, plannedFor: unknown): string {
   if (typeof plannedFor === "string" && plannedFor.trim()) {
-    return plannedFor.slice(0, 10);
+    const parsed = parseIsoToLocalDate(plannedFor);
+    if (parsed) {
+      const year = String(parsed.getFullYear()).padStart(4, "0");
+      const month = String(parsed.getMonth() + 1).padStart(2, "0");
+      const day = String(parsed.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
   }
   const match = relativePath.match(/\d{4}-\d{2}-\d{2}/);
   return match ? match[0] : "";
