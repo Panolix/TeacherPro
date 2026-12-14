@@ -13,10 +13,12 @@ A packaging, licensing, and documentation release that establishes the canonical
 
 ## Notes
 
-- Windows installers are not code-signed, so SmartScreen may show an unknown-publisher warning. Download only from this repository's Releases page and verify the SHA-256 hash of the `.exe` against `SHA256SUMS.txt`.
-- Linux builds remain based on Ubuntu 24.04 for compatibility with newer Ubuntu releases providing WebKitGTK 4.1.
+- Windows installers are not code-signed, so SmartScreen may show an unknown-publisher warning. Download only from this repository's Releases page and verify the asset's SHA-256 hash against `SHA256SUMS.txt`.
+- Linux packages are built on Ubuntu 24.04 as the compatibility baseline for newer Ubuntu releases providing WebKitGTK 4.1.
+- macOS builds are not included in this release.
 
 ## Downloads
 
-- **Windows (x64):** `TeacherPro-2.14.8-windows-x64-setup.exe`
-- **Checksums:** `SHA256SUMS.txt`
+- **Windows (x64):** `TeacherPro-2.14.8-windows-x64-setup.exe` (per-user NSIS installer)
+- **Linux (x64, Ubuntu 24.04 baseline):** `TeacherPro_2.14.8_amd64.deb`, `TeacherPro-2.14.8-1.x86_64.rpm`, `TeacherPro_2.14.8_amd64.AppImage`
+- **Checksums:** `SHA256SUMS.txt` (covers all Windows and Linux assets)
