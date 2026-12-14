@@ -149,9 +149,12 @@ fn dir_bytes_on_disk(dir: &Path) -> u64 {
 }
 
 fn already_ensured(ensured_key: &str) -> bool {
-    let ensured = lock_unpoisoned(rerank_ensured_static());
-    let model_ready = lock_unpoisoned(rerank_model_static()).is_some();
-    ensured.as_deref() == Some(ensured_key) && model_ready
+    // Avoid nesting the two global locks; keep acquisition flat.
+    let ensured = {
+        let guard = lock_unpoisoned(rerank_ensured_static());
+        guard.as_deref() == Some(ensured_key)
+    };
+    ensured && lock_unpoisoned(rerank_model_static()).is_some()
 }
 
 fn apply_job_progress(

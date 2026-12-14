@@ -64,13 +64,17 @@ export function MiniCalendar() {
           </span>
           <div className="flex gap-1">
             <button
+              type="button"
               onClick={prevMonth}
+              aria-label={t("calendar.navigation.previousMonth")}
               className="tp-mini-cal-nav h-7 w-7 inline-flex items-center justify-center rounded"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
+              type="button"
               onClick={nextMonth}
+              aria-label={t("calendar.navigation.nextMonth")}
               className="tp-mini-cal-nav h-7 w-7 inline-flex items-center justify-center rounded"
             >
               <ChevronRight className="w-4 h-4" />

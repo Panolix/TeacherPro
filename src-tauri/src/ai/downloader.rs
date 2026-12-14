@@ -8,7 +8,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use super::catalog::{self, ModelEntry};
 #[cfg(test)]
@@ -178,15 +178,20 @@ pub fn ai_download_model_cancel(
 /// Delete a downloaded model (GGUF + optional MTP draft head + partial files)
 /// from disk. Stops the engine if it has the model loaded and clears the
 /// session selection so auto-start does not try to load a missing file.
+/// Async + blocking pool: stopping the engine and deleting multi-GB files must
+/// not run on the main thread.
 #[tauri::command]
-pub fn ai_delete_model(
-    app: AppHandle,
-    state: tauri::State<'_, AiState>,
-    model_id: String,
-) -> Result<(), String> {
-    let model =
-        catalog::find_model(&model_id).ok_or_else(|| format!("Unknown model: {model_id}"))?;
-    let models_dir = catalog::models_dir(&app)?;
+pub async fn ai_delete_model(app: AppHandle, model_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || delete_model_blocking(&app, &model_id))
+        .await
+        .map_err(|e| format!("Delete model task failed: {e}"))?
+}
+
+fn delete_model_blocking(app: &AppHandle, model_id: &str) -> Result<(), String> {
+    let model = catalog::find_model(model_id)
+        .ok_or_else(|| format!("Unknown model: {model_id}"))?;
+    let state = app.state::<AiState>();
+    let models_dir = catalog::models_dir(app)?;
     let dest = models_dir.join(model.filename);
 
     // Stop and forget any in-flight download for this model.
@@ -200,7 +205,7 @@ pub fn ai_delete_model(
     // Unload the model before its file disappears.
     let loaded = lock_unpoisoned(&state.engine).model_id.as_deref() == Some(model.id);
     if loaded {
-        engine::shutdown(&app);
+        engine::shutdown(app);
     }
     if state.selected().as_deref() == Some(model.id) {
         state.set_selected(None);
@@ -227,10 +232,16 @@ pub fn ai_delete_model(
 /// Remove only superseded model files (e.g. the pre-QAT Gemma downloads), so
 /// users can reclaim disk space without deleting the current model.
 #[tauri::command]
-pub fn ai_delete_legacy_model(app: AppHandle, model_id: String) -> Result<(), String> {
-    let model =
-        catalog::find_model(&model_id).ok_or_else(|| format!("Unknown model: {model_id}"))?;
-    let models_dir = catalog::models_dir(&app)?;
+pub async fn ai_delete_legacy_model(app: AppHandle, model_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || delete_legacy_model_blocking(&app, &model_id))
+        .await
+        .map_err(|e| format!("Delete legacy model task failed: {e}"))?
+}
+
+fn delete_legacy_model_blocking(app: &AppHandle, model_id: &str) -> Result<(), String> {
+    let model = catalog::find_model(model_id)
+        .ok_or_else(|| format!("Unknown model: {model_id}"))?;
+    let models_dir = catalog::models_dir(app)?;
     for legacy in model.legacy_filenames {
         let path = models_dir.join(legacy);
         remove_file_if_present(&path)?;
@@ -300,7 +311,7 @@ fn run_download(
             if let Err(e) = download_verified(
                 mtp_url, mtp_size, &mtp_part, &mtp_dest, mtp_sha, &job, mtp_base,
             ) {
-                fail(&job, format!("MTP draft download failed: {e}"));
+                fail(&job, mtp_download_failure(e));
                 return;
             }
         }
@@ -376,6 +387,16 @@ fn fail(job: &DownloadJob, message: String) {
     } else {
         p.status = DL_FAILED.to_string();
         p.error = Some(message);
+    }
+}
+
+/// Keep the cancellation sentinel intact for the MTP draft step instead of
+/// wrapping it into a generic failure message.
+fn mtp_download_failure(error: String) -> String {
+    if error == "cancelled" {
+        error
+    } else {
+        format!("MTP draft download failed: {error}")
     }
 }
 
@@ -473,18 +494,22 @@ pub fn ai_engine_pack_cancel(
 }
 
 #[tauri::command]
-pub fn ai_engine_pack_remove(
-    app: AppHandle,
-    state: tauri::State<'_, AiState>,
-) -> Result<(), String> {
+pub async fn ai_engine_pack_remove(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || remove_engine_pack_blocking(&app))
+        .await
+        .map_err(|e| format!("Remove engine pack task failed: {e}"))?
+}
+
+fn remove_engine_pack_blocking(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<AiState>();
     {
         let mut guard = lock_unpoisoned(&state.downloads);
         if let Some(job) = guard.remove(ENGINE_PACK_KEY) {
             job.cancel.store(true, Ordering::Relaxed);
         }
     }
-    engine::shutdown(&app);
-    let dir = catalog::engine_pack_dir(&app)?;
+    engine::shutdown(app);
+    let dir = catalog::engine_pack_dir(app)?;
     if dir.exists() {
         std::fs::remove_dir_all(&dir).map_err(|e| format!("Failed to remove pack: {e}"))?;
     }
@@ -686,7 +711,9 @@ mod tests {
                 req_headers.push_str(&line);
             }
             assert!(
-                req_headers.to_ascii_lowercase().contains("range: bytes=11-"),
+                req_headers
+                    .to_ascii_lowercase()
+                    .contains("range: bytes=11-"),
                 "expected Range resume header, got: {req_headers}"
             );
             let rest = &payload[11..];
@@ -706,6 +733,27 @@ mod tests {
         perform_download(&url, payload.len() as u64, &part, &job, 0).expect("resumed download");
         assert_eq!(std::fs::read(&part).unwrap(), payload);
         server.join().unwrap();
+    }
+
+    #[test]
+    fn mtp_cancellation_keeps_cancelled_state() {
+        let job = DownloadJob::new("test".into(), 10);
+        fail(&job, mtp_download_failure("cancelled".into()));
+        let snap = snapshot(&job);
+        assert_eq!(snap.state, DL_CANCELLED);
+        assert_eq!(snap.error, None);
+    }
+
+    #[test]
+    fn mtp_other_errors_keep_failure_context() {
+        let job = DownloadJob::new("test".into(), 10);
+        fail(&job, mtp_download_failure("network down".into()));
+        let snap = snapshot(&job);
+        assert_eq!(snap.state, DL_FAILED);
+        assert_eq!(
+            snap.error.as_deref(),
+            Some("MTP draft download failed: network down")
+        );
     }
 
     #[test]
@@ -735,8 +783,16 @@ mod tests {
         std::fs::write(&part, payload).unwrap();
         let job = DownloadJob::new("test".into(), payload.len() as u64);
 
-        download_verified(&url, payload.len() as u64, &part, &dest, &expected_sha, &job, 0)
-            .expect("416 with valid part file verifies and finalizes");
+        download_verified(
+            &url,
+            payload.len() as u64,
+            &part,
+            &dest,
+            &expected_sha,
+            &job,
+            0,
+        )
+        .expect("416 with valid part file verifies and finalizes");
         assert_eq!(std::fs::read(&dest).unwrap(), payload);
         assert!(!part.exists());
         server.join().unwrap();

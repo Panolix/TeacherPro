@@ -113,20 +113,23 @@ export const createCalendarSlice: AppSlice<CalendarSlice> = (set, get) => ({
           lessonPlansFolder,
           ...relativePath.split("/").filter(Boolean),
         );
-        if (!(await exists(filePath))) continue;
 
-        const parsed = JSON.parse(await readTextFile(filePath)) as LessonData;
-        const nextLessonData: LessonData = {
-          ...parsed,
-          metadata: {
-            ...parsed.metadata,
-            calendarOrder: order,
-          },
-        };
-
-        await enqueueDocumentWrite(() =>
-          writeTextFileAtomic(filePath, JSON.stringify(nextLessonData, null, 2)),
-        );
+        // Read, mutate and write inside the serialized queue so an in-flight
+        // autosave cannot be overwritten with an older snapshot of the file.
+        const nextLessonData = await enqueueDocumentWrite(async (): Promise<LessonData | null> => {
+          if (!(await exists(filePath))) return null;
+          const parsed = JSON.parse(await readTextFile(filePath)) as LessonData;
+          const updated: LessonData = {
+            ...parsed,
+            metadata: {
+              ...parsed.metadata,
+              calendarOrder: order,
+            },
+          };
+          await writeTextFileAtomic(filePath, JSON.stringify(updated, null, 2));
+          return updated;
+        });
+        if (!nextLessonData) continue;
 
         updates[relativePath] = order;
         if (activeFilePath && sameVaultPath(activeFilePath, filePath)) {

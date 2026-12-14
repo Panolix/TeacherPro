@@ -1,4 +1,4 @@
-﻿use std::ffi::OsStr;
+use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -394,8 +394,6 @@ fn open_file_in_default_app(path: String) -> Result<(), String> {
                 .to_string(),
         );
     }
-    let target = target.to_string_lossy().to_string();
-
     #[cfg(target_os = "macos")]
     {
         spawn_detached(command_for("open").arg(&target))?;
@@ -438,8 +436,6 @@ fn print_pdf_file_blocking(path: &str) -> Result<(), String> {
     if !is_allowed_path(&target) {
         return Err("Path is outside the vault and the temporary directory.".to_string());
     }
-    let target = target.to_string_lossy().to_string();
-
     #[cfg(target_os = "macos")]
     {
         // Preview is sandboxed and cannot read print spool files handed to
@@ -458,11 +454,10 @@ fn print_pdf_file_blocking(path: &str) -> Result<(), String> {
         ));
         std::fs::copy(&target, &spool_path)
             .map_err(|error| format!("Failed to spool print file: {error}"))?;
-        let spool_target = spool_path.to_string_lossy().to_string();
 
         let open_status = command_for("open")
             .args(["-a", "Preview"])
-            .arg(&spool_target)
+            .arg(&spool_path)
             .status()
             .map_err(|error| format!("Failed to open print preview: {error}"))?;
         if !open_status.success() {

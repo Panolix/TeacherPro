@@ -241,6 +241,7 @@
       contextReceived: "Context received.",
       contextTooLong: "The lesson plan and conversation are too long for the selected model's context window. Try a model with a larger context or shorten the lesson/chat.",
       sources: "Sources",
+      citationPage: "p.",
     },
 
     aiDraft: {
@@ -336,6 +337,8 @@
       rows: "Rows",
       columns: "Columns",
       headerRow: "Header row",
+      moreRow: "+{{count}} more row",
+      moreRows: "+{{count}} more rows",
     },
 
     pdf: {
@@ -501,6 +504,8 @@
     navigation: {
       previousWeek: "Previous week",
       nextWeek: "Next week",
+      previousMonth: "Previous month",
+      nextMonth: "Next month",
       today: "Today",
     },
     weekLabel: "W{{week}} · {{start}} – {{end}}",

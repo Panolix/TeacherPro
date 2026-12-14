@@ -242,6 +242,7 @@
       contextReceived: "Kontext erhalten.",
       contextTooLong: "Unterrichtsentwurf und Verlauf sind zu lang für das Kontextfenster des gewählten Modells. Nutze ein Modell mit größerem Kontext oder kürze Entwurf/Verlauf.",
       sources: "Quellen",
+      citationPage: "S.",
     },
 
     aiDraft: {
@@ -337,6 +338,8 @@
       rows: "Zeilen",
       columns: "Spalten",
       headerRow: "Kopfzeile",
+      moreRow: "+{{count}} weitere Zeile",
+      moreRows: "+{{count}} weitere Zeilen",
     },
 
     pdf: {
@@ -502,6 +505,8 @@
     navigation: {
       previousWeek: "Vorherige Woche",
       nextWeek: "Nächste Woche",
+      previousMonth: "Vorheriger Monat",
+      nextMonth: "Nächster Monat",
       today: "Heute",
     },
     weekLabel: "KW {{week}} · {{start}} – {{end}}",

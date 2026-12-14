@@ -14,6 +14,10 @@ use tauri_plugin_fs::FsExt;
 static WRITE_LOCK: std::sync::LazyLock<tokio::sync::Mutex<()>> =
     std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
 
+/// Release the global embedder lock between small batches so interactive chat
+/// retrieval can interleave while a long PDF is still being embedded.
+const EMBED_BATCH_SIZE: usize = 32;
+
 // ── Data structures ──────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -394,7 +398,13 @@ async fn process_and_embed_pdf(
         embeddings::ensure_embedder(app)
     }).await?;
 
-    let vectors = crate::ai::client::run_blocking(move || embeddings::embed_texts(&texts)).await?;
+    let mut vectors: Vec<Vec<f32>> = Vec::with_capacity(texts.len());
+    for batch in texts.chunks(EMBED_BATCH_SIZE) {
+        let batch = batch.to_vec();
+        vectors.extend(
+            crate::ai::client::run_blocking(move || embeddings::embed_texts(&batch)).await?,
+        );
+    }
 
     // L2-normalize for pure dot-product cosine
     let rows: Vec<(String, i64, String, Vec<f32>)> = chunks

@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { mkdir } from "@tauri-apps/plugin-fs";
@@ -81,9 +81,10 @@ export function SubjectDbManager() {
 
   // ── Progress listener ──
   useEffect(() => {
+    let disposed = false;
     let unlistenEmbed: UnlistenFn | null = null;
     const setup = async () => {
-      unlistenRef.current = await listen<ProgressEvent>("subject-db-progress", (event) => {
+      const unlistenProgress = await listen<ProgressEvent>("subject-db-progress", (event) => {
         const p = event.payload;
         if (p.phase === "subject") {
           setProgressMsg(`📁 ${p.subject}`);
@@ -91,8 +92,13 @@ export function SubjectDbManager() {
           setProgressMsg(`📄 ${p.filename}  (${p.subject || ""})`);
         }
       });
+      if (disposed) {
+        unlistenProgress();
+        return;
+      }
+      unlistenRef.current = unlistenProgress;
       // First RAG use auto-downloads the bge-m3 ONNX weights (~570 MB).
-      unlistenEmbed = await listen<EmbedModelEvent>("embed-model-download", (event) => {
+      const unlistenDownload = await listen<EmbedModelEvent>("embed-model-download", (event) => {
         const p = event.payload;
         if (p.state === "downloading") {
           const pct = p.total > 0 ? ` ${Math.round((p.received / p.total) * 100)}%` : "";
@@ -105,9 +111,19 @@ export function SubjectDbManager() {
           setProgressMsg(`⚠️ ${p.file}${p.error ? `: ${p.error}` : ""}`);
         }
       });
+      if (disposed) {
+        unlistenDownload();
+        return;
+      }
+      unlistenEmbed = unlistenDownload;
     };
-    setup();
-    return () => { unlistenRef.current?.(); unlistenEmbed?.(); };
+    void setup();
+    return () => {
+      disposed = true;
+      unlistenRef.current?.();
+      unlistenRef.current = null;
+      unlistenEmbed?.();
+    };
   }, []);
 
   // ── Scan & Import ──

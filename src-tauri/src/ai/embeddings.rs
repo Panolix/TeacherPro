@@ -179,9 +179,13 @@ fn embed_init_lock() -> &'static Mutex<()> {
 }
 
 fn already_ensured(ensured_key: &str) -> bool {
-    let ensured = lock_unpoisoned(embed_ensured_static());
-    let model_ready = lock_unpoisoned(embed_model_static()).is_some();
-    ensured.as_deref() == Some(ensured_key) && model_ready
+    // Never hold both globals at once: today `embed_texts` only takes the
+    // model lock, but nesting makes the lock order fragile.
+    let ensured = {
+        let guard = lock_unpoisoned(embed_ensured_static());
+        guard.as_deref() == Some(ensured_key)
+    };
+    ensured && lock_unpoisoned(embed_model_static()).is_some()
 }
 
 /// The bge-m3 era left ~600 MB of ONNX files in the base emb-models dir.

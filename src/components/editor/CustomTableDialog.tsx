@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Table as TableIcon } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
 
@@ -21,6 +22,18 @@ export function CustomTableDialog({
 }: CustomTableDialogProps) {
   const { t } = useTranslation();
 
+  useEffect(() => {
+    if (!dialog) return;
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onChange(null);
+      }
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  }, [dialog, onChange]);
+
   if (!dialog) {
     return null;
   }
@@ -31,6 +44,9 @@ export function CustomTableDialog({
       onMouseDown={() => onChange(null)}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("editor.insertTableDialog.title")}
         className="w-[320px] rounded-xl overflow-hidden shadow-2xl"
         style={{ background: "var(--tp-bg-1)", border: "1px solid var(--tp-b-2)" }}
         onMouseDown={(e) => e.stopPropagation()}
@@ -119,7 +135,12 @@ export function CustomTableDialog({
             ))}
             {dialog.rows > 6 && (
               <div className="text-[11px] text-center pt-0.5" style={{ color: "var(--tp-t-4)" }}>
-                +{dialog.rows - 6} more row{dialog.rows - 6 > 1 ? "s" : ""}
+                {t(
+                  dialog.rows - 6 > 1
+                    ? "editor.insertTableDialog.moreRows"
+                    : "editor.insertTableDialog.moreRow",
+                  { count: dialog.rows - 6 },
+                )}
               </div>
             )}
           </div>

@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   X,
   Settings as SettingsIcon,
@@ -146,6 +146,12 @@ const TRANSLATE_LANGUAGES = [
   { code: "el", name: "Greek" },
 ];
 
+const ACTIVE_DOWNLOAD_STATES = ["queued", "downloading", "verifying"];
+
+function isActiveDownloadState(state: string | undefined): boolean {
+  return state !== undefined && ACTIVE_DOWNLOAD_STATES.includes(state);
+}
+
 type SettingsTab = "appearance" | "lessons" | "ai" | "databases" | "backup" | "advanced";
 
 interface Props {
@@ -270,6 +276,17 @@ export function SettingsModal({ open, onClose }: Props) {
   const [benchmarkResult, setBenchmarkResult] = useState<BenchmarkResultDto | null>(null);
   const [benchmarkError, setBenchmarkError] = useState<string | null>(null);
 
+  // Polling keys derived from state: any active -> completed/cancelled/failed
+  // transition changes the key and lets the polling effect clean itself up.
+  const activeDownloadKey = Object.entries(v3Downloads)
+    .filter(([, progress]) => isActiveDownloadState(progress.state))
+    .map(([modelId]) => modelId)
+    .sort()
+    .join("\n");
+  const packState = packProgress?.state;
+  const packDownloadActive = isActiveDownloadState(packState);
+  const previousPackStateRef = useRef<string | undefined>(undefined);
+
   useEffect(() => {
     if (!open || tab !== "ai") return;
     let alive = true;
@@ -332,25 +349,10 @@ export function SettingsModal({ open, onClose }: Props) {
     };
   }, [open, tab]);
 
-  const pollDownload = async (modelId: string) => {
-    try {
-      const d = await invoke<DownloadProgressDto>("ai_download_model_progress", { modelId });
-      setV3Downloads((prev) => ({ ...prev, [modelId]: d }));
-      if (["queued", "downloading", "verifying"].includes(d.state)) {
-        window.setTimeout(() => void pollDownload(modelId), 750);
-      }
-    } catch {
-      /* job finished and cleared */
-    }
-  };
-
   const startDownload = async (modelId: string) => {
     try {
       const d = await invoke<DownloadProgressDto>("ai_download_model_start", { modelId });
       setV3Downloads((prev) => ({ ...prev, [modelId]: d }));
-      if (["queued", "downloading", "verifying"].includes(d.state)) {
-        window.setTimeout(() => void pollDownload(modelId), 750);
-      }
     } catch (e) {
       setV3Downloads((prev) => ({
         ...prev,
@@ -439,7 +441,7 @@ export function SettingsModal({ open, onClose }: Props) {
     }
   };
 
-  const refreshAfterPackChange = async () => {
+  const refreshAfterPackChange = useCallback(async () => {
     try {
       // Restart engine so the next request picks the new backend.
       await invoke("ai_engine_stop");
@@ -448,26 +450,12 @@ export function SettingsModal({ open, onClose }: Props) {
     } catch {
       /* engine may not be running */
     }
-  };
+  }, []);
 
   const startPackInstall = async () => {
     try {
       const d = await invoke<DownloadProgressDto>("ai_engine_pack_start");
       setPackProgress(d);
-      const poll = async () => {
-        try {
-          const p = await invoke<DownloadProgressDto>("ai_engine_pack_status");
-          setPackProgress(p);
-          if (["queued", "downloading", "verifying"].includes(p.state)) {
-            window.setTimeout(() => void poll(), 750);
-          } else if (p.state === "completed") {
-            await refreshAfterPackChange();
-          }
-        } catch (e) {
-          console.error("pack poll failed:", e);
-        }
-      };
-      void poll();
     } catch (e) {
       setPackProgress({
         modelId: "engine-cuda",
@@ -491,6 +479,93 @@ export function SettingsModal({ open, onClose }: Props) {
       console.error("remove pack failed:", e);
     }
   };
+
+  // Poll active model downloads only while the AI tab is visible. Cleanup
+  // clears every pending timeout when the modal closes, the tab changes, the
+  // job finishes, or the component unmounts.
+  useEffect(() => {
+    if (!open || tab !== "ai" || !activeDownloadKey) return;
+    const modelIds = activeDownloadKey.split("\n");
+    let disposed = false;
+    const timeouts = new Map<string, number>();
+
+    async function poll(modelId: string) {
+      if (disposed) return;
+      try {
+        const d = await invoke<DownloadProgressDto>("ai_download_model_progress", { modelId });
+        if (disposed) return;
+        setV3Downloads((prev) => ({ ...prev, [modelId]: d }));
+        if (isActiveDownloadState(d.state)) {
+          const timeout = window.setTimeout(() => {
+            timeouts.delete(modelId);
+            void poll(modelId);
+          }, 750);
+          timeouts.set(modelId, timeout);
+        }
+      } catch {
+        /* job finished and cleared */
+      }
+    }
+
+    for (const modelId of modelIds) {
+      void poll(modelId);
+    }
+    return () => {
+      disposed = true;
+      for (const timeout of timeouts.values()) {
+        window.clearTimeout(timeout);
+      }
+      timeouts.clear();
+    };
+  }, [open, tab, activeDownloadKey]);
+
+  // Poll the CUDA pack install with the same lifecycle guard.
+  useEffect(() => {
+    if (!open || tab !== "ai" || !packDownloadActive) return;
+    let disposed = false;
+    let timeout: number | null = null;
+
+    async function poll() {
+      if (disposed) return;
+      try {
+        const p = await invoke<DownloadProgressDto>("ai_engine_pack_status");
+        if (disposed) return;
+        setPackProgress(p);
+        if (isActiveDownloadState(p.state)) {
+          timeout = window.setTimeout(() => {
+            timeout = null;
+            void poll();
+          }, 750);
+        }
+      } catch (e) {
+        console.error("pack poll failed:", e);
+      }
+    }
+
+    void poll();
+    return () => {
+      disposed = true;
+      if (timeout !== null) {
+        window.clearTimeout(timeout);
+        timeout = null;
+      }
+    };
+  }, [open, tab, packDownloadActive]);
+
+  // Restart the engine once when an install transitions from active to
+  // completed, regardless of whether the fast poll or the 1 s status tick
+  // observed the completion first.
+  useEffect(() => {
+    const previous = previousPackStateRef.current;
+    if (
+      previous !== undefined &&
+      isActiveDownloadState(previous) &&
+      packState === "completed"
+    ) {
+      void refreshAfterPackChange();
+    }
+    previousPackStateRef.current = packState;
+  }, [packState, refreshAfterPackChange]);
 
   const startRerankerDownload = async () => {
     try {

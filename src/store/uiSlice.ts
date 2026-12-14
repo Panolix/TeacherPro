@@ -6,6 +6,30 @@ import {
 } from "./helpers";
 import type { AppSlice, DebugEventEntry, RecentItem, UiSlice } from "./types";
 
+const RECENT_TYPES: ReadonlySet<string> = new Set(["lesson", "mindmap"]);
+
+function parseStoredRecents(raw: string | null): RecentItem[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is RecentItem => {
+      if (!item || typeof item !== "object") return false;
+      const candidate = item as Record<string, unknown>;
+      return (
+        typeof candidate.type === "string" &&
+        RECENT_TYPES.has(candidate.type) &&
+        typeof candidate.relativePath === "string" &&
+        candidate.relativePath.length > 0 &&
+        typeof candidate.openedAt === "number" &&
+        Number.isFinite(candidate.openedAt)
+      );
+    });
+  } catch {
+    return [];
+  }
+}
+
 export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
   themeMode: DEFAULT_UI_SETTINGS.themeMode,
   accentColor: DEFAULT_UI_SETTINGS.accentColor,
@@ -32,12 +56,11 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
   currentView: "editor",
   recents: (() => {
     try {
-      const raw = localStorage.getItem("tp-recents");
-      if (raw) return JSON.parse(raw) as RecentItem[];
+      return parseStoredRecents(localStorage.getItem("tp-recents"));
     } catch {
-      /* ignore corrupt stored recents */
+      /* ignore unavailable or corrupt stored recents */
+      return [];
     }
-    return [];
   })(),
 
   setSidebarOpen: (isOpen) => {

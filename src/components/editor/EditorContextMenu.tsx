@@ -534,7 +534,9 @@ export function EditorContextMenu({
                 </>
               )}
 
-              {menu.showTableActions && aiEnabled && <div className="h-px bg-[#333] my-0.5" />}
+              {menu.showTableActions && aiEnabled && menu.aiSelection && (
+                <div className="h-px bg-[#333] my-0.5" />
+              )}
 
               {menu.showTableActions && (
                 <>

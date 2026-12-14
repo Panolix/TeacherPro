@@ -615,6 +615,10 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
 
       await enqueueDocumentWrite(() => rename(oldPath, newPath));
 
+      const nextRecents = remapRecentPaths(get().recents, "mindmap", oldFileName, nextFileName);
+      set({ recents: nextRecents });
+      persistRecents(nextRecents);
+
       if (activeFilePath && sameVaultPath(activeFilePath, oldPath)) {
         set({ activeFilePath: newPath });
       }

@@ -95,12 +95,19 @@ struct EngineAttempt {
     label: &'static str, // cuda | metal | vulkan | cpu
 }
 
+/// Whether the detected GPU can actually run the CUDA engine pack.
+fn is_cuda_capable_gpu(gpu: Option<&super::hardware::GpuInfo>) -> bool {
+    gpu.is_some_and(|gpu| gpu.vendor == "nvidia")
+}
+
 /// Preferred backend first: an installed & detected CUDA pack, then the
 /// bundled variant for this platform. Any failure falls through to the next.
 fn engine_attempts(app: &AppHandle) -> Vec<EngineAttempt> {
     let mut attempts = Vec::new();
     if let Some(pack) = catalog::CUDA_PACK.as_ref() {
-        if super::hardware::cached().gpu.is_some() && catalog::cuda_pack_installed(app) {
+        if is_cuda_capable_gpu(super::hardware::cached().gpu.as_ref())
+            && catalog::cuda_pack_installed(app)
+        {
             if let Ok(dir) = catalog::engine_pack_dir(app) {
                 attempts.push(EngineAttempt {
                     dir,
@@ -849,6 +856,21 @@ mod tests {
         let mut state = EngineState::new();
         state.generation = 2;
         assert!(!owns_engine(&state, "qwen3.5-4b", 2));
+    }
+
+    #[test]
+    fn cuda_pack_requires_an_nvidia_gpu() {
+        let gpu = |vendor| crate::ai::hardware::GpuInfo {
+            name: "Test GPU".into(),
+            vram_mb: 8192,
+            vendor,
+            unified_memory: false,
+        };
+        assert!(is_cuda_capable_gpu(Some(&gpu("nvidia"))));
+        assert!(!is_cuda_capable_gpu(Some(&gpu("amd"))));
+        assert!(!is_cuda_capable_gpu(Some(&gpu("intel"))));
+        assert!(!is_cuda_capable_gpu(Some(&gpu("apple"))));
+        assert!(!is_cuda_capable_gpu(None));
     }
 
     #[test]

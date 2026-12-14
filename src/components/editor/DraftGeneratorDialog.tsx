@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { Loader2, Sparkles, X } from "lucide-react";
 import type { Editor } from "@tiptap/react";
@@ -101,11 +101,38 @@ export function DraftGeneratorDialog({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<DraftResult | null>(null);
 
-  // Re-seed the draft topic whenever the dialog opens so it mirrors the
-  // lesson's current topic (or subject fallback) instead of stale input.
+  // Re-seed the draft form whenever the dialog opens so it mirrors the
+  // lesson's current topic/grade and the active knowledge-base scope instead
+  // of values left over from an earlier opening.
   useEffect(() => {
-    if (open) setTopic(defaultTopic);
-  }, [open, defaultTopic]);
+    if (!open) return;
+    setTopic(defaultTopic);
+    setGrade(defaultGrade);
+    setDb(defaultDb);
+    setDbGrade(defaultGradeProp);
+    setDbTopic(defaultTopicProp);
+    setDbFile(defaultFileProp);
+  }, [
+    open,
+    defaultTopic,
+    defaultGrade,
+    defaultDb,
+    defaultGradeProp,
+    defaultTopicProp,
+    defaultFileProp,
+  ]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -152,7 +179,8 @@ export function DraftGeneratorDialog({
           });
           if (chunks && chunks.length > 0) {
             const parts = chunks.map(
-              (c) => `[${c.source}${c.page != null ? `, S. ${c.page}` : ""}]\n${c.text}`,
+              (c) =>
+                `[${c.source}${c.page != null ? `, ${t("editor.chat.citationPage")} ${c.page}` : ""}]\n${c.text}`,
             );
             knowledgeBlock =
               `\n\n${t("editor.aiDraft.knowledgeBlock", { name: db })}\n${parts.join("\n\n---\n\n")}`;

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { VaultRoot } from "../../store";
 import {
   getSidebarFileKeys,
@@ -33,6 +33,12 @@ export function useSidebarMouseDrag({
   } | null>(null);
   // Fallback for WKWebView/Safari: custom MIME types are stripped from dataTransfer in drop events
   const vaultDragPayloadRef = useRef<{ root: VaultRoot; relativePath: string } | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => {
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = null;
+  }, []);
 
   const startSidebarMouseDrag = useCallback((
     e: React.MouseEvent,
@@ -41,6 +47,8 @@ export function useSidebarMouseDrag({
     label: string,
   ) => {
     e.preventDefault();
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = null;
     const startX = e.clientX;
     const startY = e.clientY;
     let dragging = false;
@@ -123,9 +131,33 @@ export function useSidebarMouseDrag({
       }
     };
 
-    const onMouseUp = (ev: MouseEvent) => {
+    function removeMouseListeners() {
       document.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseup", onMouseUp);
+      window.removeEventListener("blur", cancelDrag);
+    }
+
+    function cancelDrag() {
+      removeMouseListeners();
+      if (dragCleanupRef.current === cancelDrag) {
+        dragCleanupRef.current = null;
+      }
+      if (ghost) {
+        ghost.remove();
+        ghost = null;
+      }
+      setDragOverFolder(null);
+      setVaultItemDragActive(false);
+      sidebarDropIndicatorRef.current = null;
+      setSidebarDropIndicator(null);
+      vaultDragPayloadRef.current = null;
+    }
+
+    const onMouseUp = (ev: MouseEvent) => {
+      removeMouseListeners();
+      if (dragCleanupRef.current === cancelDrag) {
+        dragCleanupRef.current = null;
+      }
       if (ghost) {
         ghost.remove();
         ghost = null;
@@ -186,8 +218,10 @@ export function useSidebarMouseDrag({
       }
     };
 
+    dragCleanupRef.current = cancelDrag;
     document.addEventListener("mousemove", onMouseMove);
     document.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("blur", cancelDrag);
   }, [moveVaultPath, setVaultItemOrder]);
 
   return {

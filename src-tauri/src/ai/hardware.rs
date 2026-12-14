@@ -243,7 +243,7 @@ fn detect_linux_gpus(total_ram_gb: u32) -> Vec<GpuInfo> {
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| format!("{} GPU (Linux)", vendor.to_ascii_uppercase()));
         let unified_memory = match vendor {
-            "intel" => true,
+            "intel" => is_integrated_intel(&name, vram_mb),
             "amd" => vram_mb == 0 || is_integrated_amd(&name, vram_mb),
             _ => false,
         };
@@ -425,6 +425,15 @@ fn is_integrated_amd(name: &str, vram_mb: u64) -> bool {
         || vram_mb < 1024
 }
 
+// Only the Linux probe uses this helper; keep it available to shared tests.
+#[cfg(any(target_os = "linux", test))]
+fn is_integrated_intel(name: &str, vram_mb: u64) -> bool {
+    let name = name.to_ascii_lowercase();
+    // Intel Arc adapters are discrete GPUs, and dedicated VRAM exposed via
+    // sysfs also indicates a discrete card. Integrated UHD/Iris report none.
+    !(name.contains("arc") || vram_mb >= 1024)
+}
+
 #[allow(dead_code)] // Used by the macOS probe and unit tests; unused on Windows.
 fn parse_memory_mb(text: &str) -> u64 {
     let cleaned = text.replace(',', "");
@@ -490,11 +499,19 @@ fn total_ram_gb() -> u32 {
                     .trim()
                     .parse::<u64>()
                     .unwrap_or(0);
-                return (kb / (1024 * 1024)) as u32;
+                return kib_to_rounded_gib(kb);
             }
         }
         0
     }
+}
+
+/// Convert `/proc/meminfo` MemTotal (KiB) to the nearest GiB. Truncating
+/// reports a nominal 16 GB Linux machine as 15 GB because the kernel reserves
+/// some memory, which can drop it below 16 GB model tiers.
+#[allow(dead_code)] // Used by the Linux RAM probe and unit tests; unused on Windows/macOS.
+fn kib_to_rounded_gib(kb: u64) -> u32 {
+    ((kb as f64) / (1024.0 * 1024.0)).round() as u32
 }
 
 #[tauri::command]
@@ -527,6 +544,23 @@ mod tests {
         assert!(is_integrated_amd("AMD Radeon(TM) Graphics", 512));
         assert!(is_integrated_amd("AMD Radeon 780M", 2048));
         assert!(!is_integrated_amd("AMD Radeon RX 7900 XTX", 24576));
+    }
+
+    #[test]
+    fn distinguishes_intel_integrated_and_arc_graphics() {
+        assert!(is_integrated_intel("Intel(R) UHD Graphics 620", 0));
+        assert!(is_integrated_intel("Intel(R) Iris(R) Xe Graphics", 0));
+        assert!(is_integrated_intel("INTEL GPU (Linux)", 0));
+        assert!(!is_integrated_intel("Intel(R) Arc(TM) A770 Graphics", 8192));
+        assert!(!is_integrated_intel("INTEL GPU (Linux)", 4096));
+    }
+
+    #[test]
+    fn rounds_linux_memtotal_to_nearest_gib() {
+        assert_eq!(kib_to_rounded_gib(15 * 1024 * 1024), 15);
+        assert_eq!(kib_to_rounded_gib(16_252_928), 16); // 15.5 GiB -> nominal 16 GB
+        assert_eq!(kib_to_rounded_gib(8_073_000), 8); // ~7.7 GiB -> nominal 8 GB
+        assert_eq!(kib_to_rounded_gib(0), 0);
     }
 
     #[test]

@@ -703,15 +703,19 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
       }
       if (root === "Lesson Plans") lessonIdentityRegistry.rebind(oldPath, newPath);
 
-      const newRelativePath = [...parentSegs, finalName].join("/");
-      const nextRecents = remapRecentPaths(
-        get().recents,
-        root === "Lesson Plans" ? "lesson" : "mindmap",
-        relativePath,
-        newRelativePath,
-      );
-      set({ recents: nextRecents });
-      persistRecents(nextRecents);
+      // Materials are not stored in recents; only lessons and mindmaps share
+      // relative-path namespaces with recent entries.
+      if (root !== "Materials") {
+        const newRelativePath = [...parentSegs, finalName].join("/");
+        const nextRecents = remapRecentPaths(
+          get().recents,
+          root === "Lesson Plans" ? "lesson" : "mindmap",
+          relativePath,
+          newRelativePath,
+        );
+        set({ recents: nextRecents });
+        persistRecents(nextRecents);
+      }
 
       await get().refreshVault();
     } catch (error) {
@@ -759,16 +763,18 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
         set({ activeFilePath: appendRelativePath(newPath, activeRelative) });
       }
 
-      const finalItemName = extractBaseName(newPath);
-      const newRelativePath = [...targetSegs, finalItemName].join("/");
-      const nextRecents = remapRecentPaths(
-        get().recents,
-        root === "Lesson Plans" ? "lesson" : "mindmap",
-        sourceRelative,
-        newRelativePath,
-      );
-      set({ recents: nextRecents });
-      persistRecents(nextRecents);
+      if (root !== "Materials") {
+        const finalItemName = extractBaseName(newPath);
+        const newRelativePath = [...targetSegs, finalItemName].join("/");
+        const nextRecents = remapRecentPaths(
+          get().recents,
+          root === "Lesson Plans" ? "lesson" : "mindmap",
+          sourceRelative,
+          newRelativePath,
+        );
+        set({ recents: nextRecents });
+        persistRecents(nextRecents);
+      }
 
       await get().refreshVault();
     } catch (error) {

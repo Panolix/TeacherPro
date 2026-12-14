@@ -401,6 +401,22 @@ fn cleanup_stream(app: &AppHandle, request_id: &str, cancel: &Arc<Cancellation>)
     }
 }
 
+fn apply_thinking_controls(
+    body: &mut serde_json::Value,
+    thinking: bool,
+    supports_thinking: bool,
+    thinking_control: &str,
+) {
+    if !supports_thinking {
+        return;
+    }
+    if thinking_control == "reasoning_effort" {
+        body["reasoning_effort"] = serde_json::json!(if thinking { "high" } else { "low" });
+    } else {
+        body["chat_template_kwargs"] = serde_json::json!({ "enable_thinking": thinking });
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_chat_body(
     model_id: &str,
@@ -426,16 +442,12 @@ fn build_chat_body(
     if stream {
         body["stream_options"] = serde_json::json!({ "include_usage": true });
     }
-    if supports_thinking && thinking_control == "reasoning_effort" {
-        body["reasoning_effort"] = serde_json::json!(if thinking.unwrap_or(false) {
-            "high"
-        } else {
-            "low"
-        });
-    } else if supports_thinking {
-        body["chat_template_kwargs"] =
-            serde_json::json!({ "enable_thinking": thinking.unwrap_or(false) });
-    }
+    apply_thinking_controls(
+        &mut body,
+        thinking.unwrap_or(false),
+        supports_thinking,
+        thinking_control,
+    );
     body.to_string()
 }
 
@@ -866,6 +878,15 @@ fn structured_sync(
     if let Some(mt) = max_tokens {
         body["max_tokens"] = serde_json::json!(mt.clamp(64, 8192));
     }
+    // JSON drafts must not spend the token budget on hidden reasoning or emit
+    // prose before the grammar-constrained JSON. Mirror the other non-streaming
+    // generation paths and explicitly disable thinking for capable models.
+    apply_thinking_controls(
+        &mut body,
+        false,
+        model.supports_thinking,
+        model.thinking_control,
+    );
 
     let url = format!("http://127.0.0.1:{port}/v1/chat/completions");
     let response = CHAT_AGENT
@@ -909,7 +930,7 @@ pub(crate) async fn run_blocking<T: Send + 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::strip_think_fallback;
+    use super::{build_chat_body, strip_think_fallback, ChatMsg};
 
     #[test]
     fn strips_closed_think_blocks() {
@@ -935,5 +956,64 @@ mod tests {
     #[test]
     fn leaves_normal_content_alone() {
         assert_eq!(strip_think_fallback("  Answer  "), "Answer");
+    }
+
+    #[test]
+    fn thinking_controls_disable_thinking_for_both_control_styles() {
+        let messages = vec![ChatMsg {
+            role: "user".into(),
+            content: "hi".into(),
+        }];
+        let template_body: serde_json::Value = serde_json::from_str(&build_chat_body(
+            "m",
+            &messages,
+            None,
+            None,
+            Some(false),
+            true,
+            "chat_template_kwargs",
+            false,
+        ))
+        .unwrap();
+        assert_eq!(
+            template_body["chat_template_kwargs"]["enable_thinking"],
+            serde_json::json!(false)
+        );
+        assert!(template_body.get("reasoning_effort").is_none());
+
+        let effort_body: serde_json::Value = serde_json::from_str(&build_chat_body(
+            "m",
+            &messages,
+            None,
+            None,
+            Some(false),
+            true,
+            "reasoning_effort",
+            false,
+        ))
+        .unwrap();
+        assert_eq!(effort_body["reasoning_effort"], serde_json::json!("low"));
+        assert!(effort_body.get("chat_template_kwargs").is_none());
+    }
+
+    #[test]
+    fn thinking_controls_are_omitted_for_non_thinking_models() {
+        let messages = vec![ChatMsg {
+            role: "user".into(),
+            content: "hi".into(),
+        }];
+        let body: serde_json::Value = serde_json::from_str(&build_chat_body(
+            "m",
+            &messages,
+            None,
+            None,
+            Some(false),
+            false,
+            "chat_template_kwargs",
+            false,
+        ))
+        .unwrap();
+        assert!(body.get("chat_template_kwargs").is_none());
+        assert!(body.get("reasoning_effort").is_none());
     }
 }

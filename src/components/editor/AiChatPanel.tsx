@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   Brain,
   MessageSquare,
@@ -240,7 +240,7 @@ export function AiChatPanel({
                               title={c.source}
                               className="inline-flex max-w-full items-center truncate rounded-full bg-[var(--tp-bg-2)] px-2 py-0.5 text-[11px] text-[var(--tp-t-3)]"
                             >
-                              {c.source}, S.{c.page}
+                              {c.source}, {t("editor.chat.citationPage")} {c.page}
                             </span>
                           ))}
                         </div>

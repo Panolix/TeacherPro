@@ -61,6 +61,7 @@ export function CalendarView() {
   // Mouse-based drag state - bypasses HTML5 DnD which is unreliable in WKWebView.
   const draggingLessonRef = useRef<string | null>(null);
   const mouseDragActiveRef = useRef(false);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const renameTargetRef = useRef<string | null>(null);
   const renameCancelledRef = useRef(false);
   const {
@@ -177,6 +178,11 @@ export function CalendarView() {
     setIsDraggingLesson(false);
     setDraggingLesson(null);
   }, [startTime]);
+
+  useEffect(() => () => {
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = null;
+  }, []);
 
   // We could filter `lessonPlans` by date if we stored it in the filename,
   // but for a robust system we would actually load the JSONs. Since loading all JSONs
@@ -356,6 +362,8 @@ export function CalendarView() {
   const startMouseDrag = (e: React.MouseEvent, lessonName: string, title: string) => {
     if (!lessonName) return;
     e.preventDefault(); // prevent text selection
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = null;
 
     const startX = e.clientX;
     const startY = e.clientY;
@@ -499,11 +507,12 @@ export function CalendarView() {
       scheduleUpdate();
     };
 
-    const onMouseUp = (ev: MouseEvent) => {
+    function cleanupDrag() {
       document.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseup", onMouseUp);
       document.removeEventListener("scroll", scheduleMeasure, true);
       window.removeEventListener("resize", scheduleMeasure);
+      window.removeEventListener("blur", onBlur);
       if (measureFrame !== 0) {
         window.cancelAnimationFrame(measureFrame);
         measureFrame = 0;
@@ -514,25 +523,39 @@ export function CalendarView() {
       }
 
       if (ghost) { ghost.remove(); ghost = null; }
+      if (dragCleanupRef.current === cleanupDrag) {
+        dragCleanupRef.current = null;
+      }
 
-      const wasLessonName = draggingLessonRef.current;
       draggingLessonRef.current = null;
       mouseDragActiveRef.current = false;
       setDragOverDayKey(null);
       setLessonDropIndicator(null);
       setIsDraggingLesson(false);
       setDraggingLesson(null);
+    }
 
-      if (!dragging || !wasLessonName) return;
+    function onBlur() {
+      cleanupDrag();
+    }
+
+    function onMouseUp(ev: MouseEvent) {
+      const wasLessonName = draggingLessonRef.current;
+      const wasDragging = dragging;
+      cleanupDrag();
+
+      if (!wasDragging || !wasLessonName) return;
 
       const targetDayKey = findDayKeyAtPoint(ev.clientX, ev.clientY);
       if (targetDayKey) {
         void handleLessonDrop(wasLessonName, targetDayKey, ev.clientY);
       }
-    };
+    }
 
+    dragCleanupRef.current = cleanupDrag;
     document.addEventListener("mousemove", onMouseMove);
     document.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("blur", onBlur);
   };
 
   const toggleSelectedLesson = (lessonName: string) => {

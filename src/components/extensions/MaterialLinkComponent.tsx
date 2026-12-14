@@ -9,24 +9,12 @@ import { exists, readFile, readTextFile } from "@tauri-apps/plugin-fs";
 import { createImageBlobUrl } from "../../utils/filePreview";
 import { useAppStore } from "../../store";
 import { useTranslation } from "../../i18n/useTranslation";
+import { clampContextMenuPosition } from "../../utils/contextMenu";
 import { FilePreviewBody, PreviewDialog } from "../ui/PreviewDialog";
 
 interface LinkContextMenuState {
   x: number;
   y: number;
-}
-
-function clampMenuToViewport(
-  x: number,
-  y: number,
-  estimatedWidth: number,
-  estimatedHeight: number,
-  padding = 8,
-): LinkContextMenuState {
-  return {
-    x: Math.max(padding, Math.min(x, window.innerWidth - estimatedWidth - padding)),
-    y: Math.max(padding, Math.min(y, window.innerHeight - estimatedHeight - padding)),
-  };
 }
 
 export function MaterialLinkComponent(props: NodeViewProps) {
@@ -204,7 +192,10 @@ export function MaterialLinkComponent(props: NodeViewProps) {
   const handleContextMenu = (event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    const position = clampMenuToViewport(event.clientX, event.clientY, 210, 170);
+    const position = clampContextMenuPosition(event.clientX, event.clientY, {
+      estimatedWidth: 210,
+      estimatedHeight: 170,
+    });
     setContextMenu(position);
   };
 

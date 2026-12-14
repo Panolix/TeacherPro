@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.14.7] - 2026-12-14
+
+### Fixed
+- The optional CUDA acceleration pack is only selected when the detected GPU vendor is NVIDIA. Linux Intel Arc/discrete GPUs are no longer classified as unified-memory iGPUs, and Linux `MemTotal` is rounded to the nearest GiB so nominal 16 GB machines keep 16 GB model tiers.
+- Cancelling a model download during the MTP draft-model phase now ends in `state: "cancelled"` instead of a generic `"failed"` error. `ai_delete_model`, `ai_engine_pack_remove`, and `ai_delete_legacy_model` run their engine shutdown/file removal on the blocking pool instead of the Tauri command thread.
+- `ai_structured` (Draft Generator) explicitly disables reasoning/thinking for thinking-capable models, matching the other non-streaming generation paths.
+- PDF ingestion embeds chunks in batches of 32 so the global embedder lock is released between batches and chat RAG queries can interleave. Nested lock acquisition in `already_ensured` is flattened in both the embedder and reranker.
+- Calendar lesson reordering performs the file existence check, read, mutation, and write inside `enqueueDocumentWrite`, preventing stale snapshots from overwriting in-flight autosave edits.
+- Stored `tp-recents` are validated as an array of well-formed entries. Renaming a mindmap now remaps and persists its recent entries, and renaming/moving Materials files no longer mutates unrelated mindmap recents.
+- Draft Generator re-seeds topic, grade, and knowledge-base scope whenever it reopens and closes with Escape. Subject DB progress listeners clean up safely on fast unmount. Settings download and engine-pack polling timers are cleaned up on modal close, tab change, and unmount, while resuming active jobs on reopen.
+- Sidebar and weekly-calendar mouse drags remove ghost elements and document listeners on window blur and component unmount.
+- Accessibility and localization polish: shared context-menu clamping in MaterialLink, Escape/ARIA handling and localized overflow text in the custom table dialog, localized citation page labels (`p.` / `S.`), accessible labels for mini-calendar month navigation, and no adjacent duplicate divider in the editor context menu.
+- Removed leading UTF-8 BOMs from `lib.rs` and the affected frontend files; `lib.rs` passes paths directly to OS commands without lossy string conversion.
+
+### Changed
+- Added regression tests for CUDA vendor gating, Linux Intel/RAM detection, MTP cancellation status, structured thinking controls, recents validation/remapping, and calendar reorder write serialization.
+
 ## [2.14.6] - 2026-12-13
 
 ### Fixed

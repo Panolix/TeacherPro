@@ -1,4 +1,4 @@
-﻿import { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, Database, File, Folder } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { SubjectDbInfo } from "../../store";

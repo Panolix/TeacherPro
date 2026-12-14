@@ -45,10 +45,13 @@ vi.mock("../utils/closeFlush", () => ({
   flushOpenDocuments: vi.fn(async () => ({ ok: true })),
 }));
 
+import { enqueueDocumentWrite, waitForDocumentWrites } from "../utils/documentWriteQueue";
 import { createAiSlice } from "./aiSlice";
 import { createCalendarSlice } from "./calendarSlice";
-import type { AiSlice, AppState, CalendarSlice, UiSlice } from "./types";
+import { createEditorSlice } from "./editorSlice";
+import type { AiSlice, AppState, CalendarSlice, EditorSlice, UiSlice, VaultSlice } from "./types";
 import { createUiSlice } from "./uiSlice";
+import { createVaultSlice } from "./vaultSlice";
 
 function createUiTestStore() {
   return create<UiSlice>()((set, get, store) =>
@@ -96,6 +99,29 @@ describe("uiSlice reducers", () => {
     store.getState().setMindmapPaperTone("light" as never);
     expect(store.getState().lessonPaperTone).toBe("light");
     expect(store.getState().mindmapPaperTone).toBe("dark");
+  });
+
+  it("ignores non-array stored recents and drops malformed entries", () => {
+    localStorage.setItem("tp-recents", JSON.stringify({ type: "lesson", relativePath: "A.json" }));
+    expect(createUiTestStore().getState().recents).toEqual([]);
+
+    localStorage.setItem("tp-recents", "null");
+    expect(createUiTestStore().getState().recents).toEqual([]);
+
+    localStorage.setItem(
+      "tp-recents",
+      JSON.stringify([
+        { type: "lesson", relativePath: "A.json", openedAt: 10 },
+        { type: "mindmap", relativePath: 42, openedAt: 11 },
+        { type: "material", relativePath: "B.pdf", openedAt: 12 },
+        null,
+        { type: "mindmap", relativePath: "M.json", openedAt: 13 },
+      ]),
+    );
+    expect(createUiTestStore().getState().recents).toEqual([
+      { type: "lesson", relativePath: "A.json", openedAt: 10 },
+      { type: "mindmap", relativePath: "M.json", openedAt: 13 },
+    ]);
   });
 
   it("deduplicates and caps recent items at 20", () => {
@@ -173,5 +199,100 @@ describe("calendarSlice reducers", () => {
     expect(JSON.parse(mocks.files.get(lessonA)!).metadata.calendarOrder).toBe(1);
     expect(store.getState().activeFileContent?.metadata.calendarOrder).toBe(0);
     expect(refreshVault).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads and writes reordered lessons inside the serialized document queue", async () => {
+    const lessonA = "/vault/Lesson Plans/A.json";
+    mocks.files.set(
+      lessonA,
+      JSON.stringify({
+        version: 1,
+        metadata: { topic: "A", createdAt: "t", calendarOrder: 0 },
+        notes: "old notes",
+        content: {},
+      }),
+    );
+    const refreshVault = vi.fn(async () => {});
+    const store = create<CalendarSlice & Pick<AppState, "vaultPath" | "activeFilePath" | "activeFileContent" | "refreshVault">>()((set, get, api) => ({
+      vaultPath: "/vault",
+      activeFilePath: null,
+      activeFileContent: null,
+      refreshVault,
+      ...createCalendarSlice(set as never, get as never, api as never),
+    }));
+
+    // Simulate an autosave already in flight for the same lesson. The reorder
+    // must read the file only after that save finishes, not from a stale snapshot.
+    const inFlightSave = enqueueDocumentWrite(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const current = JSON.parse(mocks.files.get(lessonA)!);
+      current.notes = "newer autosave";
+      mocks.files.set(lessonA, JSON.stringify(current));
+    });
+
+    await store.getState().reorderCalendarLessons(["A.json"]);
+    await inFlightSave;
+    await waitForDocumentWrites();
+
+    const saved = JSON.parse(mocks.files.get(lessonA)!);
+    expect(saved.metadata.calendarOrder).toBe(0);
+    expect(saved.notes).toBe("newer autosave");
+  });
+});
+
+describe("editorSlice recents", () => {
+  it("remaps mindmap recents and persists them on rename", async () => {
+    mocks.files.set("/vault/Mindmaps/Old.json", JSON.stringify({ version: 1, nodes: [], edges: [] }));
+    const refreshVault = vi.fn(async () => {});
+    const store = create<EditorSlice & Pick<AppState, "vaultPath" | "activeFilePath" | "recents" | "refreshVault">>()((set, get, api) => ({
+      vaultPath: "/vault",
+      recents: [],
+      refreshVault,
+      ...createEditorSlice(set as never, get as never, api as never),
+    }));
+
+    store.setState({
+      recents: [
+        { type: "mindmap", relativePath: "Old.json", openedAt: 1 },
+        { type: "mindmap", relativePath: "Folder/Old.json", openedAt: 2 },
+        { type: "lesson", relativePath: "Old.json", openedAt: 3 },
+      ],
+    });
+
+    await store.getState().renameMindmap("Old.json", "New");
+
+    const expected = [
+      { type: "mindmap", relativePath: "New.json", openedAt: 1 },
+      { type: "mindmap", relativePath: "Folder/Old.json", openedAt: 2 },
+      { type: "lesson", relativePath: "Old.json", openedAt: 3 },
+    ];
+    expect(store.getState().recents).toEqual(expected);
+    expect(JSON.parse(localStorage.getItem("tp-recents")!)).toEqual(expected);
+  });
+});
+
+describe("vaultSlice recents", () => {
+  it("does not remap mindmap recents when renaming or moving Materials files", async () => {
+    mocks.files.set("/vault/Materials/Notes.json", "{}");
+    const refreshVault = vi.fn(async () => {});
+    const store = create<VaultSlice & Pick<AppState, "vaultPath" | "activeFilePath" | "recents" | "refreshVault">>()((set, get, api) => ({
+      ...createVaultSlice(set as never, get as never, api as never),
+      vaultPath: "/vault",
+      activeFilePath: null,
+      recents: [],
+      refreshVault,
+    }));
+    const initialRecents = [
+      { type: "mindmap" as const, relativePath: "Notes.json", openedAt: 1 },
+      { type: "lesson" as const, relativePath: "Notes.json", openedAt: 2 },
+    ];
+    store.setState({ recents: initialRecents });
+
+    await store.getState().renameVaultPath("Materials", "Notes.json", "Renamed.json");
+    expect(store.getState().recents).toEqual(initialRecents);
+
+    mocks.files.set("/vault/Materials/Notes.json", "{}");
+    await store.getState().moveVaultPath("Materials", "Notes.json", "Sub");
+    expect(store.getState().recents).toEqual(initialRecents);
   });
 });
