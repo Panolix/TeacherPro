@@ -94,8 +94,9 @@ lesson-table body cell to get column-aware suggestions (`Time`, `Phase`,
 eight connection handles (four side centers and four corners) and support
 multiple connections between the same pair at different points, preset and custom hex colour pickers with
 automatic text-contrast adjustment, full undo/redo (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Y`),
-and material files can be dragged directly from the sidebar to create linked
-material nodes that preview, open, or reveal on click.
+multi-select with copy/cut/paste (`Ctrl/Cmd+A`, `Ctrl/Cmd+C`, `Ctrl/Cmd+X`,
+`Ctrl/Cmd+V`), and material files can be dragged directly from the sidebar to
+create linked material nodes that preview, open, or reveal on click.
 
 **Calendar.** A week view of planned lessons grouped by day with colour-coded
 subject badges, class/period/room/topic pills, custom per-day ordering,

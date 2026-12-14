@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.16.0] - 2026-12-14
+
+### Added
+- Mindmap node clipboard and selection shortcuts: `Ctrl/Cmd+C` copies selected nodes plus edges between them, `Ctrl/Cmd+X` cuts selected nodes, `Ctrl/Cmd+V` pastes fresh-ID copies with offset positions and remapped internal edges, `Ctrl/Cmd+A` selects all nodes, and `Delete`/`Backspace` remove selected nodes.
+- Node and pane context menus now expose Copy, Cut, Paste, and Select All Nodes actions; multi-select works with `Ctrl/Cmd+click` or `Shift+drag`.
+
+### Changed
+- Added unit coverage for mindmap clipboard snapshotting (selected nodes + internal edges) and paste instantiation (fresh IDs, offsets, selection, edge remapping).
+- Updated README mindmap feature description for node clipboard shortcuts.
+
 ## [2.15.0] - 2026-12-14
 
 ### Added

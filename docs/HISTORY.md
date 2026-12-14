@@ -48,6 +48,10 @@ were removed once their content became superseded by the current code,
   (four side centers plus four corners), loose connection mode so any handle
   can connect to any handle, and support for multiple connections between the
   same node pair at different handles.
+- **v2.16.0 (December 2026):** mindmap selection gained copy/cut/paste of
+  selected nodes and internal edges (`Ctrl/Cmd+C/X/V`, `Ctrl/Cmd+A`,
+  `Delete`/`Backspace`), plus context-menu actions and session-scoped node
+  clipboard support.
 
 ## Where to look instead
 
