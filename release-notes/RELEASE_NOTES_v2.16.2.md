@@ -7,6 +7,7 @@ A small regression-fix and UX patch for v2.16.1. It fixes the intermittent conte
 - **Lesson/mindmap crash:** fixed `The content panel crashed` with `[tiptap error]: The editor view is not available. Cannot access view['dom']. The editor may not be mounted yet.` when navigating to lessons or mindmaps. The v2.16.1 lazy-loaded editor/mindmap views were rolled back to eager imports and the original vendor chunking, restoring instant view switches and avoiding the TipTap Suspense mount race.
 - **Defensive editor guards:** slash-menu refresh and native editor drag/drop listener setup now tolerate a temporarily unavailable TipTap view during mount/unmount instead of throwing into the content ErrorBoundary.
 - **Status bar polish:** removed the persistent amber “Unsaved changes” indicator from the bottom bar. The spinner while saving, `Saved HH:mm`, and `Save failed` alert still show when relevant.
+- **Refreshed app icon:** updated the application icon set (`public/icon.png` and the macOS/Windows/Linux bundle icons) with the cleaned-up artwork.
 
 ## Notes
 

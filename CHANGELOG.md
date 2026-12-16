@@ -10,6 +10,7 @@
 ### Changed
 - Removed the persistent amber “Unsaved changes” message from the bottom status bar; saving, saved-time, and save-failure indicators remain, but typing/short autosave windows no longer flash a distracting warning.
 - Updated `docs/AUDIT_FOLLOWUPS.md` to record the lazy-loading rollback and TipTap mount-lifecycle constraint for future performance work.
+- Refreshed the application icon set (`public/icon.png` and the Tauri bundle icons) with the cleaned-up artwork.
 
 ## [2.16.1] - 2026-12-16
 
