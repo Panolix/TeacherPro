@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.16.3] - 2026-12-16
+
+### Fixed
+- **macOS app icon bundle:** rebuilt `src-tauri/icons/icon.icns` with `iconutil` so it contains the complete 10-size (16–1024 px) icon family; the v2.16.2 bundle only exposed 16/32/128 px to macOS (larger frames were unreadable JPEG-2000 chunks). The refreshed TeacherPro artwork is unchanged.
+- **Version:** synchronized to `2.16.3` across manifests and lockfiles.
+
 ## [2.16.2] - 2026-12-16
 
 ### Fixed

@@ -68,6 +68,9 @@ were removed once their content became superseded by the current code,
   persistent "Unsaved changes" status-bar message while keeping save/saved/
   failure indicators.
 
+- **v2.16.3 (December 2026):** rebuilt `icon.icns` with the complete 10-size (16–1024 px)
+  macOS icon family so Finder, Dock and the DMG render the refreshed TeacherPro icon sharply.
+
 ## Where to look instead
 
 - Current user documentation: [README.md](../README.md)
