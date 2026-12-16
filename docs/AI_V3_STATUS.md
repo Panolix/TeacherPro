@@ -1,6 +1,6 @@
 # AI v3 — Implementation Status
 
-Current as of **2026-12-16** (`v2.16.2`). See [CHANGELOG.md](../CHANGELOG.md) for
+Current as of **2026-12-16** (`v2.16.3`). See [CHANGELOG.md](../CHANGELOG.md) for
 release history and [HISTORY.md](./HISTORY.md) for the archived project history.
 
 ## Engine and models

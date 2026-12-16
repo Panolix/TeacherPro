@@ -21,24 +21,12 @@ Built with Tauri (Rust) and React. I made it for my own teaching work and use it
     <td align="center" width="50%">
       <img src="docs/screenshots/screenshot1.webp" alt="Weekly planner" width="100%"><br>
       <b>Weekly planner</b><br>
-      <sub>Lessons grouped by day and colour-coded by subject. Drag to reschedule or reorder, or select several and move them to the trash.</sub>
+      <sub>Lessons grouped by day and colour-coded by subject, with drag-to-reschedule, quick add and bulk trash.</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/screenshot3.webp" alt="Lesson plan editor" width="100%"><br>
       <b>Lesson plan editor</b><br>
       <sub>Print-matched lesson sheet with Class, Period, Room, Planned For and Subject metadata plus an editable Topic title.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/screenshot4.webp" alt="Pedagogy table and slash menu" width="100%"><br>
-      <b>Method picker &amp; pedagogy table</b><br>
-      <sub>Type <code>/</code> in a lesson-table body cell for column-aware suggestions across 101 bilingual phases, social forms and methods.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/screenshot2.webp" alt="Mindmap" width="100%"><br>
-      <b>Mind maps</b><br>
-      <sub>Infinite canvas with multiple connections, custom colours, undo/redo and linked material files from the sidebar.</sub>
     </td>
   </tr>
 </table>
