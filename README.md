@@ -29,6 +29,42 @@ Built with Tauri (Rust) and React. I made it for my own teaching work and use it
       <sub>Print-matched lesson sheet with Class, Period, Room, Planned For and Subject metadata plus an editable Topic title.</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/screenshot4.webp" alt="Pedagogy table and slash menu" width="100%"><br>
+      <b>Method picker &amp; pedagogy table</b><br>
+      <sub>Type <code>/</code> in a lesson-table body cell for column-aware suggestions across 101 bilingual phases, social forms and methods.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/screenshot2.webp" alt="Mindmap" width="100%"><br>
+      <b>Mind maps</b><br>
+      <sub>Infinite canvas for curriculum maps, with multiple connections between nodes, custom colours, undo/redo and linked material files from the sidebar.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/screenshot6.webp" alt="Method bank side panel" width="200"><br>
+      <b>Method bank panel</b><br>
+      <sub>Filter across phases, social forms and methods, read full descriptions, and insert directly into your lesson table.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/screenshot7.webp" alt="AI Chat side panel" width="200"><br>
+      <b>AI Chat panel</b><br>
+      <sub>Switch knowledge bases, toggle reasoning, launch the lesson generator, or start from one-click prompts.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/screenshot8.webp" alt="AI Lesson Draft generator window" width="100%"><br>
+      <b>AI lesson generator</b><br>
+      <sub>Generate a structured lesson draft from a topic, target class, duration, focus notes and an attached subject knowledge base.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/screenshot5.webp" alt="Local AI settings and model catalog" width="100%"><br>
+      <b>Local AI catalog in Settings</b><br>
+      <sub>Download GGUF models directly, check VRAM fit and translation quality badges, and switch models without leaving the app.</sub>
+    </td>
+  </tr>
 </table>
 
 ## Features
