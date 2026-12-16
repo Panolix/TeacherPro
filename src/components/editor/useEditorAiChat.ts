@@ -125,6 +125,7 @@ export function useEditorAiChat({
   });
   const ragChunksRef = useRef<ScoredChunk[]>([]);
   const activeStreamIdRef = useRef<string | null>(null);
+  const activeSelectionRequestIdRef = useRef<string | null>(null);
   const chatBusyRef = useRef(false);
   const aiBusyRef = useRef(false);
   const chatMountedRef = useRef(true);
@@ -153,6 +154,13 @@ export function useEditorAiChat({
       activeChatCleanupRef.current?.();
       activeChatCleanupRef.current = null;
       void stopAiStreaming();
+      const selectionRequestId = activeSelectionRequestIdRef.current;
+      activeSelectionRequestIdRef.current = null;
+      if (selectionRequestId) {
+        void tauriInvoke("ai_chat_cancel", { requestId: selectionRequestId }).catch((e) => {
+          console.error("selection cancel failed:", e);
+        });
+      }
     };
   }, [stopAiStreaming]);
 
@@ -307,9 +315,12 @@ export function useEditorAiChat({
       setIsAiBusy(true);
       setAiStatusMessage(statusLabel);
       logDebug("ai", "rewrite-translate-invoke", `${mode} | v3 engine auto-model | temp=0.35`);
+      const requestId = `rewrite-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      activeSelectionRequestIdRef.current = requestId;
 
       try {
         const result = await tauriInvoke<{ text: string }>("ai_generate_text_v2", {
+          requestId,
           modelId: aiV3RewriteModelId ?? undefined,
           prompt,
           systemPrompt: rewriteSystemPrompt,
@@ -347,9 +358,17 @@ export function useEditorAiChat({
         );
       } catch (error) {
         if (!chatMountedRef.current || editor.isDestroyed) return;
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        if (errorMessage === "cancelled") {
+          setAiStatusMessage("");
+          return;
+        }
         console.error("AI action failed:", error);
         setAiStatusMessage(t("editor.chat.failed", { error: String(error) }));
       } finally {
+        if (activeSelectionRequestIdRef.current === requestId) {
+          activeSelectionRequestIdRef.current = null;
+        }
         aiBusyRef.current = false;
         if (chatMountedRef.current && !editor.isDestroyed) {
           setIsAiBusy(false);

@@ -30,6 +30,8 @@ interface ProgressEvent {
   phase: string;
   filename?: string;
   subject?: string;
+  page?: number;
+  totalPages?: number;
 }
 
 interface EmbedModelEvent {
@@ -58,6 +60,7 @@ export function SubjectDbManager() {
   const [adding, setAdding] = useState<AddingState | null>(null);
   const [inputValue, setInputValue] = useState("");
   const [progressMsg, setProgressMsg] = useState<string | null>(null);
+  const [embedDownloading, setEmbedDownloading] = useState(false);
   const unlistenRef = useRef<UnlistenFn | null>(null);
 
   const toggleSubject = (name: string) =>
@@ -90,6 +93,8 @@ export function SubjectDbManager() {
           setProgressMsg(`📁 ${p.subject}`);
         } else if (p.phase === "file") {
           setProgressMsg(`📄 ${p.filename}  (${p.subject || ""})`);
+        } else if (p.phase === "ocr") {
+          setProgressMsg(`🔍 ${p.filename} (${p.page}/${p.totalPages})`);
         }
       });
       if (disposed) {
@@ -97,17 +102,24 @@ export function SubjectDbManager() {
         return;
       }
       unlistenRef.current = unlistenProgress;
-      // First RAG use auto-downloads the bge-m3 ONNX weights (~570 MB).
+      // First RAG use auto-downloads the Granite ONNX embedding model.
       const unlistenDownload = await listen<EmbedModelEvent>("embed-model-download", (event) => {
         const p = event.payload;
         if (p.state === "downloading") {
+          setEmbedDownloading(true);
           const pct = p.total > 0 ? ` ${Math.round((p.received / p.total) * 100)}%` : "";
           setProgressMsg(`⬇️ ${p.file}${pct}`);
         } else if (p.state === "verifying") {
+          setEmbedDownloading(true);
           setProgressMsg(`✓ ${p.file}`);
         } else if (p.state === "completed") {
+          setEmbedDownloading(false);
+          setProgressMsg(null);
+        } else if (p.state === "cancelled") {
+          setEmbedDownloading(false);
           setProgressMsg(null);
         } else if (p.state === "failed") {
+          setEmbedDownloading(false);
           setProgressMsg(`⚠️ ${p.file}${p.error ? `: ${p.error}` : ""}`);
         }
       });
@@ -139,6 +151,18 @@ export function SubjectDbManager() {
       await fetchDatabases();
     } catch (e) { setError(String(e)); }
     finally { setImporting(false); setProgressMsg(null); }
+  };
+
+  const handleCancelScanOrDownload = async () => {
+    try {
+      if (importing) {
+        await invoke("subject_db_cancel_scan");
+      } else {
+        await invoke("ai_embed_download_cancel");
+      }
+    } catch (e) {
+      console.error("Failed to cancel SubjectDB operation:", e);
+    }
   };
 
   // ── Pick & copy PDFs (all levels) ──
@@ -337,11 +361,20 @@ export function SubjectDbManager() {
       )}
 
       {/* Progress bar */}
-      {importing && (
+      {(importing || embedDownloading) && (
         <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--tp-bg-2)] text-[12.5px] space-y-1">
           <div className="flex items-center gap-2">
             <Loader2 className="w-3 h-3 animate-spin text-[var(--tp-accent)]" />
-            <span className="text-[var(--tp-t-3)]">{t("subjectDb.importing")}</span>
+            <span className="text-[var(--tp-t-3)]">
+              {importing ? t("subjectDb.importing") : t("subjectDb.downloadingModel")}
+            </span>
+            <div className="flex-1" />
+            <button
+              onClick={() => void handleCancelScanOrDownload()}
+              className="px-2 py-0.5 rounded border border-[var(--tp-b-2)] text-[11px] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+            >
+              {t("common.cancel")}
+            </button>
           </div>
           {progressMsg && <p className="text-[11px] text-[var(--tp-t-3)] pl-5 truncate">{progressMsg}</p>}
           <div className="w-full h-1.5 rounded-full bg-gray-700 overflow-hidden">
@@ -397,14 +430,17 @@ export function SubjectDbManager() {
                 <Folder className="w-4 h-4 shrink-0 text-[var(--tp-accent)]" />
                 <span className="text-sm font-medium text-[var(--tp-t-1)] truncate">{subject.subject}</span>
                 <span className="text-[11px] text-[var(--tp-t-3)]">
-                  {subject.files.reduce((a, f) => a + f.chunk_count, 0) +
-                    subject.grades.reduce(
-                      (s, g) =>
-                        s +
-                        g.files.reduce((a, f) => a + f.chunk_count, 0) +
-                        g.topics.reduce((a, t) => a + t.chunk_count, 0),
-                      0,
-                    )} chunks
+                  {t("subjectDb.chunkCount", {
+                    count:
+                      subject.files.reduce((a, f) => a + f.chunk_count, 0) +
+                      subject.grades.reduce(
+                        (s, g) =>
+                          s +
+                          g.files.reduce((a, f) => a + f.chunk_count, 0) +
+                          g.topics.reduce((a, t) => a + t.chunk_count, 0),
+                        0,
+                      ),
+                  })}
                 </span>
               </div>
               <div className="flex items-center gap-0.5 shrink-0">
@@ -467,8 +503,11 @@ export function SubjectDbManager() {
                           <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--tp-t-3)]" />
                           <span className="text-[12.5px] font-medium text-[var(--tp-t-1)] truncate">{grade.name}</span>
                           <span className="text-[11px] text-[var(--tp-t-3)]">
-                            {grade.files.reduce((a, f) => a + f.chunk_count, 0) +
-                              grade.topics.reduce((s, t) => s + t.chunk_count, 0)} chunks
+                            {t("subjectDb.chunkCount", {
+                              count:
+                                grade.files.reduce((a, f) => a + f.chunk_count, 0) +
+                                grade.topics.reduce((s, t) => s + t.chunk_count, 0),
+                            })}
                           </span>
                         </div>
                         <div className="flex items-center gap-0.5 shrink-0">
@@ -538,7 +577,9 @@ export function SubjectDbManager() {
                                   <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--tp-t-3)]" />
                                   <span className="text-[12.5px] font-medium text-[var(--tp-t-1)] truncate">{topic.name}</span>
                                   <span className="text-[11px] text-[var(--tp-t-3)]">
-                                    {topic.chunk_count > 0 ? `${topic.chunk_count} chunks` : t("subjectDb.notEmbedded")}
+                                    {topic.chunk_count > 0
+                                      ? t("subjectDb.chunkCount", { count: topic.chunk_count })
+                                      : t("subjectDb.notEmbedded")}
                                   </span>
                                   {topic.pending_pdfs > 0 && (
                                     <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-900/40 text-[11px] text-amber-300">

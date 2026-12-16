@@ -40,4 +40,31 @@ describe("renderTipTapContent", () => {
     expect(html).toContain("1 &lt; 2;");
     expect(html).toContain("Notes.pdf");
   });
+
+  it("escapes font-family values so quotes cannot break out of the style attribute", () => {
+    const html = renderTipTapContent({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Styled",
+              marks: [{ type: "textStyle", attrs: { fontFamily: "'Inter', sans-serif" } }],
+            },
+            {
+              type: "text",
+              text: "Evil",
+              marks: [{ type: "textStyle", attrs: { fontFamily: 'Arial" hidden' } }],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(html).toContain("font-family:&#39;Inter&#39;, sans-serif");
+    expect(html).toContain("font-family:Arial&quot; hidden");
+    expect(html).not.toContain('Arial" hidden');
+  });
 });

@@ -43,6 +43,22 @@ fn spawn_detached(command: &mut Command) -> Result<(), String> {
     Ok(())
 }
 
+/// Strip the `\\?\` verbatim prefix returned by Windows canonicalization where
+/// shell-adjacent APIs (Start-Process, Explorer) do not reliably accept it.
+fn strip_windows_verbatim_prefix(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    path
+}
+
 /// Validate a path that is about to be opened with the OS default handler.
 /// The path is used as a process argument only (never interpolated into a
 /// shell string), so this is defense in depth.
@@ -51,7 +67,13 @@ fn validated_existing_path(path: &str) -> Result<PathBuf, String> {
     if !candidate.exists() {
         return Err("Path not found.".to_string());
     }
-    Ok(candidate)
+    // Canonicalize before handing the path to OS commands so a symlink/junction
+    // swapped in between validation and launch cannot redirect the command.
+    // On Windows the verbatim `\\?\` prefix returned by canonicalize is
+    // stripped because Start-Process/Explorer do not reliably accept it.
+    std::fs::canonicalize(&candidate)
+        .map(strip_windows_verbatim_prefix)
+        .map_err(|error| format!("Cannot resolve path: {error}"))
 }
 
 /// Canonicalized vault root registered by the frontend (`register_vault_root`).
@@ -221,12 +243,11 @@ pub(crate) fn validated_vault_path(vault_path: &str) -> Result<PathBuf, String> 
         return Err("Vault path must not contain `..` components.".to_string());
     }
 
-    let roots: Vec<PathBuf> = match VAULT_ROOT.lock() {
+    // `register_vault_root` already stores the canonicalized root. Re-canonicalizing
+    // it here would follow a later symlink swap of the vault path itself.
+    let root: PathBuf = match VAULT_ROOT.lock() {
         Ok(guard) => match guard.as_ref() {
-            Some(root) => vec![
-                root.clone(),
-                std::fs::canonicalize(root).unwrap_or_else(|_| root.clone()),
-            ],
+            Some(root) => root.clone(),
             None => return Err("No vault is registered yet.".to_string()),
         },
         Err(_) => return Err("Vault registry is not accessible.".to_string()),
@@ -236,10 +257,10 @@ pub(crate) fn validated_vault_path(vault_path: &str) -> Result<PathBuf, String> 
     // `..` segments and symlinks). Fallback: normalized string prefixes, so
     // setups where canonicalize fails keep working.
     let resolved = std::fs::canonicalize(&candidate).ok();
-    let contained = roots.iter().any(|root| match &resolved {
-        Some(resolved) => resolved == root,
-        None => normalized_path_string(&candidate) == normalized_path_string(root),
-    });
+    let contained = match &resolved {
+        Some(resolved) => resolved == &root,
+        None => normalized_path_string(&candidate) == normalized_path_string(&root),
+    };
     if !contained {
         return Err("Vault path is outside the registered vault.".to_string());
     }
@@ -474,15 +495,18 @@ fn print_pdf_file_blocking(path: &str) -> Result<(), String> {
         // LaunchServices (`open -a`) instead hands Preview a sandbox
         // extension for it, after which printing the document works.
         // Spool a copy into /private/tmp first so the path given to Preview
-        // is always a stable file; the copy is left in place because
-        // Preview reads it while the print dialog is open (macOS cleans up
-        // /private/tmp on its own).
+        // is always a stable file. The copy is created 0600 and left in place
+        // because Preview reads it while the print dialog is open; stale
+        // spool files are pruned on startup and before each print.
+        prune_stale_print_spools_in(
+            Path::new("/private/tmp"),
+            Duration::from_secs(24 * 60 * 60),
+        );
         let spool_path = PathBuf::from("/private/tmp").join(format!(
             "teacherpro-print-{}.pdf",
             uuid::Uuid::new_v4()
         ));
-        std::fs::copy(&target, &spool_path)
-            .map_err(|error| format!("Failed to spool print file: {error}"))?;
+        create_private_spool_copy(&target, &spool_path)?;
 
         let open_status = command_for("open")
             .args(["-a", "Preview"])
@@ -514,8 +538,6 @@ fn print_pdf_file_blocking(path: &str) -> Result<(), String> {
             .args([
                 "-NoProfile",
                 "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
                 "-Command",
                 print_script,
             ])
@@ -561,6 +583,63 @@ fn print_pdf_file_blocking(path: &str) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+/// Copy the PDF into a freshly created 0600 spool file. `std::fs::copy` would
+/// inherit the source file's permissions (often 0644) in world-readable /private/tmp.
+#[cfg(target_os = "macos")]
+fn create_private_spool_copy(source: &Path, spool_path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let mut input = std::fs::File::open(source)
+        .map_err(|error| format!("Failed to spool print file: {error}"))?;
+    let mut output = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(spool_path)
+        .map_err(|error| format!("Failed to spool print file: {error}"))?;
+    std::io::copy(&mut input, &mut output)
+        .map_err(|error| format!("Failed to spool print file: {error}"))?;
+    Ok(())
+}
+
+/// Remove stale TeacherPro print spool files from a temp directory. Only
+/// regular files matching `teacherpro-print-<uuid>.pdf` older than `max_age`
+/// are removed; failures are ignored (e.g. another user's sticky-bit file).
+#[cfg(any(target_os = "macos", test))]
+fn prune_stale_print_spools_in(dir: &Path, max_age: Duration) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let Some(id) = name
+            .strip_prefix("teacherpro-print-")
+            .and_then(|rest| rest.strip_suffix(".pdf"))
+        else {
+            continue;
+        };
+        if uuid::Uuid::parse_str(id).is_err() {
+            continue;
+        }
+        let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
+            continue;
+        };
+        if !meta.file_type().is_file() {
+            continue;
+        }
+        let is_stale = meta
+            .modified()
+            .ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age > max_age);
+        if is_stale {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 #[tauri::command]
@@ -692,6 +771,8 @@ pub fn run() {
             subject_db::subject_db_delete_file,
             subject_db::subject_db_query,
             subject_db::subject_db_delete,
+            subject_db::subject_db_cancel_scan,
+            ai::embeddings::ai_embed_download_cancel,
             ai::catalog::ai_catalog_info,
             ai::catalog::ai_effective_model,
             ai::engine::ai_engine_status,
@@ -725,6 +806,11 @@ pub fn run() {
         .manage(ai::AiState::new())
         .setup(|app| {
             migrate_legacy_app_data(app);
+            #[cfg(target_os = "macos")]
+            prune_stale_print_spools_in(
+                Path::new("/private/tmp"),
+                Duration::from_secs(24 * 60 * 60),
+            );
 
             // AI v3: register the app handle for subject_db (fastembed embeddings).
             subject_db::init_subject_db(app.handle());
@@ -744,7 +830,8 @@ pub fn run() {
 mod tests {
     use super::{
         contains_parent_dir, is_in_vault, is_in_vault_or_temp, is_openable_material,
-        path_below_root, validated_existing_path, validated_pdf_path,
+        path_below_root, prune_stale_print_spools_in, validated_existing_path,
+        validated_pdf_path,
     };
     use std::io::Write;
     use std::path::Path;
@@ -816,6 +903,37 @@ mod tests {
         assert!(validated_pdf_path(upper_path.to_str().unwrap()).is_ok());
         assert!(validated_pdf_path(txt_path.to_str().unwrap()).is_err());
         assert!(validated_pdf_path(dir.path().to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn stale_print_spools_are_pruned_without_touching_fresh_files() {
+        use std::time::{Duration, SystemTime};
+
+        let dir = tempfile::tempdir().expect("temp dir");
+        let stale = dir
+            .path()
+            .join(format!("teacherpro-print-{}.pdf", uuid::Uuid::new_v4()));
+        let fresh = dir
+            .path()
+            .join(format!("teacherpro-print-{}.pdf", uuid::Uuid::new_v4()));
+        let other = dir.path().join("teacherpro-print-not-a-uuid.pdf");
+        std::fs::write(&stale, b"old").expect("write stale");
+        std::fs::write(&fresh, b"new").expect("write fresh");
+        std::fs::write(&other, b"other").expect("write other");
+
+        let old_time = SystemTime::now() - Duration::from_secs(48 * 60 * 60);
+        let handle = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&stale)
+            .expect("open stale");
+        handle.set_modified(old_time).expect("set old mtime");
+        drop(handle);
+
+        prune_stale_print_spools_in(dir.path(), Duration::from_secs(24 * 60 * 60));
+
+        assert!(!stale.exists());
+        assert!(fresh.exists());
+        assert!(other.exists());
     }
 
     #[test]

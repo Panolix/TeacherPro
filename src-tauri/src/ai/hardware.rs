@@ -470,7 +470,7 @@ fn total_ram_gb() -> u32 {
         let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
         status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
         if unsafe { GlobalMemoryStatusEx(&mut status) } != 0 {
-            return (status.ullTotalPhys / (1024 * 1024 * 1024)) as u32;
+            return bytes_to_rounded_gib(status.ullTotalPhys);
         }
         0
     }
@@ -483,7 +483,7 @@ fn total_ram_gb() -> u32 {
             Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
                 .trim()
                 .parse::<u64>()
-                .map(|bytes| (bytes / (1024 * 1024 * 1024)) as u32)
+                .map(bytes_to_rounded_gib)
                 .unwrap_or(0),
             _ => 0,
         }
@@ -504,6 +504,14 @@ fn total_ram_gb() -> u32 {
         }
         0
     }
+}
+
+/// Convert a byte count to the nearest GiB. Truncating reports nominal 16 GB
+/// machines as 15 GB when firmware/kernel/iGPU reservations reduce the total
+/// slightly below 16 GiB, which can drop them below 16 GB model tiers.
+#[allow(dead_code)] // Used by the Windows/macOS RAM probes and unit tests.
+fn bytes_to_rounded_gib(bytes: u64) -> u32 {
+    ((bytes as f64) / (1024.0 * 1024.0 * 1024.0)).round() as u32
 }
 
 /// Convert `/proc/meminfo` MemTotal (KiB) to the nearest GiB. Truncating
@@ -561,6 +569,16 @@ mod tests {
         assert_eq!(kib_to_rounded_gib(16_252_928), 16); // 15.5 GiB -> nominal 16 GB
         assert_eq!(kib_to_rounded_gib(8_073_000), 8); // ~7.7 GiB -> nominal 8 GB
         assert_eq!(kib_to_rounded_gib(0), 0);
+    }
+
+    #[test]
+    fn rounds_bytes_to_nearest_gib() {
+        let gib = 1024_u64 * 1024 * 1024;
+        assert_eq!(bytes_to_rounded_gib(16 * gib), 16);
+        // 16 GB laptop with ~300 MB reserved for firmware/iGPU -> nominal 16 GB.
+        assert_eq!(bytes_to_rounded_gib(16 * gib - 300 * 1024 * 1024), 16);
+        assert_eq!(bytes_to_rounded_gib(8 * gib - 400 * 1024 * 1024), 8);
+        assert_eq!(bytes_to_rounded_gib(0), 0);
     }
 
     #[test]

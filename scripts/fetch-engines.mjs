@@ -162,6 +162,17 @@ async function fetchVariant(variantKey) {
     return;
   }
 
+  // Fail closed: an engine download must never be accepted without a pinned
+  // SHA-256 digest. Validate before downloading so a misconfigured release
+  // fails fast instead of fetching a large archive first.
+  const pinnedSha256 = typeof variant.sha256 === "string" ? variant.sha256.trim().toLowerCase() : "";
+  if (!/^[0-9a-f]{64}$/.test(pinnedSha256)) {
+    console.error(
+      `Missing or malformed pinned sha256 for ${variant.asset} in scripts/engine-config.json; refusing to fetch an unverified engine.`,
+    );
+    process.exit(1);
+  }
+
   if (!existsSync(enginesRoot)) mkdirSync(enginesRoot, { recursive: true });
   if (existsSync(destDir)) {
     // Pin changed (or a pre-marker cache): replace the old engine completely
@@ -176,12 +187,9 @@ async function fetchVariant(variantKey) {
   download(`${config.downloadBase}/${config.pin}/${variant.asset}`, assetPath);
 
   const actual = await sha256(assetPath);
-  if (variant.sha256 && actual !== variant.sha256) {
-    console.error(`SHA-256 mismatch for ${variant.asset}\n  expected ${variant.sha256}\n  actual   ${actual}`);
+  if (actual !== pinnedSha256) {
+    console.error(`SHA-256 mismatch for ${variant.asset}\n  expected ${pinnedSha256}\n  actual   ${actual}`);
     process.exit(1);
-  }
-  if (!variant.sha256) {
-    console.warn(`NOTE: no pinned sha256 for ${variant.asset}; computed ${actual} — commit it into engine-config.json`);
   }
 
   unpack(assetPath, destDir, variant.entry);

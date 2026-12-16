@@ -5,12 +5,12 @@ import { useAppStore, type LessonData } from "./store";
 
 const mocks = vi.hoisted(() => ({
   files: new Map<string, string>(), settings: new Map<string, unknown>(),
-  open: vi.fn(), ask: vi.fn(), invoke: vi.fn(),
+  open: vi.fn(), ask: vi.fn(), message: vi.fn(), invoke: vi.fn(),
   write: vi.fn(), rename: vi.fn(), copy: vi.fn(),
   beforeRead: null as null | ((path: string) => Promise<void>),
 }));
 const normalize = (path: string) => path.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open, ask: mocks.ask }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open, ask: mocks.ask, message: mocks.message }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("@tauri-apps/api/path", () => ({ join: async (...parts: string[]) => normalize(parts.join("/")) }));
 vi.mock("./i18n/translations", () => ({ t: (_language: string, key: string) => key }));
@@ -47,6 +47,7 @@ beforeEach(() => {
   mocks.files.set(pathA, JSON.stringify(lesson));
   mocks.open.mockResolvedValue("/vaultB");
   mocks.ask.mockResolvedValue(false);
+  mocks.message.mockResolvedValue("Ok");
   mocks.invoke.mockResolvedValue(undefined);
   mocks.write.mockImplementation(async (path: string, contents: string) => { mocks.files.set(normalize(path), contents); });
   mocks.rename.mockImplementation(async (from: string, to: string) => {
@@ -56,7 +57,6 @@ beforeEach(() => {
   });
   mocks.copy.mockImplementation(async (from: string, to: string) => { mocks.files.set(normalize(to), mocks.files.get(normalize(from))!); });
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
-  vi.stubGlobal("alert", vi.fn());
   useAppStore.setState({ ...useAppStore.getInitialState(),
     vaultPath: "/vaultA", activeFilePath: pathA, activeFileContent: lesson, refreshVault: async () => {},
   }, true);
@@ -98,7 +98,7 @@ describe("vault switching", () => {
     expect(useAppStore.getState().vaultPath).toBe("/vaultA");
     expect(useAppStore.getState().activeFilePath).toBe(pathA);
     expect(mocks.settings.get("vault")).toBeUndefined();
-    expect(globalThis.alert).toHaveBeenCalledOnce();
+    expect(mocks.message).toHaveBeenCalledOnce();
   });
 
   it("still applies saved uiSettings in initVault when saved vault registration fails", async () => {
@@ -340,7 +340,7 @@ describe("lesson file naming", () => {
     await useAppStore.getState().createVaultFolder("..");
     await useAppStore.getState().renameLesson("A.json", "bad:name");
     expect(mocks.files.has(pathA)).toBe(true);
-    expect(globalThis.alert).toHaveBeenCalledTimes(3);
+    expect(mocks.message).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -514,7 +514,11 @@ describe("document persistence", () => {
     expect(JSON.parse(mocks.files.get(lessonB)!).metadata.calendarOrder).toBe(1);
     expect(JSON.parse(mocks.files.get(lessonC)!).metadata.calendarOrder).toBe(0);
     // A was already at order 0 and must not be rewritten; B and C changed.
-    expect(mocks.write).toHaveBeenCalledTimes(2);
+    // Ignore the rolling document backups written before B and C are replaced.
+    const contentWrites = mocks.write.mock.calls.filter(
+      ([path]) => typeof path === "string" && !path.includes("/.teacherpro/document-backups/"),
+    );
+    expect(contentWrites).toHaveLength(2);
   });
 
   it("groups calendar order by local day for lessons created around local midnight", async () => {

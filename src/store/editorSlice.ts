@@ -123,11 +123,18 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
 
     try {
       const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
-      const sourcePath = await join(lessonPlansFolder, ...fileName.split("/").filter(Boolean));
+      const sourceSegments = fileName.split("/").filter(Boolean);
+      const sourceName = sourceSegments[sourceSegments.length - 1] ?? fileName;
+      const parentSegments = sourceSegments.slice(0, -1);
+      const sourcePath = await join(lessonPlansFolder, ...sourceSegments);
+      const destinationFolder =
+        parentSegments.length > 0
+          ? await join(lessonPlansFolder, ...parentSegments)
+          : lessonPlansFolder;
 
-      const stem = fileName.replace(/\.json$/i, "");
+      const stem = sourceName.replace(/\.json$/i, "");
       const duplicateBaseName = `${stem} (Copy).json`;
-      const destinationPath = await ensureUniqueTargetPath(lessonPlansFolder, duplicateBaseName);
+      const destinationPath = await ensureUniqueTargetPath(destinationFolder, duplicateBaseName);
       const duplicatedFileName =
         relativePathWithin(destinationPath, lessonPlansFolder) ?? extractBaseName(destinationPath);
 

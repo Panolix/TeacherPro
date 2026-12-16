@@ -2,7 +2,7 @@
 //!
 //! One database per vault: `<vault>/SubjectDBs/index.db`.
 //! - `chunks`: metadata + text (hierarchical: subject/grade/topic)
-//! - `vecs`: L2-normalized f32 blob (1024-dim bge-m3) — brute-force cosine in Rust
+//! - `vecs`: L2-normalized f32 blob (768-dim Granite Embedding R2) — brute-force cosine in Rust
 //! - `fts`: FTS5 keyword index for hybrid retrieval
 //!
 //! Replaces the per-topic chunks.json stores. Existing chunk folders are NOT
@@ -728,6 +728,29 @@ mod tests {
         );
         assert_eq!(
             dense_search(&conn, "English", None, None, None, &[1.0, 0.0], 5)
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn read_only_connections_can_run_dense_and_fts_queries() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = dir.path().to_str().unwrap();
+        {
+            let conn = open(vault).unwrap();
+            insert(&conn, "Grammar", "lesson.pdf", "vocabulary", "hash-one");
+        }
+        let conn = open_read_only(vault).unwrap();
+        assert_eq!(
+            dense_search(&conn, "English", None, None, None, &[1.0, 0.0], 5)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            fts_search(&conn, "English", None, None, None, "vocabulary", 5)
                 .unwrap()
                 .len(),
             1

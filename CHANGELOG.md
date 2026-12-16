@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.16.1] - 2026-12-16
+
+### Fixed
+- **Security and privacy:** escaped `font-family` values in lesson preview HTML so quotes cannot break out of the inline `style` attribute; macOS print spool copies are created with `0600` permissions and stale `teacherpro-print-<uuid>.pdf` files older than 24 h are pruned on startup and before printing; removed the unnecessary `-ExecutionPolicy Bypass` flag from Windows PowerShell printing; canonicalized validated paths before passing them to OS open/print/reveal commands (stripping Windows `\\?\`/UNC verbatim prefixes); permanently deleting a trash entry now validates its relative path against traversal (`..`, `.`, NUL, backslashes, Windows drive prefixes, trailing dot/space) while still allowing Unix-legal material names.
+- **Local AI:** `ai_generate_text_v2` is now an async cancellable `reqwest` request registered in `stream_cancels` (like chat/structured), freed on cancellation and visible to `ai_benchmark`'s busy check; the editor passes a request id and cancels in-flight rewrite/translate requests on unmount. Loopback ureq agents set `.redirects(0)` while download agents keep redirect support. Windows and macOS RAM probes round bytes to the nearest GiB (`bytes_to_rounded_gib`) so nominal 16 GB machines keep 16 GB tiers. `ai_reranker_download_cancel` advances the job generation so late progress cannot overwrite `cancelled`. Initial Granite embedding-model downloads now pass a cancellation flag with generation-gated progress events and a new `ai_embed_download_cancel` command.
+- **AI downloads:** Windows `finalize_part_file` uses `MoveFileExW(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)` instead of deleting the destination before rename.
+- **Subject DB and RAG:** `subject_db_query` uses `open_read_only`; scan discovery, resets, document checks, replacements and retention run on the blocking pool; OCR checks cooperative cancellation between pages and emits `subject-db-progress` events with `phase: "ocr"` and page counts; scans, embedding batches and embedding-model downloads can be cancelled via `subject_db_cancel_scan`, and cancelled scans stop processing remaining files while preserving existing rows.
+- **Store and UI:** `reorderCalendarLessons` creates rolling document backups before overwriting lessons; `duplicateLesson` resolves nested lessons to their own parent folder and passes a plain basename to `ensureUniqueTargetPath`; `alertT` uses native plugin-dialog `message()` instead of blocking `window.alert()`; `logDebug` event ids use a monotonic counter; `t()` substitutes placeholder values literally so `$&`/`$1`/`$'`/`$$` in error text are preserved; `SubjectDbManager` shows OCR page progress, a Cancel button for scans/embedding downloads, and localized chunk counts.
+- **Build and CI:** `fetch-engines.mjs` fails closed before downloading when the pinned SHA-256 is missing or malformed; ESLint additionally covers `scripts/**/*.mjs`, `vite.config.ts`, and `eslint.config.js` (Node globals); `npm run lint` lints those paths too.
+- **Hygiene:** removed redundant re-canonicalization of the registered vault root in `validated_vault_path`; updated stale bge-m3/`selected_model` comments; documented deferred items and watch items in `docs/AUDIT_FOLLOWUPS.md`.
+
+### Changed
+- `Editor`, `MindmapView`, and the read-only `MindmapPreview` are loaded with `React.lazy`/`Suspense`; removed the manual Rollup vendor chunk map that was merging React and Vite's preload helper into eagerly loaded vendor chunks, reducing the initial eager JS bundle from about 1.16 MB to about 0.57 MB (minified).
+- Added regression tests for preview escaping, literal placeholder substitution, nested lesson duplication, calendar reorder backups, trash relative-path validation, rounded byte-to-GiB conversion, reranker cancel generation handling, stale print spool pruning, and read-only SQLite dense/FTS queries.
+
 ## [2.16.0] - 2026-12-14
 
 ### Added

@@ -1,5 +1,5 @@
 import { join } from "@tauri-apps/api/path";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "@tauri-apps/plugin-dialog";
 import { exists, mkdir, readTextFile } from "@tauri-apps/plugin-fs";
 import { load } from "@tauri-apps/plugin-store";
 import { t } from "../i18n/translations";
@@ -310,7 +310,9 @@ export function tr(key: string, params?: Record<string, string | number>): strin
 }
 
 export function alertT(key: string, params?: Record<string, string | number>): void {
-  alert(tr(key, params));
+  void message(tr(key, params), { title: "TeacherPro", kind: "warning" }).catch((error) => {
+    console.error("Failed to show alert dialog:", error);
+  });
 }
 
 /**

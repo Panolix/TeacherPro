@@ -18,7 +18,9 @@ export function t(lang: string, key: string, params?: Record<string, string | nu
   let result = String(value);
   if (params) {
     for (const [k, v] of Object.entries(params)) {
-      result = result.replace(new RegExp(`\\{\\{${k}\\}\\}`, "g"), String(v));
+      // split/join avoids String.replace replacement-pattern expansion
+      // ($&, $1, $', $$) in user-provided values such as error messages.
+      result = result.split(`{{${k}}}`).join(String(v));
     }
   }
   return result;

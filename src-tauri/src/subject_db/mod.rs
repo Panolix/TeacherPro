@@ -7,12 +7,20 @@ use crate::ai::{embeddings, reranker};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Emitter;
 use tauri_plugin_fs::FsExt;
 
 // Serialize scans and deletes so an import cannot restore rows after deletion.
 static WRITE_LOCK: std::sync::LazyLock<tokio::sync::Mutex<()>> =
     std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
+
+// Cooperative cancellation flag for the active scan/import (OCR + embedding).
+static SCAN_CANCEL: AtomicBool = AtomicBool::new(false);
+
+fn scan_cancelled() -> bool {
+    SCAN_CANCEL.load(Ordering::Relaxed)
+}
 
 /// Release the global embedder lock between small batches so interactive chat
 /// retrieval can interleave while a long PDF is still being embedded.
@@ -344,28 +352,39 @@ pub async fn subject_db_scan_import(
     vault_path: String,
 ) -> Result<ImportResult, String> {
     let _write_guard = WRITE_LOCK.lock().await;
-    let vault_path = crate::validated_vault_path(&vault_path)?
-        .to_string_lossy()
-        .to_string();
-    let db_dir = subject_db_dir_checked(&vault_path)?;
-
+    SCAN_CANCEL.store(false, Ordering::Relaxed);
     init_subject_db(&app);
+
+    // Directory discovery + SQLite reset run on the blocking pool: they can
+    // block while another connection writes or on slow/network vault drives.
+    let (vault_path, documents, seen) = crate::ai::client::run_blocking(move || {
+        let vault_path = crate::validated_vault_path(&vault_path)?
+            .to_string_lossy()
+            .to_string();
+        let db_dir = subject_db_dir_checked(&vault_path)?;
+
+        // Discover everything before modifying the index: incomplete directory
+        // listings must never be mistaken for deleted documents.
+        let documents = scan::collect_documents(&vault_path, &db_dir)?;
+        let seen: HashSet<String> = documents.iter().map(|doc|
+            store_sqlite::document_key(&doc.meta.subject, &doc.meta.grade, &doc.meta.topic, &doc.filename)
+        ).collect();
+        {
+            let conn = store_sqlite::open(&vault_path)?;
+            store_sqlite::reset_if_embedder_changed(&conn, embeddings::EMBEDDER_ID)?;
+        }
+        Ok((vault_path, documents, seen))
+    })
+    .await?;
 
     let mut total_chunks = 0usize;
     let mut processed_files = 0usize;
     let mut errors: Vec<String> = Vec::new();
 
-    // Discover everything before modifying the index: incomplete directory
-    // listings must never be mistaken for deleted documents.
-    let documents = scan::collect_documents(&vault_path, &db_dir)?;
-    let seen: HashSet<String> = documents.iter().map(|doc|
-        store_sqlite::document_key(&doc.meta.subject, &doc.meta.grade, &doc.meta.topic, &doc.filename)
-    ).collect();
-    {
-        let conn = store_sqlite::open(&vault_path)?;
-        store_sqlite::reset_if_embedder_changed(&conn, embeddings::EMBEDDER_ID)?;
-    }
     for doc in documents {
+        if scan_cancelled() {
+            break;
+        }
         let _ = app.emit("subject-db-progress", serde_json::json!({
             "phase": "file", "filename": &doc.filename,
             "subject": &doc.meta.subject, "grade": &doc.meta.grade, "topic": &doc.meta.topic,
@@ -376,12 +395,17 @@ pub async fn subject_db_scan_import(
                 processed_files += 1;
             }
             Ok(None) => {},
+            Err(e) if e == "cancelled" => break,
             Err(e) => errors.push(format!("{}: {e}", doc.filename)),
         }
     }
     {
-        let conn = store_sqlite::open(&vault_path)?;
-        store_sqlite::retain_documents(&conn, &seen)?;
+        let vault_path_final = vault_path.clone();
+        crate::ai::client::run_blocking(move || {
+            let conn = store_sqlite::open(&vault_path_final)?;
+            store_sqlite::retain_documents(&conn, &seen)
+        })
+        .await?;
     }
     Ok(ImportResult { total_chunks, processed_files, errors })
 }
@@ -393,16 +417,51 @@ async fn process_and_embed_pdf(
     meta: &FolderMeta,
     vault_path: &str,
 ) -> Result<Option<usize>, String> {
+    if scan_cancelled() {
+        return Err("cancelled".to_string());
+    }
     let path = checked_db_target(vault_path, path)?;
     let file_for_hash = path.clone();
     let fingerprint = crate::ai::client::run_blocking(move || scan::fingerprint(&file_for_hash)).await?;
+    if scan_cancelled() {
+        return Err("cancelled".to_string());
+    }
     {
-        let conn = store_sqlite::open(vault_path)?;
+        let vault_for_check = vault_path.to_string();
         let key = store_sqlite::document_key(&meta.subject, &meta.grade, &meta.topic, filename);
-        if store_sqlite::document_unchanged(&conn, &key, &fingerprint)? { return Ok(None); }
+        let fingerprint_for_check = fingerprint.clone();
+        let unchanged = crate::ai::client::run_blocking(move || {
+            let conn = store_sqlite::open(&vault_for_check)?;
+            store_sqlite::document_unchanged(&conn, &key, &fingerprint_for_check)
+        })
+        .await?;
+        if unchanged { return Ok(None); }
+    }
+    if scan_cancelled() {
+        return Err("cancelled".to_string());
     }
     let file_for_extract = path.clone();
-    let pages = crate::ai::client::run_blocking(move || pdf::extract_text_from_pdf(&file_for_extract)).await?;
+    let filename_for_ocr = filename.to_string();
+    let pages = crate::ai::client::run_blocking(move || {
+        pdf::extract_text_from_pdf(
+            &file_for_extract,
+            &mut |page, total_pages| {
+                if let Some(app) = APP_HANDLE.get() {
+                    let _ = app.emit("subject-db-progress", serde_json::json!({
+                        "phase": "ocr",
+                        "filename": &filename_for_ocr,
+                        "page": page,
+                        "totalPages": total_pages,
+                    }));
+                }
+            },
+            &|| scan_cancelled(),
+        )
+    })
+    .await?;
+    if scan_cancelled() {
+        return Err("cancelled".to_string());
+    }
     let total_text: usize = pages.iter().map(|p| p.text.len()).sum();
     if total_text < 10 {
         return Err("no text content (scanned PDF?)".to_string());
@@ -413,31 +472,48 @@ async fn process_and_embed_pdf(
         // The replacement PDF yielded no indexable chunks: remove any stale
         // chunks/vectors from the previous version of this file and record
         // the new fingerprint so the next scan can skip it.
-        let conn = store_sqlite::open(vault_path)?;
-        store_sqlite::replace_document(
-            &conn,
-            &meta.subject,
-            &meta.grade,
-            &meta.topic,
-            filename,
-            &[],
-            &fingerprint,
-        )?;
+        let vault_for_empty = vault_path.to_string();
+        let subject = meta.subject.clone();
+        let grade = meta.grade.clone();
+        let topic = meta.topic.clone();
+        let filename_owned = filename.to_string();
+        crate::ai::client::run_blocking(move || {
+            let conn = store_sqlite::open(&vault_for_empty)?;
+            store_sqlite::replace_document(
+                &conn,
+                &subject,
+                &grade,
+                &topic,
+                &filename_owned,
+                &[],
+                &fingerprint,
+            )
+        })
+        .await?;
         return Ok(None);
     }
     let texts: Vec<String> = chunks.iter().map(|c| c.text.clone()).collect();
 
+    if scan_cancelled() {
+        return Err("cancelled".to_string());
+    }
     let app = APP_HANDLE
         .get()
         .ok_or("App handle not initialized")?;
-    // First call may download ~570 MB + build the ONNX session — must not
-    // block the async runtime, so run it on the blocking pool.
+    // First call may download the embedding model + build the ONNX session —
+    // must not block the async runtime, so run it on the blocking pool.
     crate::ai::client::run_blocking(|| {
         embeddings::ensure_embedder(app)
     }).await?;
+    if scan_cancelled() {
+        return Err("cancelled".to_string());
+    }
 
     let mut vectors: Vec<Vec<f32>> = Vec::with_capacity(texts.len());
     for batch in texts.chunks(EMBED_BATCH_SIZE) {
+        if scan_cancelled() {
+            return Err("cancelled".to_string());
+        }
         let batch = batch.to_vec();
         vectors.extend(
             crate::ai::client::run_blocking(move || embeddings::embed_texts(&batch)).await?,
@@ -458,23 +534,33 @@ async fn process_and_embed_pdf(
         })
         .collect();
 
+    if scan_cancelled() {
+        return Err("cancelled".to_string());
+    }
     let count = rows.len();
     let file_for_final_hash = path.clone();
     if crate::ai::client::run_blocking(move || scan::fingerprint(&file_for_final_hash)).await? != fingerprint {
         return Err("PDF changed during import; scan again.".into());
     }
-    // SQLite write happens here (short, non-async scope — Connection never
-    // crosses an await point).
-    let conn = store_sqlite::open(vault_path)?;
-    store_sqlite::replace_document(
-        &conn,
-        &meta.subject,
-        &meta.grade,
-        &meta.topic,
-        filename,
-        &rows,
-        &fingerprint,
-    )?;
+    // SQLite write runs on the blocking pool; Connection never crosses an await.
+    let vault_for_write = vault_path.to_string();
+    let subject = meta.subject.clone();
+    let grade = meta.grade.clone();
+    let topic = meta.topic.clone();
+    let filename_owned = filename.to_string();
+    crate::ai::client::run_blocking(move || {
+        let conn = store_sqlite::open(&vault_for_write)?;
+        store_sqlite::replace_document(
+            &conn,
+            &subject,
+            &grade,
+            &topic,
+            &filename_owned,
+            &rows,
+            &fingerprint,
+        )
+    })
+    .await?;
     Ok(Some(count))
 }
 
@@ -667,9 +753,17 @@ pub async fn subject_db_query(
     // blocking pool: a busy subject index would otherwise stall the async
     // worker thread, and `Connection` must not be held across `.await`.
     let app = APP_HANDLE.get().ok_or("App handle not initialized")?;
-    // First call may download ~570 MB + build the ONNX session — must not
-    // block the async runtime, so run it on the blocking pool.
-    crate::ai::client::run_blocking(|| embeddings::ensure_embedder(app)).await?;
+    // First call may download the embedding model + build the ONNX session —
+    // must not block the async runtime, so run it on the blocking pool.
+    crate::ai::client::run_blocking(|| embeddings::ensure_embedder(app))
+        .await
+        .map_err(|error| {
+            if error == "cancelled" {
+                "Embedding model download was cancelled.".to_string()
+            } else {
+                error
+            }
+        })?;
 
     let q = query.clone();
     let query_emb = crate::ai::client::run_blocking(move || embeddings::embed_texts(&[q]))
@@ -682,7 +776,9 @@ pub async fn subject_db_query(
 
     let fts_query = query.clone();
     let (dense, fts) = crate::ai::client::run_blocking(move || {
-        let conn = store_sqlite::open(&vault_path)?;
+        // Queries only read; avoid creating the index file/schema or requiring
+        // write access during retrieval.
+        let conn = store_sqlite::open_read_only(&vault_path)?;
         store_sqlite::assert_embedder(&conn, embeddings::EMBEDDER_ID)?;
         let dense = store_sqlite::dense_search(
             &conn,
@@ -733,6 +829,14 @@ pub async fn subject_db_query(
             score: s.score,
         })
         .collect())
+}
+
+/// Request cooperative cancellation of the running scan/import (OCR pages,
+/// embedding batches, and the embedding-model download).
+#[tauri::command]
+pub fn subject_db_cancel_scan(app: tauri::AppHandle) {
+    SCAN_CANCEL.store(true, Ordering::Relaxed);
+    let _ = embeddings::cancel_embed_model_download(&app);
 }
 
 // ── subject_db_delete ────────────────────────────────────────

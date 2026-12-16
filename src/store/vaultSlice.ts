@@ -15,6 +15,7 @@ import {
   findTrashManifestEntry,
   isTrashEntryExpired,
   isValidRelativeVaultPath,
+  isValidTrashRelativePath,
   removeTrashManifestEntry,
   stripTrashEntryName,
   TRASH_SECTIONS,
@@ -645,6 +646,10 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
     if (!vaultPath) return;
 
     try {
+      if (!isValidTrashRelativePath(relativePath)) {
+        alertT("alerts.deleteTrashInvalid");
+        return;
+      }
       const pathSegments = relativePath.split("/").filter(Boolean);
       const trashTargetPath = await join(vaultPath, "Trash", ...pathSegments);
       await remove(trashTargetPath, isDirectory ? { recursive: true } : undefined);

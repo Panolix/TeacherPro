@@ -7,6 +7,7 @@ import {
 import type { AppSlice, DebugEventEntry, RecentItem, UiSlice } from "./types";
 
 const RECENT_TYPES: ReadonlySet<string> = new Set(["lesson", "mindmap"]);
+let nextDebugEventId = 1;
 
 function parseStoredRecents(raw: string | null): RecentItem[] {
   if (!raw) return [];
@@ -159,7 +160,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
     }
 
     const entry: DebugEventEntry = {
-      id: Date.now() + Math.floor(Math.random() * 1000),
+      id: nextDebugEventId++,
       timestamp: new Date().toLocaleTimeString(),
       source,
       action,

@@ -11,6 +11,29 @@ export function isValidRelativeVaultPath(relativePath: string): boolean {
 export const TRASH_SECTIONS = ["Lesson Plans", "Mindmaps", "Materials"] as const;
 export type TrashSection = (typeof TRASH_SECTIONS)[number];
 
+/**
+ * Traversal-safe validation for a path relative to `<vault>/Trash`:
+ * `<section>/<entry>`. Rejects `.`/`..`, NUL, Windows separators and drive
+ * prefixes while still allowing characters that are legal in material names
+ * on Unix (e.g. a colon), so such trash entries remain deletable.
+ */
+export function isValidTrashRelativePath(relativePath: string): boolean {
+  const segments = relativePath.split("/").filter(Boolean);
+  if (segments.length !== 2) return false;
+  if (!isTrashSection(segments[0])) return false;
+  return segments.every(
+    (segment) =>
+      segment.length > 0 &&
+      segment !== "." &&
+      segment !== ".." &&
+      !segment.includes("\0") &&
+      !segment.includes("\\") &&
+      !/^[a-zA-Z]:/.test(segment) &&
+      !segment.endsWith(".") &&
+      !segment.endsWith(" "),
+  );
+}
+
 export interface TrashManifestEntry {
   trashName: string;
   section: TrashSection;

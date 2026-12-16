@@ -10,7 +10,10 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => {}) }));
 vi.mock("@tauri-apps/api/path", () => ({
   join: vi.fn(async (...parts: string[]) => parts.join("/").replace(/\/+/g, "/")),
 }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(async () => true) }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  ask: vi.fn(async () => true),
+  message: vi.fn(async () => "Ok"),
+}));
 vi.mock("@tauri-apps/plugin-fs", () => ({
   exists: vi.fn(async (p: string) => mocks.files.has(p)),
   readTextFile: vi.fn(async (p: string) => {
@@ -199,6 +202,9 @@ describe("calendarSlice reducers", () => {
     expect(JSON.parse(mocks.files.get(lessonA)!).metadata.calendarOrder).toBe(1);
     expect(store.getState().activeFileContent?.metadata.calendarOrder).toBe(0);
     expect(refreshVault).toHaveBeenCalledTimes(1);
+    expect(
+      [...mocks.files.keys()].some((p) => p.includes("/.teacherpro/document-backups/")),
+    ).toBe(true);
   });
 
   it("reads and writes reordered lessons inside the serialized document queue", async () => {
@@ -237,6 +243,29 @@ describe("calendarSlice reducers", () => {
     const saved = JSON.parse(mocks.files.get(lessonA)!);
     expect(saved.metadata.calendarOrder).toBe(0);
     expect(saved.notes).toBe("newer autosave");
+  });
+});
+
+describe("editorSlice duplicateLesson", () => {
+  it("keeps subfolder-qualified lessons in their folder and suffixes collisions", async () => {
+    const sourcePath = "/vault/Lesson Plans/Math/Algebra.json";
+    mocks.files.set(
+      sourcePath,
+      JSON.stringify({ version: 1, metadata: { topic: "Algebra", createdAt: "t" }, content: {} }),
+    );
+    const refreshVault = vi.fn(async () => {});
+    const store = create<EditorSlice & Pick<AppState, "vaultPath" | "currentView" | "refreshVault">>()((set, get, api) => ({
+      vaultPath: "/vault",
+      currentView: "calendar",
+      refreshVault,
+      ...createEditorSlice(set as never, get as never, api as never),
+    }));
+
+    await store.getState().duplicateLesson("Math/Algebra.json");
+    expect(mocks.files.has("/vault/Lesson Plans/Math/Algebra (Copy).json")).toBe(true);
+
+    await store.getState().duplicateLesson("Math/Algebra.json");
+    expect(mocks.files.has("/vault/Lesson Plans/Math/Algebra (Copy)-1.json")).toBe(true);
   });
 });
 

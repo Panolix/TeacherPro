@@ -156,6 +156,7 @@ export const createCalendarSlice: AppSlice<CalendarSlice> = (set, get) => ({
             // Nothing to persist; still update the in-memory index below.
             return updated;
           }
+          await backupDocumentBeforeWrite(vaultPath, filePath);
           await writeTextFileAtomic(filePath, JSON.stringify(updated, null, 2));
           return updated;
         });

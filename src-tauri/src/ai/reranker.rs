@@ -475,8 +475,12 @@ pub fn ai_reranker_download_start(app: tauri::AppHandle) -> Result<RerankerStatu
 #[tauri::command]
 pub fn ai_reranker_download_cancel() -> Result<(), String> {
     let mut job = lock_unpoisoned(&RERANK_JOB);
-    job.cancel.store(true, Ordering::Relaxed);
     if matches!(job.state.as_str(), "queued" | "downloading" | "verifying") {
+        job.cancel.store(true, Ordering::Relaxed);
+        // Advance the generation so in-flight chunk/verifying callbacks from
+        // the cancelled worker can no longer overwrite the terminal state
+        // back to "downloading".
+        job.generation = job.generation.wrapping_add(1);
         job.state = "cancelled".to_string();
     }
     Ok(())
@@ -545,6 +549,39 @@ mod tests {
             },
             score,
         }
+    }
+
+    #[test]
+    fn cancel_advances_generation_and_blocks_stale_progress() {
+        {
+            let mut job = lock_unpoisoned(&RERANK_JOB);
+            job.generation = 7;
+            job.state = "downloading".to_string();
+            job.received = 100;
+            job.total = RERANKER_TOTAL_BYTES;
+            job.error = None;
+            job.cancel = Arc::new(AtomicBool::new(false));
+        }
+
+        ai_reranker_download_cancel().expect("cancel");
+        {
+            let job = lock_unpoisoned(&RERANK_JOB);
+            assert_eq!(job.state, "cancelled");
+            assert_eq!(job.generation, 8);
+            assert!(job.cancel.load(Ordering::Relaxed));
+        }
+
+        // A late chunk callback from the cancelled worker must be ignored.
+        assert!(!set_job_progress_for_generation(
+            7,
+            "downloading",
+            200,
+            RERANKER_TOTAL_BYTES,
+            None,
+        ));
+        let job = lock_unpoisoned(&RERANK_JOB);
+        assert_eq!(job.state, "cancelled");
+        assert_eq!(job.received, 100);
     }
 
     #[test]

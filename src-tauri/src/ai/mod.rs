@@ -25,7 +25,8 @@ pub struct AiState {
     pub start_lock: Mutex<()>,
     pub downloads: Mutex<HashMap<String, DownloadJob>>,
     pub stream_cancels: Mutex<HashMap<String, Arc<stream::Cancellation>>>,
-    /// User-chosen default model ("Use" in settings); session-scoped until P2 persists it.
+    /// User-chosen default model ("Use" in settings); persisted by the frontend
+    /// UI settings and restored on startup via `ai_set_selected_model`.
     pub selected_model: Mutex<Option<String>>,
 }
 

@@ -7,7 +7,8 @@
 //! never bundled, never a separate process, never touches the GPU.
 
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use fastembed::{InitOptionsUserDefined, TextEmbedding, TokenizerFiles, UserDefinedEmbeddingModel};
@@ -70,7 +71,42 @@ struct EmbedModelDownloadEvent {
     error: Option<String>,
 }
 
-fn emit_progress(app: &tauri::AppHandle, file: &str, state: &str, received: u64, total: u64) {
+struct EmbedDownloadJobState {
+    active: bool,
+    generation: u64,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Default for EmbedDownloadJobState {
+    fn default() -> Self {
+        Self {
+            active: false,
+            generation: 0,
+            cancel: Arc::new(AtomicBool::new(false)),
+        }
+    }
+}
+
+static EMBED_DOWNLOAD_JOB: LazyLock<Mutex<EmbedDownloadJobState>> =
+    LazyLock::new(|| Mutex::new(EmbedDownloadJobState::default()));
+
+/// Emit a progress event only while `generation` still identifies the active
+/// download. Holding the job lock across the check + emit guarantees a
+/// cancelled worker cannot publish a "downloading" event after the cancel
+/// command's terminal "cancelled" event.
+fn emit_progress_for_generation(
+    app: &tauri::AppHandle,
+    generation: u64,
+    file: &str,
+    state: &str,
+    received: u64,
+    total: u64,
+    error: Option<&str>,
+) -> bool {
+    let job = lock_unpoisoned(&EMBED_DOWNLOAD_JOB);
+    if !job.active || job.generation != generation {
+        return false;
+    }
     let _ = app.emit(
         "embed-model-download",
         EmbedModelDownloadEvent {
@@ -78,22 +114,51 @@ fn emit_progress(app: &tauri::AppHandle, file: &str, state: &str, received: u64,
             state: state.to_string(),
             received,
             total,
-            error: None,
+            error: error.map(str::to_string),
         },
     );
+    true
 }
 
-fn emit_failed(app: &tauri::AppHandle, file: &str, error: &str) {
-    let _ = app.emit(
-        "embed-model-download",
-        EmbedModelDownloadEvent {
-            file: file.to_string(),
-            state: "failed".to_string(),
-            received: 0,
-            total: 0,
-            error: Some(error.to_string()),
-        },
-    );
+fn finish_download_job(generation: u64) {
+    let mut job = lock_unpoisoned(&EMBED_DOWNLOAD_JOB);
+    if job.generation == generation {
+        job.active = false;
+    }
+}
+
+/// Cancel an in-flight embedding-model download. Advances the generation so
+/// any late progress callback from the worker is ignored.
+pub fn cancel_embed_model_download(app: &tauri::AppHandle) -> Result<(), String> {
+    let cancelled = {
+        let mut job = lock_unpoisoned(&EMBED_DOWNLOAD_JOB);
+        if !job.active {
+            false
+        } else {
+            job.cancel.store(true, Ordering::Relaxed);
+            job.generation = job.generation.wrapping_add(1);
+            job.active = false;
+            true
+        }
+    };
+    if cancelled {
+        let _ = app.emit(
+            "embed-model-download",
+            EmbedModelDownloadEvent {
+                file: String::new(),
+                state: "cancelled".to_string(),
+                received: 0,
+                total: 0,
+                error: None,
+            },
+        );
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn ai_embed_download_cancel(app: tauri::AppHandle) -> Result<(), String> {
+    cancel_embed_model_download(&app)
 }
 
 const EMB_DL_EMIT_EVERY: u64 = 5 * 1024 * 1024; // throttle progress events to ~5 MB steps
@@ -113,6 +178,8 @@ fn download_if_missing(
     url: &str,
     sha: &str,
     dest: &Path,
+    cancel: &AtomicBool,
+    generation: u64,
 ) -> Result<(), String> {
     if dest.is_file() {
         return Ok(());
@@ -132,29 +199,49 @@ fn download_if_missing(
             part: &part,
             dest,
             sha,
-            cancel: None,
+            cancel: Some(cancel),
         },
         |received, total| {
             let should_emit = match last_emit {
                 None => true,
                 Some(prev) => received.saturating_sub(prev) >= EMB_DL_EMIT_EVERY,
             };
-            if should_emit {
+            if should_emit
+                && emit_progress_for_generation(
+                    app,
+                    generation,
+                    &file_label,
+                    "downloading",
+                    received,
+                    total,
+                    None,
+                )
+            {
                 last_emit = Some(received);
-                emit_progress(app, &file_label, "downloading", received, total);
             }
         },
-        || emit_progress(app, &file_label, "verifying", 0, 0),
+        || {
+            emit_progress_for_generation(app, generation, &file_label, "verifying", 0, 0, None);
+        },
     );
 
     match result {
         Ok(()) => {
-            emit_progress(app, &file_label, "completed", 0, 0);
+            emit_progress_for_generation(app, generation, &file_label, "completed", 0, 0, None);
             Ok(())
         }
+        Err(msg) if msg == "cancelled" => Err(msg),
         Err(msg) => {
             let formatted = format!("Embedding-model download failed for {file_label}: {msg}");
-            emit_failed(app, &file_label, &formatted);
+            emit_progress_for_generation(
+                app,
+                generation,
+                &file_label,
+                "failed",
+                0,
+                0,
+                Some(&formatted),
+            );
             Err(formatted)
         }
     }
@@ -229,21 +316,50 @@ pub fn ensure_embedder(app: &tauri::AppHandle) -> Result<(), String> {
     let special_tokens_path = dir.join("special_tokens_map.json");
     let config_path = dir.join("config.json");
 
-    download_if_missing(app, ONNX_URL, ONNX_SHA, &onnx_path)?;
-    download_if_missing(app, TOKENIZER_URL, TOKENIZER_SHA, &tokenizer_path)?;
-    download_if_missing(
-        app,
-        TOKENIZER_CONFIG_URL,
-        TOKENIZER_CONFIG_SHA,
+    let needs_download = [
+        &onnx_path,
+        &tokenizer_path,
         &tokenizer_config_path,
-    )?;
-    download_if_missing(
-        app,
-        SPECIAL_TOKENS_URL,
-        SPECIAL_TOKENS_SHA,
         &special_tokens_path,
-    )?;
-    download_if_missing(app, CONFIG_URL, CONFIG_SHA, &config_path)?;
+        &config_path,
+    ]
+    .iter()
+    .any(|path| !path.is_file());
+
+    if needs_download {
+        let (cancel, generation) = {
+            let mut job = lock_unpoisoned(&EMBED_DOWNLOAD_JOB);
+            job.generation = job.generation.wrapping_add(1);
+            let cancel = Arc::new(AtomicBool::new(false));
+            job.cancel = cancel.clone();
+            job.active = true;
+            (cancel, job.generation)
+        };
+        let download_result = (|| -> Result<(), String> {
+            download_if_missing(app, ONNX_URL, ONNX_SHA, &onnx_path, &cancel, generation)?;
+            download_if_missing(app, TOKENIZER_URL, TOKENIZER_SHA, &tokenizer_path, &cancel, generation)?;
+            download_if_missing(
+                app,
+                TOKENIZER_CONFIG_URL,
+                TOKENIZER_CONFIG_SHA,
+                &tokenizer_config_path,
+                &cancel,
+                generation,
+            )?;
+            download_if_missing(
+                app,
+                SPECIAL_TOKENS_URL,
+                SPECIAL_TOKENS_SHA,
+                &special_tokens_path,
+                &cancel,
+                generation,
+            )?;
+            download_if_missing(app, CONFIG_URL, CONFIG_SHA, &config_path, &cancel, generation)?;
+            Ok(())
+        })();
+        finish_download_job(generation);
+        download_result?;
+    }
 
     let tokenizer_files = TokenizerFiles {
         tokenizer_file: std::fs::read(&tokenizer_path).map_err(|e| e.to_string())?,

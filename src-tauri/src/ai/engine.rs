@@ -28,6 +28,7 @@ const HEALTH_POLL_INTERVAL: Duration = Duration::from_millis(300);
 
 static WARMUP_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::AgentBuilder::new()
+        .redirects(0)
         .timeout_connect(Duration::from_secs(5))
         .timeout_read(Duration::from_secs(30))
         .timeout(Duration::from_secs(35))
@@ -36,6 +37,7 @@ static WARMUP_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
 
 static HEALTH_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::AgentBuilder::new()
+        .redirects(0)
         .timeout_connect(Duration::from_secs(2))
         .timeout(Duration::from_secs(2))
         .build()

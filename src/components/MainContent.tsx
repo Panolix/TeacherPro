@@ -1,14 +1,21 @@
+import { lazy, Suspense } from "react";
 import { FolderOpen } from "lucide-react";
 import { useAppStore } from "../store";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
-import { Editor } from "./Editor";
 import { CalendarView } from "./CalendarView";
-import { MindmapView } from "./MindmapView";
 import { TopBar } from "./TopBar";
 import { StatusBar } from "./StatusBar";
 import { Button } from "./ui/Button";
 import { lessonDocumentKey } from "../utils/lessonIdentity";
+
+// Editor (TipTap) and MindmapView (React Flow + PDF export) are heavy and
+// only needed once the user opens a lesson or the mindmap view. Keeping them
+// as lazy chunks keeps them out of the initial entry bundle.
+const Editor = lazy(() => import("./Editor").then((m) => ({ default: m.Editor })));
+const MindmapView = lazy(() =>
+  import("./MindmapView").then((m) => ({ default: m.MindmapView })),
+);
 
 export function MainContent() {
   const { t } = useTranslation();
@@ -96,12 +103,18 @@ export function MainContent() {
             {/* Editor when file is open and editor view */}
             {activeFilePath && currentView === "editor" && (
               <div className="print:p-0 h-full min-h-0">
-                <Editor key={editorDocumentKey} />
+                <Suspense fallback={<ViewLoadingFallback />}>
+                  <Editor key={editorDocumentKey} />
+                </Suspense>
               </div>
             )}
 
             {/* Mindmap view */}
-            {currentView === "mindmap" && <MindmapView />}
+            {currentView === "mindmap" && (
+              <Suspense fallback={<ViewLoadingFallback />}>
+                <MindmapView />
+              </Suspense>
+            )}
           </>
         )}
       </main>
@@ -110,6 +123,11 @@ export function MainContent() {
       <StatusBar />
     </div>
   );
+}
+
+/** Layout-stable placeholder while a lazy view chunk loads from the local bundle. */
+function ViewLoadingFallback() {
+  return <div className="h-full w-full" aria-busy="true" />;
 }
 
 /** Neutral first paint while the vault settings load — prevents the welcome

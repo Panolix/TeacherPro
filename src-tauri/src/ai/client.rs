@@ -16,16 +16,9 @@ use super::stream::{Cancellation, StreamReader};
 
 const FLUSH_INTERVAL_MS: u128 = 50;
 
-static CHAT_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(300))
-        .timeout(Duration::from_secs(600))
-        .build()
-});
-
 static TOKENIZE_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::AgentBuilder::new()
+        .redirects(0)
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(30))
         .timeout(Duration::from_secs(60))
@@ -34,6 +27,7 @@ static TOKENIZE_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
 
 static BENCHMARK_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::AgentBuilder::new()
+        .redirects(0)
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(180))
         .timeout(Duration::from_secs(300))
@@ -45,6 +39,17 @@ static STRUCTURED_CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(600))
+        .build()
+        .map_err(|e| e.to_string())
+});
+
+static GENERATE_CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
+    reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .read_timeout(Duration::from_secs(300))
         .timeout(Duration::from_secs(600))
         .build()
         .map_err(|e| e.to_string())
@@ -484,12 +489,16 @@ pub struct BenchmarkResult {
 }
 
 #[tauri::command]
-/// One-shot (non-streaming) generation. Async contract: the request waits up
-/// to the 600 s HTTP timeout, and sync Tauri commands run on the main thread
-/// — that would freeze the whole UI for the duration of every rewrite/manual
-/// draft. The blocking work therefore runs on the blocking pool instead.
+/// One-shot (non-streaming) generation. Async contract: connection setup runs
+/// on the blocking pool and the HTTP request uses reqwest with a `Cancellation`
+/// token registered in `stream_cancels` (like `ai_chat`/`ai_structured`), so
+/// cancelling drops the future, closes the socket and frees llama-server's
+/// single generation slot. It is also visible to `ai_benchmark`'s busy check.
+#[allow(clippy::too_many_arguments)]
 pub async fn ai_generate_text_v2(
     app: AppHandle,
+    state: tauri::State<'_, AiState>,
+    request_id: String,
     model_id: Option<String>,
     prompt: String,
     system_prompt: Option<String>,
@@ -497,30 +506,29 @@ pub async fn ai_generate_text_v2(
     max_tokens: Option<u32>,
     num_ctx: Option<u32>,
 ) -> Result<GenerateResult, String> {
-    run_blocking(move || {
-        generate_text_sync(
-            &app,
-            model_id,
-            prompt,
-            system_prompt,
-            temperature,
-            max_tokens,
-            num_ctx,
-        )
-    })
-    .await
+    let cancel = Arc::new(Cancellation::new());
+    lock_unpoisoned(&state.stream_cancels).insert(request_id.clone(), cancel.clone());
+    let result = generate_text_cancellable(
+        &app,
+        model_id,
+        prompt,
+        system_prompt,
+        temperature,
+        max_tokens,
+        num_ctx,
+        cancel.clone(),
+    )
+    .await;
+    cleanup_stream(&app, &request_id, &cancel);
+    result
 }
 
-fn generate_text_sync(
+fn prepare_generate_connection(
     app: &AppHandle,
-    model_id: Option<String>,
-    prompt: String,
-    system_prompt: Option<String>,
-    temperature: Option<f64>,
-    max_tokens: Option<u32>,
+    model_id: Option<&str>,
     num_ctx: Option<u32>,
-) -> Result<GenerateResult, String> {
-    let target_model = match model_id.as_deref() {
+) -> Result<(&'static catalog::ModelEntry, u16, String), String> {
+    let target_model = match model_id {
         Some(id) => catalog::find_model(id).ok_or_else(|| format!("Unknown model: {id}"))?,
         None => {
             let selected = app.state::<AiState>().selected();
@@ -535,7 +543,29 @@ fn generate_text_sync(
 
     // Start the target directly. Starting Auto first and switching afterwards
     // would load two models on a cold start.
-    let (model, port, key) = engine::ensure_model_ready(app, target_model, num_ctx)?;
+    engine::ensure_model_ready(app, target_model, num_ctx)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn generate_text_cancellable(
+    app: &AppHandle,
+    model_id: Option<String>,
+    prompt: String,
+    system_prompt: Option<String>,
+    temperature: Option<f64>,
+    max_tokens: Option<u32>,
+    num_ctx: Option<u32>,
+    cancel: Arc<Cancellation>,
+) -> Result<GenerateResult, String> {
+    let app_for_ready = app.clone();
+    let prepared = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => Err("cancelled".to_string()),
+        result = run_blocking(move || {
+            prepare_generate_connection(&app_for_ready, model_id.as_deref(), num_ctx)
+        }) => result,
+    };
+    let (model, port, key) = prepared?;
 
     let mut messages = Vec::new();
     if let Some(sys) = system_prompt.as_deref().filter(|s| !s.is_empty()) {
@@ -560,23 +590,34 @@ fn generate_text_sync(
         false,
     );
 
+    let client = GENERATE_CLIENT.as_ref().map_err(Clone::clone)?;
     let url = format!("http://127.0.0.1:{port}/v1/chat/completions");
-    let response = CHAT_AGENT
+    let request = client
         .post(&url)
-        .set("Authorization", &format!("Bearer {key}"))
-        .set("Content-Type", "application/json")
-        .send_string(&body)
-        .map_err(|e| format!("Generation request failed: {e}"))?;
-
-    let parsed: serde_json::Value = response
-        .into_json()
-        .map_err(|e| format!("Invalid JSON response: {e}"))?;
+        .bearer_auth(&key)
+        .header("Content-Type", "application/json")
+        .body(body)
+        .send();
+    let response = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return Err("cancelled".into()),
+        response = request => response.map_err(|e| format!("Generation request failed: {e}"))?,
+    };
+    let status = response.status();
+    let parsed: serde_json::Value = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return Err("cancelled".into()),
+        parsed = response.json() => parsed.map_err(|e| format!("Invalid JSON response: {e}"))?,
+    };
 
     if parsed["error"].is_object() {
         let msg = parsed["error"]["message"]
             .as_str()
             .unwrap_or("unknown error");
         return Err(format!("Engine error: {msg}"));
+    }
+    if !status.is_success() {
+        return Err(format!("Generation request failed: HTTP {status}"));
     }
 
     let content = parsed["choices"][0]["message"]["content"]

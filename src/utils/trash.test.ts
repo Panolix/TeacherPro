@@ -5,6 +5,7 @@ import {
   findTrashManifestEntry,
   getTrashEntryTimestamp,
   isTrashEntryExpired,
+  isValidTrashRelativePath,
   parseTrashManifest,
   removeTrashManifestEntry,
   stripTrashEntryName,
@@ -17,6 +18,19 @@ describe("trash entry timestamp", () => {
     expect(getTrashEntryTimestamp(name)).toBe(
       Date.parse("2026-01-02T03:04:05.678Z"),
     );
+  });
+
+  it("validates traversal-safe trash relative paths", () => {
+    expect(isValidTrashRelativePath("Materials/2026-01-02T03-04-05-678Z-Lecture: 1.pdf")).toBe(true);
+    expect(isValidTrashRelativePath("../Lesson Plans/secret.json")).toBe(false);
+    expect(isValidTrashRelativePath("Materials/..")).toBe(false);
+    expect(isValidTrashRelativePath("Materials/.")).toBe(false);
+    expect(isValidTrashRelativePath("Lesson Plans")).toBe(false);
+    expect(isValidTrashRelativePath("Unknown/file.pdf")).toBe(false);
+    expect(isValidTrashRelativePath("Materials/C:evil.pdf")).toBe(false);
+    expect(isValidTrashRelativePath("Materials/a\\b.pdf")).toBe(false);
+    expect(isValidTrashRelativePath("Materials/trailing.")).toBe(false);
+    expect(isValidTrashRelativePath("Materials/bad\0name.pdf")).toBe(false);
   });
 
   it("treats unknown/legacy names as not expired", () => {

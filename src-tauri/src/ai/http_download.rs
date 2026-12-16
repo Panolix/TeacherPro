@@ -219,17 +219,43 @@ pub(crate) struct VerifiedDownload<'a> {
 }
 
 pub(crate) fn finalize_part_file(part: &Path, dest: &Path) -> Result<(), String> {
-    // Windows `MoveFileExW` without replace fails when `dest` already exists; remove it first.
     #[cfg(windows)]
-    if dest.exists() {
-        std::fs::remove_file(dest).map_err(|e| {
-            format!(
-                "Failed to remove existing {}: {e}",
-                dest.display()
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+        };
+
+        let from: Vec<u16> = part
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let to: Vec<u16> = dest
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        // Atomic replace on NTFS: overwrites an existing destination without
+        // first deleting it (a crash/failure cannot leave the model missing).
+        let replaced = unsafe {
+            MoveFileExW(
+                from.as_ptr(),
+                to.as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
             )
-        })?;
+        };
+        if replaced == 0 {
+            return Err(format!(
+                "Failed to finalize {}: {}",
+                dest.display(),
+                std::io::Error::last_os_error()
+            ));
+        }
+        Ok(())
     }
 
+    #[cfg(not(windows))]
     std::fs::rename(part, dest)
         .map_err(|e| format!("Failed to finalize {}: {e}", dest.display()))
 }

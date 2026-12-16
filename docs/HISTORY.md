@@ -52,6 +52,15 @@ were removed once their content became superseded by the current code,
   selected nodes and internal edges (`Ctrl/Cmd+C/X/V`, `Ctrl/Cmd+A`,
   `Delete`/`Backspace`), plus context-menu actions and session-scoped node
   clipboard support.
+- **v2.16.1 (December 2026):** deep-audit patch release escaping lesson-preview
+  font-family styles, privatizing/pruning macOS print spool files, making
+  one-shot AI generation and embedding-model/OCR scan work cancellable,
+  switching Subject DB queries to read-only SQLite and blocking-pool work,
+  using atomic Windows download finalization, rounding RAM on Windows/macOS,
+  hardening trash deletion and nested lesson duplication, localizing chunk
+  counts, enforcing fail-closed engine SHA pins and wider ESLint coverage,
+  and lazy-loading the editor, mindmap views, previews, and PDF export to cut
+  the eager startup bundle roughly in half.
 
 ## Where to look instead
 

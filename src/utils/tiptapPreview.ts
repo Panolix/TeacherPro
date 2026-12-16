@@ -92,7 +92,7 @@ export function renderTipTapContent(content: JSONContent | JSONContent[] | undef
           const fontSize = sanitizeFontSize(mark.attrs?.fontSize);
           if (fontSize) styles.push(`font-size:${fontSize}`);
           const fontFamily = sanitizeFontFamily(mark.attrs?.fontFamily);
-          if (fontFamily) styles.push(`font-family:${fontFamily}`);
+          if (fontFamily) styles.push(`font-family:${escapeHtml(fontFamily)}`);
           if (styles.length > 0) {
             text = `<span style="${styles.join(";")};">${text}</span>`;
           }

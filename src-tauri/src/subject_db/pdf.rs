@@ -29,12 +29,19 @@ fn extracted_text_is_sufficient(pages: &[String]) -> bool {
     pages.iter().map(|page| page.trim().len()).sum::<usize>() >= MIN_EXTRACTED_TEXT_CHARS
 }
 
-pub fn extract_text_from_pdf(path: &Path) -> Result<Vec<PageText>, String> {
+pub fn extract_text_from_pdf(
+    path: &Path,
+    on_ocr_page: &mut dyn FnMut(u32, u32),
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<PageText>, String> {
     let filename = path
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
 
+    if is_cancelled() {
+        return Err("cancelled".to_string());
+    }
     if let Ok(metadata) = std::fs::metadata(path) {
         if metadata.len() > MAX_PDF_BYTES {
             return Err(format!(
@@ -49,6 +56,9 @@ pub fn extract_text_from_pdf(path: &Path) -> Result<Vec<PageText>, String> {
     match pdf_extract::extract_text_by_pages(path) {
         Ok(pages) => {
             if extracted_text_is_sufficient(&pages) {
+                if is_cancelled() {
+                    return Err("cancelled".to_string());
+                }
                 let out: Vec<PageText> = pages
                     .into_iter()
                     .enumerate()
@@ -65,23 +75,28 @@ pub fn extract_text_from_pdf(path: &Path) -> Result<Vec<PageText>, String> {
                 }
             } else {
                 // Very little real text → likely a scanned PDF. Try OCR.
-                match ocr_fallback(path) {
+                match ocr_fallback(path, on_ocr_page, is_cancelled) {
                     Ok(pages) if !pages.is_empty() => Ok(pages),
                     Ok(_) => Err(format!(
                         "{filename}: scanned PDF detected, but OCR produced no text. {OCR_INSTALL_GUIDE}"
                     )),
+                    Err(e) if e == "cancelled" => Err(e),
                     Err(e) => Err(format!("{filename}: {e}")),
                 }
             }
         }
         Err(e) => {
+            if is_cancelled() {
+                return Err("cancelled".to_string());
+            }
             // pdf-extract failed entirely. Try OCR fallback for scanned PDFs.
-            match ocr_fallback(path) {
+            match ocr_fallback(path, on_ocr_page, is_cancelled) {
                 Ok(pages) if !pages.is_empty() => Ok(pages),
                 Ok(_) => Err(format!(
                     "{filename}: PDF extraction failed: {e}.\n\
                      If this is a scanned PDF, OCR produced no text. {OCR_INSTALL_GUIDE}",
                 )),
+                Err(ocr_err) if ocr_err == "cancelled" => Err(ocr_err),
                 Err(ocr_err) => Err(format!(
                     "{filename}: pdf-extract error: {e}; OCR fallback error: {ocr_err}",
                 )),
@@ -94,7 +109,14 @@ pub fn extract_text_from_pdf(path: &Path) -> Result<Vec<PageText>, String> {
 ///
 /// Requires: `pdftoppm` (poppler) and `tesseract` to be installed.
 /// Renders each page as a PNG, then runs Tesseract OCR on it.
-fn ocr_fallback(path: &Path) -> Result<Vec<PageText>, String> {
+fn ocr_fallback(
+    path: &Path,
+    on_page: &mut dyn FnMut(u32, u32),
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<PageText>, String> {
+    if is_cancelled() {
+        return Err("cancelled".to_string());
+    }
     // Check if required tools are available
     if !command_exists("pdftoppm") || !command_exists("tesseract") {
         return Err(format!("OCR tools not found. {OCR_INSTALL_GUIDE}"));
@@ -125,6 +147,9 @@ fn ocr_fallback(path: &Path) -> Result<Vec<PageText>, String> {
 
     // Render PDF pages to PNG using pdftoppm
     // Output: tmp_dir/page-1.png, page-2.png, ...
+    if is_cancelled() {
+        return Err("cancelled".to_string());
+    }
     let render_output = crate::command_for("pdftoppm")
         .arg("-png")
         .arg("-r")
@@ -136,6 +161,9 @@ fn ocr_fallback(path: &Path) -> Result<Vec<PageText>, String> {
         .output()
         .map_err(|e| format!("Failed to run pdftoppm: {e}"))?;
 
+    if is_cancelled() {
+        return Err("cancelled".to_string());
+    }
     if !render_output.status.success() {
         let stderr = String::from_utf8_lossy(&render_output.stderr);
         return Err(format!("pdftoppm failed: {stderr}"));
@@ -168,7 +196,11 @@ fn ocr_fallback(path: &Path) -> Result<Vec<PageText>, String> {
 
     // OCR each page with Tesseract
     let mut pages: Vec<PageText> = Vec::new();
+    let total_pages = page_images.len() as u32;
     for (i, entry) in page_images.iter().enumerate() {
+        if is_cancelled() {
+            return Err("cancelled".to_string());
+        }
         let img_path = entry.path();
         let parsed_page = page_number_from_filename(&entry.file_name());
         let page_num = if parsed_page > 0 {
@@ -186,6 +218,11 @@ fn ocr_fallback(path: &Path) -> Result<Vec<PageText>, String> {
             .arg("6") // Assume uniform text block
             .output()
             .map_err(|e| format!("Tesseract failed on page {page_num}: {e}"))?;
+
+        on_page(page_num, total_pages);
+        if is_cancelled() {
+            return Err("cancelled".to_string());
+        }
 
         if !ocr_output.status.success() {
             let stderr = String::from_utf8_lossy(&ocr_output.stderr);
