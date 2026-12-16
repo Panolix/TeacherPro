@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.16.2] - 2026-12-16
+
+### Fixed
+- **Content panel crash on lesson/mindmap navigation:** reverted the v2.16.1 lazy-loading of `Editor`, `MindmapView`, and the read-only `MindmapPreview` back to eager static imports. Under `React.lazy`/`Suspense`, TipTap's deferred editor teardown could race against `EditorContent` mount and throw `[tiptap error]: The editor view is not available. Cannot access view['dom']. The editor may not be mounted yet.` when opening lessons or mindmaps.
+- Added defensive `try/catch` guards around TipTap `editor.view` access in the slash-menu refresh and native editor drag/drop listener setup so an unavailable view during mount/unmount clears the menu or skips binding instead of crashing the content panel (`useEditorMethodAndDrop.ts`).
+- Restored the original `vite.config.ts` named vendor chunks alongside the eager imports, bringing back instant in-app lesson/mindmap navigation and the v2.16.0 caching layout.
+
+### Changed
+- Removed the persistent amber “Unsaved changes” message from the bottom status bar; saving, saved-time, and save-failure indicators remain, but typing/short autosave windows no longer flash a distracting warning.
+- Updated `docs/AUDIT_FOLLOWUPS.md` to record the lazy-loading rollback and TipTap mount-lifecycle constraint for future performance work.
+
 ## [2.16.1] - 2026-12-16
 
 ### Fixed

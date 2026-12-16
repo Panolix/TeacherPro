@@ -1,10 +1,11 @@
-# Audit Follow-Ups and Risk Register (v2.16.1)
+# Audit Follow-Ups and Risk Register (v2.16.2)
 
 **Updated:** 2026-12-16  
 **Context:** Post-fix notes for the v2.16.0 deep audit (see
-[CHANGELOG.md](../CHANGELOG.md) for the v2.16.1 fixes). This file records
-items that were intentionally **not** changed and known **risky/watch**
-areas so future contributors do not rediscover them the hard way.
+[CHANGELOG.md](../CHANGELOG.md) for the v2.16.1 fixes and the v2.16.2
+crash/UX regression fix). This file records items that were intentionally
+**not** changed and known **risky/watch** areas so future contributors do not
+rediscover them the hard way.
 
 ---
 
@@ -115,21 +116,21 @@ design, like other downloads), and the next RAG/import request starts a fresh
 download attempt. Only one job is tracked at a time; concurrent callers are
 serialized by `embed_init_lock`.
 
-### Lazy-loaded views and chunking (`MainContent`, `VaultItemPreviewModal`, `vite.config.ts`)
-Removing `manualChunks` was necessary because Rollup had merged React and the
-Vite preload helper into the named vendor chunks, forcing the entry to load
-`@xyflow/react` and jsPDF eagerly. The initial eager bundle dropped from about
-1.16 MB to about 0.57 MB (minified), and vendor/editor chunks are now on demand.
+### Lazy-loaded views and chunking — reverted in v2.16.2
+v2.16.1 made `Editor`, `MindmapView`, and `MindmapPreview` load through
+`React.lazy`/`Suspense` and removed the custom Rollup `manualChunks` map to
+shrink the initial bundle. That shipped with an intermittent crash when
+navigating to lessons/mindmaps: the Suspense reveal could let TipTap's
+deferred editor teardown win the race against `EditorContent` mount, producing
+`[tiptap error]: The editor view is not available. Cannot access view['dom'].`
+It also made mindmap/editor opening visibly wait on a chunk load.
 
-**Trade-offs to watch:**
-- First open of a lesson loads the Editor chunk (~623 KB) and PDF-export chunk
-  (~404 KB) from the local bundle; this is a one-time local disk read and
-  should not regress printing (Editor is mounted before print is available).
-- Named vendor chunks are gone, so browser/app caching across releases relies
-  on content-hashed entry/chunk filenames rather than stable vendor chunk
-  names. Re-introducing `manualChunks` requires explicitly assigning shared
-  dependencies (React, preload helper) to a safe chunk and re-checking
-  `dist/index.html` for unwanted `modulepreload` links.
+v2.16.2 restored the eager static imports and the original `vite.config.ts`
+vendor chunking, and added defensive `try/catch` guards around TipTap view
+access in the slash-menu and native drag/drop effects. Do **not** reintroduce
+lazy-loading for the editor without explicitly handling TipTap's mount
+lifecycle (for example `immediatelyRender: false` plus verification under
+Suspense) and accepting the first-open load delay.
 
 ### macOS print spool cleanup (`prune_stale_print_spools_in`)
 Only regular files in `/private/tmp` matching `teacherpro-print-<uuid>.pdf`

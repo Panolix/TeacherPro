@@ -61,6 +61,12 @@ were removed once their content became superseded by the current code,
   counts, enforcing fail-closed engine SHA pins and wider ESLint coverage,
   and lazy-loading the editor, mindmap views, previews, and PDF export to cut
   the eager startup bundle roughly in half.
+- **v2.16.2 (December 2026):** fixed an intermittent TipTap content-panel
+  crash introduced by v2.16.1 lazy loading under Suspense by restoring eager
+  editor/mindmap imports and the original vendor chunking; added defensive
+  view-access guards around TipTap effects and removed the distracting
+  persistent "Unsaved changes" status-bar message while keeping save/saved/
+  failure indicators.
 
 ## Where to look instead
 

@@ -154,7 +154,14 @@ export function useEditorMethodAndDrop({
     const query = match[1] || "";
     const slashFrom = from - query.length - 1;
     const slashTo = from;
-    const coords = editor.view.coordsAtPos(from);
+    let coords: { left: number; bottom: number };
+    try {
+      coords = editor.view.coordsAtPos(from);
+    } catch {
+      // The editor view can be temporarily unavailable around mount/unmount.
+      setSlashMenu(null);
+      return;
+    }
     const { x, y } = clampSlashMenuPosition(
       coords.left,
       coords.bottom,
@@ -527,7 +534,16 @@ export function useEditorMethodAndDrop({
       return;
     }
 
-    const dom = editor.view.dom;
+    let dom: HTMLElement | null = null;
+    try {
+      dom = editor.view.dom as HTMLElement;
+    } catch {
+      // Tiptap can reject view access during mount/unmount transitions.
+      return;
+    }
+    if (!dom) {
+      return;
+    }
 
     const onNativeDragOver = (event: DragEvent) => {
       if (!event.dataTransfer) return;

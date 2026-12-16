@@ -9,12 +9,7 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(async () => ({
   plugins: [react(), tailwindcss()],
 
-  // Rollup's automatic chunking is intentional: manualChunks for heavy vendors
-// previously merged shared dependencies (React, Vite's preload helper) into
-// the vendor chunks, forcing the entry to load @xyflow/react, jsPDF, and the
-// TipTap editor eagerly. The lazy React.lazy() views now split on demand.
-
-// Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
+  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
@@ -33,6 +28,20 @@ export default defineConfig(async () => ({
     // 3. tell Vite to ignore watching `src-tauri`
     watch: {
       ignored: ["**/src-tauri/**"],
+    },
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        // Keep the heavy, independently-versioned vendors out of the entry
+        // chunk. The editor/mindmap chunks also pull these in, but a named
+        // vendor chunk lets the browser cache them across app releases.
+        manualChunks: {
+          "vendor-flow": ["@xyflow/react"],
+          "vendor-pdf": ["jspdf", "html-to-image"],
+          "vendor-icons": ["lucide-react"],
+        },
+      },
     },
   },
 }));

@@ -124,19 +124,11 @@ export function StatusBar() {
           <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
           {t("statusBar.saving")}
         </span>
-      ) : documentSaveState === "dirty" ? (
-        <span
-          role="status"
-          aria-live="polite"
-          style={{ color: "var(--tp-amber, #d97706)" }}
-        >
-          {t("statusBar.unsaved")}
-        </span>
       ) : documentSaveState === "error" ? (
         <span role="alert" style={{ color: "var(--tp-red, #e11d48)" }}>
           {t("statusBar.saveFailed")}
         </span>
-      ) : (
+      ) : documentSaveState !== "dirty" ? (
         lastSavedAt && (
           <span
             title={t("statusBar.saved", {
@@ -148,7 +140,7 @@ export function StatusBar() {
             })}
           </span>
         )
-      )}
+      ) : null}
 
       {aiStatusMessage && (
         <span
