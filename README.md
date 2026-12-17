@@ -85,7 +85,7 @@ Installers for Windows, macOS and Linux are on the [Releases](https://github.com
 | Platform | Asset |
 | --- | --- |
 | Windows x64 | `TeacherPro-<version>-windows-x64-setup.exe` (per-user NSIS installer) |
-| macOS universal | `TeacherPro_<version>_universal.dmg` |
+| macOS (Apple Silicon) | `TeacherPro_<version>_aarch64.dmg` |
 | Linux x64 | `TeacherPro_<version>_amd64.deb`, `TeacherPro-<version>-1.x86_64.rpm`, `TeacherPro_<version>_amd64.AppImage` |
 
 Windows releases also include `SHA256SUMS.txt`.

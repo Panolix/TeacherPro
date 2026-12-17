@@ -122,24 +122,16 @@ if (rawArgs[0] === "--print-hashes") {
   process.exit(0);
 }
 
-const universalMacos = rawArgs.includes("--universal-macos");
-const args = rawArgs.filter((arg) => arg !== "--universal-macos");
+const args = rawArgs.filter((arg) => arg !== "--universal-macos"); // legacy no-op flag
 
 // ---- normal mode: pick current platform variant(s) -------------------------
 const plat = process.platform; // win32 | darwin | linux
 const arch = os.arch(); // x64 | arm64
 let variantKeys;
-if (universalMacos) {
-  if (plat !== "darwin") {
-    console.error("--universal-macos is only valid on macOS.");
-    process.exit(1);
-  }
-  // A universal macOS app binary runs on both architectures, so both engine
-  // variants must be present in the bundle: Apple Silicon (Metal) and Intel (CPU).
-  variantKeys = [
-    config.platformToVariant["darwin-arm64"],
-    config.platformToVariant["darwin-x64"],
-  ];
+if (plat === "darwin") {
+  // macOS builds target Apple Silicon only: always bundle the arm64 Metal
+  // engine even when the build runner itself is x64.
+  variantKeys = [config.platformToVariant["darwin-arm64"]];
 } else {
   variantKeys = [config.platformToVariant[`${plat}-${arch}`]];
 }
@@ -156,14 +148,15 @@ const PIN_MARKER = ".engine-pin";
 
 async function fetchVariant(variantKey) {
   const variant = config.engines[variantKey];
+  const variantPin = config.pin;
   const destDir = path.join(enginesRoot, variantKey);
   const entryPath = path.join(destDir, variant.entry);
   const markerPath = path.join(destDir, PIN_MARKER);
   const markerMatches =
-    existsSync(markerPath) && readFileSync(markerPath, "utf8").trim() === config.pin;
+    existsSync(markerPath) && readFileSync(markerPath, "utf8").trim() === variantPin;
 
   if (existsSync(entryPath) && markerMatches) {
-    console.log(`engine already present: ${entryPath} (pin ${config.pin})`);
+    console.log(`engine already present: ${entryPath} (pin ${variantPin})`);
     return;
   }
 
@@ -188,8 +181,8 @@ async function fetchVariant(variantKey) {
   const tmp = path.join(enginesRoot, ".tmp-fetch");
   mkdirSync(tmp, { recursive: true });
   const assetPath = path.join(tmp, variant.asset);
-  console.log(`fetching engine ${variantKey}: ${config.pin}/${variant.asset}`);
-  download(`${config.downloadBase}/${config.pin}/${variant.asset}`, assetPath);
+  console.log(`fetching engine ${variantKey}: ${variantPin}/${variant.asset}`);
+  download(`${config.downloadBase}/${variantPin}/${variant.asset}`, assetPath);
 
   const actual = await sha256(assetPath);
   if (actual !== pinnedSha256) {
@@ -206,7 +199,7 @@ async function fetchVariant(variantKey) {
     console.error(`contents: ${JSON.stringify(existingFiles(destDir))}`);
     process.exit(1);
   }
-  writeFileSync(markerPath, `${config.pin}\n`, "utf8");
+  writeFileSync(markerPath, `${variantPin}\n`, "utf8");
   console.log(`engine ready: ${entryPath} (${(statSync(entryPath).size / 1e6).toFixed(1)} MB)`);
 }
 

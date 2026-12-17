@@ -8,7 +8,7 @@ use super::AiState;
 use serde::Serialize;
 use tauri::Manager;
 
-pub const ENGINE_PIN: &str = "b12977";
+pub const ENGINE_PIN: &str = "b13368";
 
 pub struct EngineVariant {
     pub dir: &'static str,
@@ -28,13 +28,6 @@ pub fn current_variant() -> Option<EngineVariant> {
     {
         return Some(EngineVariant {
             dir: "macos-arm64-metal",
-            entry: "llama-server",
-        });
-    }
-    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-    {
-        return Some(EngineVariant {
-            dir: "macos-x64-cpu",
             entry: "llama-server",
         });
     }
@@ -796,10 +789,10 @@ pub struct EnginePack {
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub const CUDA_PACK: Option<EnginePack> = Some(EnginePack {
     id: "cuda-win-x64",
-    main_url: "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-cuda-12.4-x64.zip",
-    main_sha256: "0a95aeee1a1289fb88b982f40885d9a404a5d924d127c8f8b75e6242a24a9591",
-    main_size: 375_547_503,
-    cudart_url: "https://github.com/ggml-org/llama.cpp/releases/download/b12977/cudart-llama-bin-win-cuda-12.4-x64.zip",
+    main_url: "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-cuda-12.4-x64.zip",
+    main_sha256: "3295675782a69300436556f588fc56c3bd09200c6c9a259aca1114c0bcd56654",
+    main_size: 389_543_210,
+    cudart_url: "https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-bin-win-cuda-12.4-x64.zip",
     cudart_sha256: "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
     cudart_size: 391_443_627,
     entry: "llama-server.exe",

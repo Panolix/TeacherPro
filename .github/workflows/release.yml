@@ -63,7 +63,7 @@ jobs:
       matrix:
         include:
           - platform: 'macos-latest'
-            args: '--target universal-apple-darwin'
+            args: '--target aarch64-apple-darwin'
           - platform: 'ubuntu-24.04'
             args: ''
           - platform: 'windows-latest'
@@ -83,9 +83,9 @@ jobs:
         with:
           components: clippy
 
-      - name: Add Apple universal targets
+      - name: Add Apple Silicon target
         if: matrix.platform == 'macos-latest'
-        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+        run: rustup target add aarch64-apple-darwin
 
       - name: install dependencies (ubuntu only)
         if: matrix.platform == 'ubuntu-24.04'
@@ -100,14 +100,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: src-tauri/resources/engines
-          key: engines-${{ runner.os }}-${{ matrix.platform == 'macos-latest' && 'universal' || 'native' }}-${{ hashFiles('scripts/engine-config.json') }}
+          key: engines-${{ runner.os }}-${{ matrix.platform == 'macos-latest' && 'apple-silicon' || 'native' }}-${{ hashFiles('scripts/engine-config.json') }}
 
       - name: Fetch bundled llama-server engine
-        if: matrix.platform != 'macos-latest'
         run: npm run fetch:engines
-      - name: Fetch bundled llama-server engine (universal macOS)
-        if: matrix.platform == 'macos-latest'
-        run: npm run fetch:engines -- --universal-macos
       - name: Verify scrollbar style invariants
         run: npm run verify:scrollbars
       - name: Verify i18n key parity
@@ -174,5 +170,5 @@ jobs:
           name: teacherpro-${{ matrix.platform }}-${{ github.ref_name }}
           path: |
             src-tauri/target/release/bundle/
-            src-tauri/target/universal-apple-darwin/release/bundle/
+            src-tauri/target/aarch64-apple-darwin/release/bundle/
           if-no-files-found: error

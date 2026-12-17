@@ -1,13 +1,15 @@
 # AI v3 — Implementation Status
 
-Current as of **2026-12-16** (`v2.16.3`). See [CHANGELOG.md](../CHANGELOG.md) for
+Current as of **2026-12-17** (`v2.16.6`). See [CHANGELOG.md](../CHANGELOG.md) for
 release history and [HISTORY.md](./HISTORY.md) for the archived project history.
 
 ## Engine and models
 
-- **Engine:** bundled `llama-server` from the pinned llama.cpp build `b12977`
-  (`v1.1.1`) configured in `scripts/engine-config.json`. Platform variants:
-  Windows x64 Vulkan, macOS arm64 Metal, macOS x64 CPU, Linux x64 Vulkan.
+- **Engine:** bundled `llama-server` from the pinned llama.cpp build `b13368`
+  (`v1.2.0`) configured in `scripts/engine-config.json`. Platform variants:
+  Windows x64 Vulkan, macOS Apple Silicon (arm64 Metal), Linux x64 Vulkan.
+  macOS builds target Apple Silicon only; Intel Mac support was dropped after
+  upstream stopped publishing macOS x64 llama.cpp binaries.
 - **Lifecycle:** loopback-only on an ephemeral port with a per-spawn API key,
   lazy start on first use, background warmup after readiness, and shutdown on
   app exit. A monotonic generation counter prevents stale readiness/warmup
