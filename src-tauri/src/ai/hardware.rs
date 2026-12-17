@@ -47,6 +47,60 @@ pub fn cached() -> &'static HardwareInfo {
     CELL.get_or_init(probe)
 }
 
+/// Run an external probe command with a hard timeout so a hung driver tool
+/// (nvidia-smi/system_profiler/sysctl) cannot freeze the UI thread forever.
+fn output_with_timeout(
+    mut command: std::process::Command,
+    timeout: std::time::Duration,
+) -> Option<std::process::Output> {
+    use std::io::Read;
+    use std::process::Stdio;
+
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().ok()?;
+    let mut stdout = child.stdout.take()?;
+    let mut stderr = child.stderr.take()?;
+    let stdout_thread = std::thread::spawn(move || {
+        let mut buffer = Vec::new();
+        let _ = stdout.read_to_end(&mut buffer);
+        buffer
+    });
+    let stderr_thread = std::thread::spawn(move || {
+        let mut buffer = Vec::new();
+        let _ = stderr.read_to_end(&mut buffer);
+        buffer
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if started.elapsed() >= timeout {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    let stdout = stdout_thread.join().unwrap_or_default();
+    let stderr = stderr_thread.join().unwrap_or_default();
+    Some(std::process::Output {
+        status,
+        stdout,
+        stderr,
+    })
+}
+
 /// Pick the best available GPU: a dedicated GPU first (NVIDIA/AMD dGPU), then
 /// unified-memory GPUs (Apple Silicon / iGPU) with the largest shared pool.
 fn detect_gpu(total_ram_gb: u32) -> Option<GpuInfo> {
@@ -91,7 +145,9 @@ fn detect_nvidia_gpu() -> Vec<GpuInfo> {
             "--query-gpu=name,memory.total",
             "--format=csv,noheader,nounits",
         ]);
-        let Ok(output) = cmd.output() else { continue };
+        let Some(output) = output_with_timeout(cmd, std::time::Duration::from_secs(5)) else {
+            continue;
+        };
         if !output.status.success() {
             continue;
         }
@@ -269,10 +325,9 @@ fn detect_linux_gpus(total_ram_gb: u32) -> Vec<GpuInfo> {
 fn detect_macos_gpus(total_ram_gb: u32) -> Vec<GpuInfo> {
     let mut gpus = Vec::new();
 
-    if let Ok(output) = std::process::Command::new("system_profiler")
-        .args(["SPDisplaysDataType", "-json"])
-        .output()
-    {
+    let mut profiler = std::process::Command::new("system_profiler");
+    profiler.args(["SPDisplaysDataType", "-json"]);
+    if let Some(output) = output_with_timeout(profiler, std::time::Duration::from_secs(8)) {
         if output.status.success() {
             if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&output.stdout) {
                 if let Some(items) = json.get("SPDisplaysDataType").and_then(|v| v.as_array()) {
@@ -329,10 +384,9 @@ fn detect_macos_gpus(total_ram_gb: u32) -> Vec<GpuInfo> {
 
     // Fallback for Apple Silicon when system_profiler fails or omits the GPU.
     if gpus.is_empty() {
-        if let Ok(output) = std::process::Command::new("sysctl")
-            .args(["-n", "machdep.cpu.brand_string"])
-            .output()
-        {
+        let mut brand_cmd = std::process::Command::new("sysctl");
+        brand_cmd.args(["-n", "machdep.cpu.brand_string"]);
+        if let Some(output) = output_with_timeout(brand_cmd, std::time::Duration::from_secs(5)) {
             if output.status.success() {
                 let brand = String::from_utf8_lossy(&output.stdout).trim().to_string();
                 if brand.to_ascii_lowercase().contains("apple") {
@@ -476,11 +530,10 @@ fn total_ram_gb() -> u32 {
     }
     #[cfg(target_os = "macos")]
     {
-        let output = std::process::Command::new("sysctl")
-            .args(["-n", "hw.memsize"])
-            .output();
-        match output {
-            Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
+        let mut mem_cmd = std::process::Command::new("sysctl");
+        mem_cmd.args(["-n", "hw.memsize"]);
+        match output_with_timeout(mem_cmd, std::time::Duration::from_secs(5)) {
+            Some(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
                 .trim()
                 .parse::<u64>()
                 .map(bytes_to_rounded_gib)

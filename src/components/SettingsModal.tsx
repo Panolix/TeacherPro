@@ -25,6 +25,7 @@ import { useTranslation } from "../i18n/useTranslation";
 import { SubjectDbManager } from "./SubjectDbManager";
 import { Button } from "./ui/Button";
 import { TRANSLATE_LANGUAGES } from "../utils/translateLanguages";
+import { useModalFocusTrap } from "./ui/useModalFocusTrap";
 
 const ACCENT_OPTIONS: Array<{ value: AccentColor; label: string; labelKey: string; color: string }> = [
   { value: "blue", label: "Blue", labelKey: "settings.accentLabels.blue", color: "#2d86a5" },
@@ -272,6 +273,8 @@ export function SettingsModal({ open, onClose }: Props) {
   const packDownloadActiveRef = useRef(packDownloadActive);
   packDownloadActiveRef.current = packDownloadActive;
   const previousPackStateRef = useRef<string | undefined>(undefined);
+  const dialogPanelRef = useRef<HTMLDivElement | null>(null);
+  useModalFocusTrap(open, dialogPanelRef);
 
   useEffect(() => {
     if (!open || tab !== "ai") return;
@@ -649,9 +652,11 @@ export function SettingsModal({ open, onClose }: Props) {
       style={{ background: "rgba(0,0,0,0.6)" }}
     >
       <div
+        ref={dialogPanelRef}
         role="dialog"
         aria-modal="true"
         aria-label={t("settings.title")}
+        tabIndex={-1}
         className="tp-settings-modal flex flex-col overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}
         style={{ width: "min(900px, calc(100vw - 3rem))", height: "min(720px, calc(100vh - 3rem))" }}

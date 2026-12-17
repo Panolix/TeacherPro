@@ -7,6 +7,7 @@ import { SubjectDbPicker } from "./SubjectDbPicker";
 import { useAppStore, type SubjectDbInfo } from "../../store";
 import type { MethodBankItem } from "../../utils/methodBank";
 import { resolveDraftTitle } from "../../utils/draftTitle";
+import { useModalFocusTrap } from "../ui/useModalFocusTrap";
 
 interface Props {
   open: boolean;
@@ -103,6 +104,8 @@ export function DraftGeneratorDialog({
   const generationRef = useRef(0);
   const activeRequestIdRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
+  const dialogPanelRef = useRef<HTMLDivElement | null>(null);
+  useModalFocusTrap(open, dialogPanelRef);
 
   const invalidateGeneration = useCallback(() => {
     generationRef.current += 1;
@@ -352,9 +355,11 @@ export function DraftGeneratorDialog({
   return (
     <div className="fixed inset-0 z-[var(--tp-z-modal)] flex items-center justify-center" style={{ background: "rgba(0,0,0,0.55)" }}>
       <div
+        ref={dialogPanelRef}
         role="dialog"
         aria-modal="true"
         aria-label={t("editor.aiDraft.title")}
+        tabIndex={-1}
         className="w-[720px] max-w-[94vw] max-h-[92vh] overflow-y-auto rounded-xl border shadow-2xl p-6"
         style={{ background: "var(--tp-bg-1)", borderColor: "var(--tp-b-2)", color: "var(--tp-t-1)" }}
       >

@@ -32,6 +32,68 @@ interface MenuGeometry {
   maxHeight: number;
 }
 
+interface RowProps {
+  depth: number;
+  icon: React.ReactNode;
+  name: string;
+  extra?: React.ReactNode;
+  active: boolean;
+  expandable?: boolean;
+  expanded?: boolean;
+  onExpand?: (event: React.MouseEvent) => void;
+  onSelect: () => void;
+  title?: string;
+}
+
+// Kept at module scope so rows keep their React identity across picker
+// re-renders (expanding a node must not unmount/remount sibling rows and drop
+// keyboard focus).
+function Row({
+  depth,
+  icon,
+  name,
+  extra,
+  active,
+  expandable,
+  expanded,
+  onExpand,
+  onSelect,
+  title,
+}: RowProps) {
+  return (
+    <div className="flex items-center" style={{ paddingLeft: 4 + depth * 20 }}>
+      <button
+        type="button"
+        onClick={onExpand}
+        disabled={!expandable}
+        tabIndex={expandable ? 0 : -1}
+        className={`h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md transition-colors ${
+          expandable
+            ? "text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+            : "pointer-events-none opacity-0"
+        }`}
+      >
+        {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+      </button>
+      <button
+        type="button"
+        onClick={onSelect}
+        title={title ?? name}
+        className={`flex items-center gap-1.5 flex-1 min-w-0 text-left pl-0.5 pr-2 py-1.5 rounded-md transition-colors ${
+          active
+            ? "text-[var(--tp-accent)]"
+            : "text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
+        }`}
+      >
+        <span className="shrink-0 text-[var(--tp-t-3)]">{icon}</span>
+        <span className={`truncate text-[12.5px] ${active ? "font-semibold" : "font-medium"}`}>{name}</span>
+        {extra}
+        {active && <Check className="w-3 h-3 shrink-0 ml-auto" />}
+      </button>
+    </div>
+  );
+}
+
 /**
  * Shared knowledge-base scope picker (chat + lesson-draft dialog).
  *
@@ -96,61 +158,6 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
     value.grade === scope.grade &&
     value.topic === scope.topic &&
     value.file === scope.file;
-
-  const Row = ({
-    depth,
-    icon,
-    name,
-    extra,
-    active,
-    expandable,
-    expanded,
-    onExpand,
-    onSelect,
-    title,
-  }: {
-    depth: number;
-    icon: React.ReactNode;
-    name: string;
-    extra?: React.ReactNode;
-    active: boolean;
-    expandable?: boolean;
-    expanded?: boolean;
-    onExpand?: (event: React.MouseEvent) => void;
-    onSelect: () => void;
-    title?: string;
-  }) => (
-    <div className="flex items-center" style={{ paddingLeft: 4 + depth * 20 }}>
-      <button
-        type="button"
-        onClick={onExpand}
-        disabled={!expandable}
-        tabIndex={expandable ? 0 : -1}
-        className={`h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md transition-colors ${
-          expandable
-            ? "text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
-            : "pointer-events-none opacity-0"
-        }`}
-      >
-        {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-      </button>
-      <button
-        type="button"
-        onClick={onSelect}
-        title={title ?? name}
-        className={`flex items-center gap-1.5 flex-1 min-w-0 text-left pl-0.5 pr-2 py-1.5 rounded-md transition-colors ${
-          active
-            ? "text-[var(--tp-accent)]"
-            : "text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
-        }`}
-      >
-        <span className="shrink-0 text-[var(--tp-t-3)]">{icon}</span>
-        <span className={`truncate text-[12.5px] ${active ? "font-semibold" : "font-medium"}`}>{name}</span>
-        {extra}
-        {active && <Check className="w-3 h-3 shrink-0 ml-auto" />}
-      </button>
-    </div>
-  );
 
   const tree = (
     <>

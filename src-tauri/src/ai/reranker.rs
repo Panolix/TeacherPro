@@ -495,27 +495,17 @@ pub async fn ai_reranker_remove(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 fn ai_reranker_remove_blocking(app: &tauri::AppHandle) -> Result<(), String> {
-    let generation = {
+    // Acquire the init lock BEFORE bumping generation/resetting state so a
+    // concurrent ensure_reranker/download cannot start after our reset and
+    // then leave a stale "completed" status while we delete the files.
+    let _init_guard = lock_unpoisoned(rerank_init_lock());
+    {
         let mut job = lock_unpoisoned(&RERANK_JOB);
         job.generation = job.generation.wrapping_add(1);
         job.cancel.store(true, Ordering::Relaxed);
         job.state = "idle".to_string();
         job.received = 0;
         job.error = None;
-        job.generation
-    };
-
-    let _init_guard = lock_unpoisoned(rerank_init_lock());
-    // A download may have finished while we waited for the lock. Its progress
-    // writes are generation-gated, but reset the state again here so the
-    // post-removal status is unambiguous.
-    {
-        let mut job = lock_unpoisoned(&RERANK_JOB);
-        if job.generation == generation {
-            job.state = "idle".to_string();
-            job.received = 0;
-            job.error = None;
-        }
     }
 
     // Release the ONNX session before deleting files so Windows doesn't hold a handle.

@@ -38,29 +38,69 @@ const files = [];
 
 const usedCommands = new Set();
 let usesConvertFileSrc = false;
+
+const addImportedNames = (listText) => {
+  for (const raw of listText.split(",")) {
+    const name = raw.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim();
+    if (REQUIRED_PERMISSIONS[name]) {
+      usedCommands.add(name);
+    }
+  }
+};
+
+const addNamespaceUsages = (text, namespaceName) => {
+  const usagePattern = new RegExp(`\\b${namespaceName}\\.([A-Za-z0-9_]+)\\s*\\(`, "g");
+  for (const match of text.matchAll(usagePattern)) {
+    if (REQUIRED_PERMISSIONS[match[1]]) {
+      usedCommands.add(match[1]);
+    }
+  }
+};
+
 for (const file of files) {
   const text = readFileSync(file, "utf8");
   if (/\bconvertFileSrc\s*\(/.test(text)) {
     usesConvertFileSrc = true;
   }
 
+  // Static named imports: import { readFile, writeFile as write } from "...plugin-fs"
   const importPattern = /import\s*\{([^}]+)\}\s*from\s*["']@tauri-apps\/plugin-fs["']/g;
   for (const match of text.matchAll(importPattern)) {
-    for (const raw of match[1].split(",")) {
-      const name = raw.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim();
-      if (REQUIRED_PERMISSIONS[name]) {
-        usedCommands.add(name);
-      }
-    }
+    addImportedNames(match[1]);
+  }
+
+  // Static namespace import: import * as fs from "...plugin-fs"
+  const namespacePattern = /import\s+\*\s+as\s+(\w+)\s+from\s*["']@tauri-apps\/plugin-fs["']/g;
+  for (const match of text.matchAll(namespacePattern)) {
+    addNamespaceUsages(text, match[1]);
+  }
+
+  // Dynamic import namespace: const fs = await import("...plugin-fs")
+  const dynamicNamespacePattern =
+    /(?:const|let|var)\s+(\w+)\s*=\s*await\s+import\(\s*["']@tauri-apps\/plugin-fs["']\s*\)/g;
+  for (const match of text.matchAll(dynamicNamespacePattern)) {
+    addNamespaceUsages(text, match[1]);
+  }
+
+  // Dynamic destructured import: const { remove } = await import("...plugin-fs")
+  const dynamicDestructurePattern =
+    /(?:const|let|var)\s*\{([^}]+)\}\s*=\s*await\s+import\(\s*["']@tauri-apps\/plugin-fs["']\s*\)/g;
+  for (const match of text.matchAll(dynamicDestructurePattern)) {
+    addImportedNames(match[1]);
   }
 }
 
-const capability = JSON.parse(
-  readFileSync(join("src-tauri", "capabilities", "default.json"), "utf8"),
-);
-const granted = new Set(
-  capability.permissions.filter((permission) => typeof permission === "string"),
-);
+const capabilitiesDir = join("src-tauri", "capabilities");
+const granted = new Set();
+for (const entry of readdirSync(capabilitiesDir, { withFileTypes: true })) {
+  if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+  const capability = JSON.parse(readFileSync(join(capabilitiesDir, entry.name), "utf8"));
+  for (const permission of capability.permissions ?? []) {
+    if (typeof permission === "string") {
+      granted.add(permission);
+    }
+  }
+}
 
 const missing = [];
 for (const command of usedCommands) {

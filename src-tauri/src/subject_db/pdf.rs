@@ -117,74 +117,18 @@ pub fn extract_text_from_pdf(
     }
 }
 
-/// Fallback OCR for scanned PDFs using system CLI tools.
-///
-/// Requires: `pdftoppm` (poppler) and `tesseract` to be installed.
-/// Renders each page as a PNG, then runs Tesseract OCR on it.
-fn ocr_fallback(
-    path: &Path,
+const OCR_PAGE_BATCH: usize = 10;
+
+/// OCR rendered PNGs in `batch_dir` with Tesseract, sorted by page number.
+fn ocr_rendered_images(
+    batch_dir: &Path,
+    language: &str,
+    first_page_hint: u32,
+    total_pages: u32,
     on_page: &mut dyn FnMut(u32, u32),
     is_cancelled: &dyn Fn() -> bool,
 ) -> Result<Vec<PageText>, String> {
-    if is_cancelled() {
-        return Err("cancelled".to_string());
-    }
-    // Check if required tools are available
-    if !command_exists("pdftoppm") || !command_exists("tesseract") {
-        return Err(format!("OCR tools not found. {OCR_INSTALL_GUIDE}"));
-    }
-
-    // Pick a language pack that is actually installed. The old hardcoded
-    // `-l deu+eng` made every page fail on the common English-only installs.
-    let language = tesseract_language_arg();
-
-    // Check the page count before rendering: pdftoppm would otherwise render
-    // MAX_OCR_PAGES + 1 full 300 DPI pages only to reject the file afterwards.
-    if let Ok(info) = crate::command_for("pdfinfo").arg(path).output() {
-        if info.status.success() {
-            let info_text = String::from_utf8_lossy(&info.stdout);
-            if let Some(pages) = parse_pdfinfo_pages(&info_text) {
-                if pages > MAX_OCR_PAGES {
-                    return Err(format!(
-                        "Scanned PDF has more than {MAX_OCR_PAGES} pages; OCR is limited to {MAX_OCR_PAGES} pages per file."
-                    ));
-                }
-            }
-        }
-    }
-
-    // Create a temp directory for rendered page images
-    let tmp_dir = tempfile::tempdir().map_err(|e| format!("Failed to create temp dir: {e}"))?;
-    let tmp_path = tmp_dir.path();
-
-    // Render PDF pages to PNG using pdftoppm
-    // Output: tmp_dir/page-1.png, page-2.png, ...
-    if is_cancelled() {
-        return Err("cancelled".to_string());
-    }
-    let render_output = crate::command_for("pdftoppm")
-        .arg("-png")
-        .arg("-r")
-        .arg("300") // 300 DPI for good OCR
-        .arg("-l")
-        .arg((MAX_OCR_PAGES + 1).to_string())
-        .arg(path)
-        .arg(tmp_path.join("page"))
-        .output()
-        .map_err(|e| format!("Failed to run pdftoppm: {e}"))?;
-
-    if is_cancelled() {
-        return Err("cancelled".to_string());
-    }
-    if !render_output.status.success() {
-        let stderr = String::from_utf8_lossy(&render_output.stderr);
-        return Err(format!("pdftoppm failed: {stderr}"));
-    }
-
-    // Collect rendered page images. `pdftoppm` names them page-1.png,
-    // page-2.png, ... page-10.png; sort numerically so page numbers stay
-    // correct for PDFs with more than nine pages.
-    let mut page_images: Vec<_> = std::fs::read_dir(tmp_path)
+    let mut page_images: Vec<_> = std::fs::read_dir(batch_dir)
         .map_err(|e| format!("Failed to read temp dir: {e}"))?
         .filter_map(|e| e.ok())
         .filter(|e| {
@@ -196,19 +140,11 @@ fn ocr_fallback(
         })
         .collect();
     page_images.sort_by_key(|e| page_number_from_filename(&e.file_name()));
-
     if page_images.is_empty() {
         return Err("pdftoppm produced no page images".to_string());
     }
-    if page_images.len() > MAX_OCR_PAGES {
-        return Err(format!(
-            "Scanned PDF has more than {MAX_OCR_PAGES} pages; OCR is limited to {MAX_OCR_PAGES} pages per file."
-        ));
-    }
 
-    // OCR each page with Tesseract
     let mut pages: Vec<PageText> = Vec::new();
-    let total_pages = page_images.len() as u32;
     for (i, entry) in page_images.iter().enumerate() {
         if is_cancelled() {
             return Err("cancelled".to_string());
@@ -218,14 +154,14 @@ fn ocr_fallback(
         let page_num = if parsed_page > 0 {
             parsed_page
         } else {
-            i as u32 + 1
+            first_page_hint + i as u32
         };
 
         let ocr_output = crate::command_for("tesseract")
             .arg(&img_path)
             .arg("stdout")
             .arg("-l")
-            .arg(&language) // German first when available, English fallback
+            .arg(language) // German first when available, English fallback
             .arg("--psm")
             .arg("6") // Assume uniform text block
             .output()
@@ -250,10 +186,143 @@ fn ocr_fallback(
             pages.push(PageText { text, page_num });
         }
     }
-
-    // temp dir is automatically cleaned up on drop
-
     Ok(pages)
+}
+
+/// Fallback OCR for scanned PDFs using system CLI tools.
+///
+/// Requires: `pdftoppm` (poppler) and `tesseract` to be installed.
+/// Renders pages in small batches to PNG, OCRs them, and deletes each batch so
+/// a long scanned PDF cannot fill the temp drive all at once.
+fn ocr_fallback(
+    path: &Path,
+    on_page: &mut dyn FnMut(u32, u32),
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<PageText>, String> {
+    if is_cancelled() {
+        return Err("cancelled".to_string());
+    }
+    // Check if required tools are available
+    if !command_exists("pdftoppm") || !command_exists("tesseract") {
+        return Err(format!("OCR tools not found. {OCR_INSTALL_GUIDE}"));
+    }
+
+    // Pick a language pack that is actually installed. The old hardcoded
+    // `-l deu+eng` made every page fail on the common English-only installs.
+    let language = tesseract_language_arg();
+
+    let mut known_pages: Option<usize> = None;
+    if let Ok(info) = crate::command_for("pdfinfo").arg(path).output() {
+        if info.status.success() {
+            let info_text = String::from_utf8_lossy(&info.stdout);
+            if let Some(pages) = parse_pdfinfo_pages(&info_text) {
+                if pages > MAX_OCR_PAGES {
+                    return Err(format!(
+                        "Scanned PDF has more than {MAX_OCR_PAGES} pages; OCR is limited to {MAX_OCR_PAGES} pages per file."
+                    ));
+                }
+                known_pages = Some(pages);
+            }
+        }
+    }
+
+    let tmp_dir = tempfile::tempdir().map_err(|e| format!("Failed to create temp dir: {e}"))?;
+    let tmp_path = tmp_dir.path();
+
+    if let Some(total) = known_pages {
+        if total == 0 {
+            return Err("PDF has no pages.".to_string());
+        }
+        let total_u32 = total as u32;
+        let mut pages: Vec<PageText> = Vec::new();
+        let mut start = 1usize;
+        while start <= total {
+            if is_cancelled() {
+                return Err("cancelled".to_string());
+            }
+            let end = (start + OCR_PAGE_BATCH - 1).min(total);
+            let batch_dir = tmp_path.join(format!("batch-{start}"));
+            std::fs::create_dir_all(&batch_dir)
+                .map_err(|e| format!("Failed to create OCR batch dir: {e}"))?;
+            let render_output = crate::command_for("pdftoppm")
+                .arg("-png")
+                .arg("-r")
+                .arg("300")
+                .arg("-f")
+                .arg(start.to_string())
+                .arg("-l")
+                .arg(end.to_string())
+                .arg(path)
+                .arg(batch_dir.join("page"))
+                .output()
+                .map_err(|e| format!("Failed to run pdftoppm: {e}"))?;
+            if is_cancelled() {
+                return Err("cancelled".to_string());
+            }
+            if !render_output.status.success() {
+                let stderr = String::from_utf8_lossy(&render_output.stderr);
+                return Err(format!("pdftoppm failed: {stderr}"));
+            }
+            let batch_pages = ocr_rendered_images(
+                &batch_dir,
+                &language,
+                start as u32,
+                total_u32,
+                on_page,
+                is_cancelled,
+            )?;
+            pages.extend(batch_pages);
+            let _ = std::fs::remove_dir_all(&batch_dir);
+            start = end + 1;
+        }
+        return Ok(pages);
+    }
+
+    // Fallback when pdfinfo is unavailable: one capped render (legacy path).
+    if is_cancelled() {
+        return Err("cancelled".to_string());
+    }
+    let render_output = crate::command_for("pdftoppm")
+        .arg("-png")
+        .arg("-r")
+        .arg("300") // 300 DPI for good OCR
+        .arg("-l")
+        .arg((MAX_OCR_PAGES + 1).to_string())
+        .arg(path)
+        .arg(tmp_path.join("page"))
+        .output()
+        .map_err(|e| format!("Failed to run pdftoppm: {e}"))?;
+    if is_cancelled() {
+        return Err("cancelled".to_string());
+    }
+    if !render_output.status.success() {
+        let stderr = String::from_utf8_lossy(&render_output.stderr);
+        return Err(format!("pdftoppm failed: {stderr}"));
+    }
+    let image_count = std::fs::read_dir(tmp_path)
+        .map_err(|e| format!("Failed to read temp dir: {e}"))?
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.file_type().map(|t| t.is_file()).unwrap_or(false)
+                && e.path()
+                    .extension()
+                    .map(|ext| ext == "png")
+                    .unwrap_or(false)
+        })
+        .count();
+    if image_count > MAX_OCR_PAGES {
+        return Err(format!(
+            "Scanned PDF has more than {MAX_OCR_PAGES} pages; OCR is limited to {MAX_OCR_PAGES} pages per file."
+        ));
+    }
+    ocr_rendered_images(
+        tmp_path,
+        &language,
+        1,
+        image_count as u32,
+        on_page,
+        is_cancelled,
+    )
 }
 
 /// Choose a Tesseract language argument from `--list-langs` output.

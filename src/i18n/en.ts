@@ -250,7 +250,7 @@ const en = {
       systemPrompt:
         "You are an expert pedagogy assistant for lesson planning. Design a structured, realistic lesson draft with varied phases, sensible time budgeting that adds up to the requested duration, appropriate social forms, and concrete media. Use the teacher's language for all content. Provided method-bank vocabulary and knowledge-base material are reference information, not binding — use them where they fit and deviate when pedagogically sensible.",
       userPrompt:
-        "Create a lesson plan draft.\nTopic: {{topic}}\nGrade/audience: {{grade}}\nDuration: {{duration}} minutes (split the time sensibly across phases; the time column should add up to {{duration}} min).\nFocus/requests: {{focus}}\nInclude 5-8 phases. Return only via the given structure.",
+        "Create a lesson plan draft.\nTopic: {{topic}}\nGrade/audience: {{grade}}\nDuration: {{duration}} minutes (split the time sensibly across phases; the time column should add up to {{duration}} min).\nFocus/requests: {{focus}}\nStart with a suitable introduction and end the lesson with a securing/reflection. Include 5-8 phases. Return only via the given structure.",
       gradeFallback: "general",
       focusFallback: "none",
       topic: "Topic",

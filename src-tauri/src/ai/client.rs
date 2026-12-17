@@ -2,6 +2,7 @@
 //! (docs/AI_V3_PLAN.md §3.3): streaming chat relay, one-shot generation,
 //! reasoning_content routing, ureq v2 timeout semantics, cancellation.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
@@ -223,7 +224,7 @@ pub async fn ai_chat(
     num_ctx: Option<u32>,
 ) -> Result<(), String> {
     let cancel = Arc::new(Cancellation::new());
-    lock_unpoisoned(&state.stream_cancels).insert(request_id.clone(), cancel.clone());
+    register_stream(&state, &request_id, &cancel)?;
 
     let app_for_ready = app.clone();
     let prepared = tokio::select! {
@@ -409,6 +410,31 @@ async fn run_stream(
     cleanup_stream(&app, &request_id, &cancel);
 }
 
+fn register_stream(
+    state: &AiState,
+    request_id: &str,
+    cancel: &Arc<Cancellation>,
+) -> Result<(), String> {
+    let mut cancels = lock_unpoisoned(&state.stream_cancels);
+    if cancels.contains_key(request_id) {
+        return Err(format!("Duplicate AI request id: {request_id}"));
+    }
+    cancels.insert(request_id.to_string(), cancel.clone());
+    Ok(())
+}
+
+struct StreamReservation<'a> {
+    app: &'a AppHandle,
+    request_id: String,
+    cancel: Arc<Cancellation>,
+}
+
+impl Drop for StreamReservation<'_> {
+    fn drop(&mut self) {
+        cleanup_stream(self.app, &self.request_id, &self.cancel);
+    }
+}
+
 fn cleanup_stream(app: &AppHandle, request_id: &str, cancel: &Arc<Cancellation>) {
     cancel.cancel();
     if let Some(ai) = app.try_state::<AiState>() {
@@ -513,7 +539,7 @@ pub async fn ai_generate_text_v2(
     num_ctx: Option<u32>,
 ) -> Result<GenerateResult, String> {
     let cancel = Arc::new(Cancellation::new());
-    lock_unpoisoned(&state.stream_cancels).insert(request_id.clone(), cancel.clone());
+    register_stream(&state, &request_id, &cancel)?;
     let result = generate_text_cancellable(
         &app,
         model_id,
@@ -750,12 +776,25 @@ fn benchmark_sync(
     model_id: Option<String>,
     num_ctx: Option<u32>,
 ) -> Result<BenchmarkResult, String> {
-    {
+    static BENCHMARK_SEQ: AtomicU64 = AtomicU64::new(0);
+    let request_id = format!(
+        "__benchmark_{}",
+        BENCHMARK_SEQ.fetch_add(1, Ordering::Relaxed)
+    );
+    let cancel = Arc::new(Cancellation::new());
+    let _reservation = {
         let ai = app.state::<AiState>();
-        if !lock_unpoisoned(&ai.stream_cancels).is_empty() {
+        let mut cancels = lock_unpoisoned(&ai.stream_cancels);
+        if !cancels.is_empty() {
             return Err("AI is busy; wait for the current response to finish.".into());
         }
-    }
+        cancels.insert(request_id.clone(), cancel.clone());
+        StreamReservation {
+            app,
+            request_id,
+            cancel,
+        }
+    };
 
     let (model, port, key) = prepare_chat_connection(app, model_id.as_deref(), num_ctx)?;
     let messages = vec![ChatMsg {
@@ -893,7 +932,7 @@ pub async fn ai_structured(
     num_ctx: Option<u32>,
 ) -> Result<serde_json::Value, String> {
     let cancel = Arc::new(Cancellation::new());
-    lock_unpoisoned(&state.stream_cancels).insert(request_id.clone(), cancel.clone());
+    register_stream(&state, &request_id, &cancel)?;
 
     let result = structured_request(
         &app,

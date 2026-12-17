@@ -814,6 +814,11 @@ pub fn run() {
 
             // AI v3: register the app handle for subject_db (fastembed embeddings).
             subject_db::init_subject_db(app.handle());
+            // Pre-warm the cached hardware probe on a background thread so
+            // catalog/model commands don't run OS probe tools on the UI thread.
+            std::thread::spawn(|| {
+                let _ = ai::hardware::cached();
+            });
 
             Ok(())
         })
