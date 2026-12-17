@@ -24,6 +24,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 import { SubjectDbManager } from "./SubjectDbManager";
 import { Button } from "./ui/Button";
+import { TRANSLATE_LANGUAGES } from "../utils/translateLanguages";
 
 const ACCENT_OPTIONS: Array<{ value: AccentColor; label: string; labelKey: string; color: string }> = [
   { value: "blue", label: "Blue", labelKey: "settings.accentLabels.blue", color: "#2d86a5" },
@@ -128,23 +129,6 @@ function engineBackendLabel(variant: string | null | undefined): string {
   if (variant.includes("vulkan")) return "Vulkan";
   return "CPU";
 }
-
-const TRANSLATE_LANGUAGES = [
-  { code: "en", name: "English" },
-  { code: "de", name: "German" },
-  { code: "fr", name: "French" },
-  { code: "es", name: "Spanish" },
-  { code: "it", name: "Italian" },
-  { code: "nl", name: "Dutch" },
-  { code: "pt", name: "Portuguese" },
-  { code: "ru", name: "Russian" },
-  { code: "zh", name: "Chinese" },
-  { code: "ja", name: "Japanese" },
-  { code: "ko", name: "Korean" },
-  { code: "tr", name: "Turkish" },
-  { code: "ar", name: "Arabic" },
-  { code: "el", name: "Greek" },
-];
 
 const ACTIVE_DOWNLOAD_STATES = ["queued", "downloading", "verifying"];
 

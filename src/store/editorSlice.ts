@@ -8,6 +8,7 @@ import {
 } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
 import { enqueueDocumentWrite } from "../utils/documentWriteQueue";
+import { parseIsoToLocalDate } from "../utils/dates";
 import {
   isPlaceholderLessonFileName,
   isValidVaultEntryName,
@@ -18,6 +19,8 @@ import {
   backupDocumentBeforeWrite,
   buildLessonSearchText,
   buildMindmapSearchText,
+  bumpSearchIndexBuildVersion,
+  createPlannedForIso,
   duplicateLessonText,
   ensureUniqueTargetPath,
   extractBaseName,
@@ -72,7 +75,19 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
     try {
       const { language } = get();
       const now = new Date();
-      const dateToUse = plannedDate || now;
+      const rawDate = plannedDate || now;
+      const dateToUse = new Date(
+        rawDate.getFullYear(),
+        rawDate.getMonth(),
+        rawDate.getDate(),
+      );
+      // Weekly view only shows Monday-Friday; clamp weekend dates to Friday
+      // so a lesson created from the mini calendar is visible in the grid.
+      if (dateToUse.getDay() === 6) {
+        dateToUse.setDate(dateToUse.getDate() - 1);
+      } else if (dateToUse.getDay() === 0) {
+        dateToUse.setDate(dateToUse.getDate() - 2);
+      }
       const candidateName = language === "de" ? "Stunde.json" : "Lesson.json";
       const lessonPlansFolder = subFolder
         ? await join(vaultPath, "Lesson Plans", ...subFolder.split("/").filter(Boolean))
@@ -88,7 +103,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         id: crypto.randomUUID(),
         metadata: {
           createdAt: now.toISOString(),
-          plannedFor: dateToUse.toISOString(),
+          plannedFor: createPlannedForIso(dateToUse),
           subject: "",
           className: "",
           period: "",
@@ -103,9 +118,10 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
       };
 
       await writeTextFileAtomic(filePath, JSON.stringify(initialContent, null, 2));
+      const registeredLesson = lessonIdentityRegistry.identify(filePath, initialContent);
       set({
         activeFilePath: filePath,
-        activeFileContent: initialContent,
+        activeFileContent: registeredLesson,
         activeMindmapContent: null,
         currentView: "editor",
       });
@@ -216,12 +232,25 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
       const oldPath = await join(lessonPlansFolder, ...oldSegments, oldBaseName);
       const newPath = await join(lessonPlansFolder, ...oldSegments, nextBaseName);
 
-      if (await exists(newPath)) {
+      const caseOnlyRename =
+        oldPath.replace(/\\/g, "/").toLowerCase() ===
+        newPath.replace(/\\/g, "/").toLowerCase();
+      if (!caseOnlyRename && (await exists(newPath))) {
         alertT("alerts.lessonNameExists");
         return;
       }
 
-      await enqueueDocumentWrite(() => rename(oldPath, newPath));
+      await enqueueDocumentWrite(async () => {
+        if (caseOnlyRename) {
+          // Case-insensitive filesystems report the target as existing for a
+          // case-only rename; move via a temporary sibling to change case.
+          const tempPath = `${oldPath}.rename-${Date.now()}.tmp`;
+          await rename(oldPath, tempPath);
+          await rename(tempPath, newPath);
+        } else {
+          await rename(oldPath, newPath);
+        }
+      });
       lessonIdentityRegistry.rebind(oldPath, newPath);
 
       const nextRecents = remapRecentPaths(get().recents, "lesson", oldFileName, nextFileName);
@@ -318,9 +347,11 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         if (allowRename && topicStem && isPlaceholderLessonFileName(currentFileName)) {
           renamedFileName = `${folderPrefix}${topicStem}.json`;
         } else if (allowRename && currentFileName.startsWith("Untitled-Lesson")) {
-          const dateStr = newLessonData.metadata.plannedFor
-            ? newLessonData.metadata.plannedFor.split("T")[0]
-            : newLessonData.metadata.createdAt.split("T")[0];
+          const plannedDate =
+            parseIsoToLocalDate(newLessonData.metadata.plannedFor) ??
+            parseIsoToLocalDate(newLessonData.metadata.createdAt) ??
+            new Date();
+          const dateStr = `${plannedDate.getFullYear()}-${String(plannedDate.getMonth() + 1).padStart(2, "0")}-${String(plannedDate.getDate()).padStart(2, "0")}`;
           const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
           renamedFileName = `${folderPrefix}Lesson-${dateStr}-${id}.json`;
         }
@@ -393,6 +424,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         // change the tree, so they still get a full refresh.
         if (!renamed) {
           const relativeKey = folderPrefix + (extractBaseName(savePath) || "");
+          bumpSearchIndexBuildVersion();
           set((state) => ({
             lessonSearchIndex: relativeKey
               ? { ...state.lessonSearchIndex, [relativeKey]: buildLessonSearchText(newLessonData) }
@@ -443,21 +475,37 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
     return enqueueDocumentWrite(async () => {
       try {
         // The outgoing lesson may have been deleted or renamed in the meantime —
-        // never resurrect a file the user got rid of.
-        if (!(await exists(filePath))) {
-          return false;
+        // never resurrect a file the user got rid of. If an auto-rename
+        // redirected the still-active document, target its new path instead.
+        let targetPath = filePath;
+        if (!(await exists(targetPath))) {
+          const live = get();
+          const liveId = live.activeFileContent?.id;
+          const livePath = live.activeFilePath;
+          if (
+            lessonData.id &&
+            liveId === lessonData.id &&
+            livePath &&
+            !sameVaultPath(livePath, targetPath) &&
+            (await exists(livePath))
+          ) {
+            targetPath = livePath;
+          } else {
+            return false;
+          }
         }
 
-        await backupDocumentBeforeWrite(vaultPath, filePath);
-        await writeTextFileAtomic(filePath, JSON.stringify(lessonData, null, 2));
+        await backupDocumentBeforeWrite(vaultPath, targetPath);
+        await writeTextFileAtomic(targetPath, JSON.stringify(lessonData, null, 2));
 
         // Patch the search indexes when the flushed path lives in Lesson Plans.
         const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
         const normalizedPrefix =
           lessonPlansFolder.replace(/\\/g, "/").replace(/\/+$/, "") + "/";
-        const normalizedPath = filePath.replace(/\\/g, "/");
+        const normalizedPath = targetPath.replace(/\\/g, "/");
         if (normalizedPath.startsWith(normalizedPrefix)) {
           const relativeKey = normalizedPath.slice(normalizedPrefix.length);
+          bumpSearchIndexBuildVersion();
           set((state) => ({
             lessonSearchIndex: relativeKey
               ? { ...state.lessonSearchIndex, [relativeKey]: buildLessonSearchText(lessonData) }
@@ -490,7 +538,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         // writes through this path, so without this the editor can remount from
         // an older activeFileContent and overwrite the freshly saved text.
         const currentActivePath = get().activeFilePath;
-        if (currentActivePath && sameVaultPath(currentActivePath, filePath)) {
+        if (currentActivePath && sameVaultPath(currentActivePath, targetPath)) {
           set({ activeFileContent: lessonData });
         }
         set({ lastSavedAt: Date.now() });
@@ -763,6 +811,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
 
         const relativeKey = await relativePathForRoot(vaultPath, "Mindmaps", filePath);
         if (relativeKey) {
+          bumpSearchIndexBuildVersion();
           set((state) => ({
             mindmapSearchIndex: {
               ...state.mindmapSearchIndex,

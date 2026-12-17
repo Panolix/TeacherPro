@@ -42,6 +42,43 @@ function flatten(obj, prefix = "", out = new Set()) {
 const enKeys = flatten(en);
 const deKeys = flatten(de);
 
+function lookup(obj, key) {
+  let current = obj;
+  for (const part of key.split(".")) {
+    if (
+      !current ||
+      typeof current !== "object" ||
+      !Object.prototype.hasOwnProperty.call(current, part)
+    ) {
+      return undefined;
+    }
+    current = Object.getOwnPropertyDescriptor(current, part)?.value;
+  }
+  return current;
+}
+
+function placeholders(text) {
+  if (typeof text !== "string") return [];
+  return [...text.matchAll(/\{\{([A-Za-z0-9_]+)\}\}/g)]
+    .map((match) => match[1])
+    .sort()
+    .join(",");
+}
+
+const placeholderMismatch = [];
+for (const key of enKeys) {
+  if (!deKeys.has(key)) continue;
+  const enValue = lookup(en, key);
+  const deValue = lookup(de, key);
+  if (
+    typeof enValue === "string" &&
+    typeof deValue === "string" &&
+    placeholders(enValue) !== placeholders(deValue)
+  ) {
+    placeholderMismatch.push(key);
+  }
+}
+
 const files = [];
 (function walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -89,6 +126,7 @@ report("Keys present only in en", onlyEn);
 report("Keys present only in de", onlyDe);
 report("Keys used in code but missing from en", missingEn);
 report("Keys used in code but missing from de", missingDe);
+report("Placeholder mismatches between en and de", placeholderMismatch);
 
 if (failed) {
   process.exit(1);

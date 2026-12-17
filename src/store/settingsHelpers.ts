@@ -258,10 +258,11 @@ export function persistUiSettings(patch: Partial<UISettings>): Promise<void> {
   }
 
   const run = uiSettingsPersistChain.then(() => writeUiSettings(patch));
-  uiSettingsPersistChain = run.catch((error) => {
+  const caught = run.catch((error) => {
     console.warn("Could not persist UI settings", error);
   });
-  return run;
+  uiSettingsPersistChain = caught;
+  return caught;
 }
 
 export async function writeUiSettings(patch: Partial<UISettings>): Promise<void> {
@@ -324,10 +325,15 @@ export async function flushBeforeDocumentChange(): Promise<boolean> {
   if (result.ok) {
     return true;
   }
-  return ask(tr("alerts.saveBeforeSwitch"), {
-    title: tr("statusBar.saveFailed"),
-    kind: "warning",
-    okLabel: tr("common.yes"),
-    cancelLabel: tr("common.no"),
-  });
+  try {
+    return await ask(tr("alerts.saveBeforeSwitch"), {
+      title: tr("statusBar.saveFailed"),
+      kind: "warning",
+      okLabel: tr("common.yes"),
+      cancelLabel: tr("common.no"),
+    });
+  } catch (error) {
+    console.error("Failed to show save-before-switch dialog:", error);
+    return false;
+  }
 }

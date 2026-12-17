@@ -34,6 +34,27 @@ export function isValidTrashRelativePath(relativePath: string): boolean {
   );
 }
 
+/** Traversal-safe single path segment for existing trash/stored paths.
+ * Does not apply Windows-only character restrictions (colon, trailing dot)
+ * so legal Unix material names can still be restored. */
+export function isSafeTrashPathSegment(segment: string): boolean {
+  return (
+    segment.length > 0 &&
+    segment !== "." &&
+    segment !== ".." &&
+    !segment.includes("\0") &&
+    !segment.includes("\\") &&
+    !segment.includes("/") &&
+    !/^[a-zA-Z]:/.test(segment)
+  );
+}
+
+/** Traversal-safe multi-segment path relative to a section root. */
+export function isValidStoredRelativeVaultPath(relativePath: string): boolean {
+  const segments = relativePath.split("/");
+  return segments.length > 0 && segments.every(isSafeTrashPathSegment);
+}
+
 export interface TrashManifestEntry {
   trashName: string;
   section: TrashSection;
@@ -76,7 +97,7 @@ export function parseTrashManifest(raw: string | null | undefined): TrashManifes
         isTrashSection(candidate.section) &&
         typeof candidate.originalRelativePath === "string" &&
         candidate.originalRelativePath.length > 0 &&
-        isValidRelativeVaultPath(candidate.originalRelativePath) &&
+        isValidStoredRelativeVaultPath(candidate.originalRelativePath) &&
         typeof candidate.deletedAt === "string" &&
         typeof candidate.isDirectory === "boolean"
       );

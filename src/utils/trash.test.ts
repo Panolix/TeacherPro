@@ -63,6 +63,20 @@ describe("trash manifest", () => {
     expect(parseTrashManifest('{"version":2,"entries":[]}')).toEqual(emptyTrashManifest());
   });
 
+  it("keeps legal Unix material names (colon, trailing dot) in the manifest", () => {
+    const manifest = parseTrashManifest(JSON.stringify({
+      version: 1,
+      entries: [
+        manifestEntry({
+          section: "Materials",
+          originalRelativePath: "Unit 1/Lecture: 1.pdf",
+        }),
+      ],
+    }));
+    expect(manifest.entries).toHaveLength(1);
+    expect(manifest.entries[0].originalRelativePath).toBe("Unit 1/Lecture: 1.pdf");
+  });
+
   it("drops manifest entries whose original path escapes the section root", () => {
     const manifest = parseTrashManifest(JSON.stringify({
       version: 1,

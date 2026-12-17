@@ -19,8 +19,10 @@ import {
 import path from "node:path";
 
 const root = process.cwd();
-const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
-const version = pkg.version;
+const tauriConfig = JSON.parse(
+  readFileSync(path.join(root, "src-tauri", "tauri.conf.json"), "utf8"),
+);
+const version = tauriConfig.version;
 const productName = "TeacherPro";
 
 const sourceRelative = path.join(

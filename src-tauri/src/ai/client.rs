@@ -412,7 +412,13 @@ async fn run_stream(
 fn cleanup_stream(app: &AppHandle, request_id: &str, cancel: &Arc<Cancellation>) {
     cancel.cancel();
     if let Some(ai) = app.try_state::<AiState>() {
-        lock_unpoisoned(&ai.stream_cancels).remove(request_id);
+        let mut cancels = lock_unpoisoned(&ai.stream_cancels);
+        if cancels
+            .get(request_id)
+            .is_some_and(|existing| Arc::ptr_eq(existing, cancel))
+        {
+            cancels.remove(request_id);
+        }
     }
 }
 

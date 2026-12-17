@@ -26,6 +26,7 @@ import {
 import { useTranslation } from "../../i18n/useTranslation";
 import { buildContextMenuClassName } from "../../utils/contextMenu";
 import { snapSelectionInsideTextblock } from "../../utils/editorSelection";
+import { TRANSLATE_LANGUAGES } from "../../utils/translateLanguages";
 
 export interface SelectedTextRange {
   from: number;
@@ -99,10 +100,10 @@ export function EditorContextMenu({
         : "text-gray-200 hover:bg-[#2d2d2d]"
     }`;
 
-  const copySelectionToClipboard = async () => {
-    if (!editor) return;
+  const copySelectionToClipboard = async (): Promise<boolean> => {
+    if (!editor) return false;
     const { from, to, empty } = editor.state.selection;
-    if (empty) return;
+    if (empty) return false;
     const text = editor.state.doc.textBetween(from, to, "\n", "\n");
 
     // Also put a rich HTML flavour on the clipboard so pasting into Word /
@@ -115,20 +116,23 @@ export function EditorContextMenu({
       );
       await writeHtml(container.innerHTML, text);
       setClipboardHasText(true);
+      return true;
     } catch (error) {
       console.warn("Clipboard HTML write failed, falling back to text", error);
       try {
         await writeText(text);
         setClipboardHasText(true);
+        return true;
       } catch (fallbackError) {
         console.warn("Clipboard write failed", fallbackError);
+        return false;
       }
     }
   };
 
   const cutSelectionToClipboard = async () => {
     if (!editor) return;
-    await copySelectionToClipboard();
+    if (!(await copySelectionToClipboard())) return;
     editor.chain().focus().deleteSelection().run();
   };
 
@@ -498,22 +502,7 @@ export function EditorContextMenu({
                           {aiTranslateTargetLanguage} ★
                         </button>
                       )}
-                      {(
-                        [
-                          { code: "en", name: "English" },
-                          { code: "fr", name: "French" },
-                          { code: "es", name: "Spanish" },
-                          { code: "de", name: "German" },
-                          { code: "el", name: "Greek" },
-                          { code: "it", name: "Italian" },
-                          { code: "pt", name: "Portuguese" },
-                          { code: "nl", name: "Dutch" },
-                          { code: "ru", name: "Russian" },
-                          { code: "ar", name: "Arabic" },
-                          { code: "ja", name: "Japanese" },
-                          { code: "zh", name: "Chinese (Simplified)" },
-                        ] as const
-                      )
+                      {TRANSLATE_LANGUAGES
                         .filter(({ name }) => name !== aiTranslateTargetLanguage)
                         .map(({ code, name }) => (
                           <button

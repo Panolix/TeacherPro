@@ -110,14 +110,18 @@ fn subject_db_dir_checked(vault_path: &str) -> Result<PathBuf, String> {
         std::fs::canonicalize(&db_dir).map_err(|e| format!("Failed to resolve SubjectDBs: {e}"))?;
     let canonical_vault = std::fs::canonicalize(vault_path)
         .map_err(|e| format!("Failed to resolve vault: {e}"))?;
-    if !canonical_db.starts_with(&canonical_vault) {
+    if canonical_db == canonical_vault || !canonical_db.starts_with(&canonical_vault) {
         return Err("SubjectDBs resolves outside the vault.".to_string());
     }
     Ok(canonical_db)
 }
 
 fn checked_db_target(vault_path: &str, path: &Path) -> Result<PathBuf, String> {
-    crate::vault_paths::resolve_within(&subject_db_dir_checked(vault_path)?, path)
+    let root = subject_db_dir_checked(vault_path)?;
+    crate::vault_paths::ensure_no_link_components(&root, path)?;
+    let resolved = crate::vault_paths::resolve_within(&root, path)?;
+    crate::vault_paths::ensure_no_link_components(&root, &resolved)?;
+    Ok(resolved)
 }
 
 /// Validate a single folder or file name coming from the frontend.
@@ -159,7 +163,9 @@ fn collect_dirs(path: &Path) -> Result<Vec<std::fs::DirEntry>, String> {
     if !path.exists() { return Ok(Vec::new()); }
     let mut entries: Vec<_> = std::fs::read_dir(path)
         .map_err(|e| format!("read_dir {path:?}: {e}"))?
-        .filter_map(|e| e.ok())
+        .map(|entry| entry.map_err(|e| format!("read_dir entry {path:?}: {e}")))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
         .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
         .collect();
     entries.sort_by_key(|e| e.file_name());
@@ -622,6 +628,7 @@ pub async fn subject_db_add_pdfs(
             .map_err(|e| format!("Failed to create target dir: {e}"))?;
 
         let mut copied = 0usize;
+        let mut copy_errors: Vec<String> = Vec::new();
         for src_path in &sources {
             let filename = src_path.file_name()
                 .map(|n| n.to_string_lossy().to_string())
@@ -631,10 +638,13 @@ pub async fn subject_db_add_pdfs(
             if dest.exists() { continue; }
             match std::fs::copy(src_path, &dest) {
                 Ok(_) => copied += 1,
-                Err(e) => eprintln!("Copy failed for {filename}: {e}"),
+                Err(e) => copy_errors.push(format!("{filename}: {e}")),
             }
         }
 
+        if !copy_errors.is_empty() {
+            return Err(format!("Failed to copy some PDFs: {}", copy_errors.join("; ")));
+        }
         if copied == 0 && !file_paths.is_empty() {
             return Err("No files were copied (already exist or invalid).".to_string());
         }
@@ -779,9 +789,12 @@ pub async fn subject_db_query(
         // Queries only read; avoid creating the index file/schema or requiring
         // write access during retrieval.
         let conn = store_sqlite::open_read_only(&vault_path)?;
-        store_sqlite::assert_embedder(&conn, embeddings::EMBEDDER_ID)?;
+        // Keep dense scan+metadata fetch and FTS in one read snapshot so a
+        // concurrent import/delete cannot make winners disappear or mismatch.
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        store_sqlite::assert_embedder(&tx, embeddings::EMBEDDER_ID)?;
         let dense = store_sqlite::dense_search(
-            &conn,
+            &tx,
             &subject,
             grade.as_deref(),
             topic.as_deref(),
@@ -790,7 +803,7 @@ pub async fn subject_db_query(
             candidate_k,
         )?;
         let fts = store_sqlite::fts_search(
-            &conn,
+            &tx,
             &subject,
             grade.as_deref(),
             topic.as_deref(),
@@ -798,6 +811,7 @@ pub async fn subject_db_query(
             &fts_query,
             candidate_k,
         )?;
+        tx.commit().map_err(|e| e.to_string())?;
         Ok((dense, fts))
     })
     .await?;
@@ -888,7 +902,64 @@ pub async fn subject_db_delete(
 
 #[cfg(test)]
 mod tests {
-    use super::{mark_loose_pdf_status, store_sqlite, validate_segment, SubjectDbFile};
+    use super::{
+        checked_db_target, mark_loose_pdf_status, store_sqlite, subject_db_dir_checked,
+        validate_segment, SubjectDbFile,
+    };
+
+    #[test]
+    fn zero_chunk_documents_do_not_linger_or_block_reimport() {
+        let vault = tempfile::tempdir().unwrap();
+        let conn = store_sqlite::open(vault.path().to_str().unwrap()).unwrap();
+        store_sqlite::replace_document(
+            &conn,
+            "English",
+            "9",
+            "Topic",
+            "short.pdf",
+            &[],
+            "fingerprint",
+        )
+        .unwrap();
+        let key = store_sqlite::document_key("English", "9", "Topic", "short.pdf");
+        assert!(!store_sqlite::document_unchanged(&conn, &key, "fingerprint").unwrap());
+        let docs: i64 = conn
+            .query_row("SELECT COUNT(*) FROM documents", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(docs, 0);
+    }
+
+    #[cfg(windows)]
+    fn link_dir(target: &std::path::Path, link: &std::path::Path) {
+        let output = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link.to_string_lossy().replace('/', "\\"))
+            .arg(target.to_string_lossy().replace('/', "\\"))
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+    }
+
+    #[cfg(not(windows))]
+    fn link_dir(target: &std::path::Path, link: &std::path::Path) {
+        std::os::unix::fs::symlink(target, link).unwrap();
+    }
+
+    #[test]
+    fn rejects_links_inside_subject_db_and_deleting_the_root() {
+        let vault = tempfile::tempdir().unwrap();
+        let vault_path = vault.path().to_str().unwrap();
+        let root = subject_db_dir_checked(vault_path).unwrap();
+        let link = root.join("English");
+        link_dir(&root, &link);
+        assert!(checked_db_target(vault_path, &link).is_err());
+        assert!(checked_db_target(vault_path, &root).is_err());
+        // Remove the link entry itself before tempdir cleanup.
+        #[cfg(windows)]
+        std::fs::remove_dir(&link).unwrap();
+        #[cfg(not(windows))]
+        std::fs::remove_file(&link).unwrap();
+    }
 
     #[test]
     fn loose_pdf_status_matches_its_synthetic_hierarchy() {

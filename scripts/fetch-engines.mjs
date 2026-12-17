@@ -109,10 +109,15 @@ if (rawArgs[0] === "--print-hashes") {
   rmSync(tmp, { recursive: true, force: true });
   mkdirSync(tmp, { recursive: true });
   for (const asset of rawArgs.slice(1)) {
-    const dest = path.join(tmp, asset);
-    process.stdout.write(`fetching ${asset}... `);
-    download(`${config.downloadBase}/${config.pin}/${asset}`, dest);
-    console.log(`sha256: ${await sha256(dest)}  (${asset})`);
+    const safeAsset = path.basename(asset);
+    if (!safeAsset || safeAsset !== asset || asset.includes("/") || asset.includes("\\")) {
+      console.error(`Invalid asset name: ${asset}`);
+      process.exit(1);
+    }
+    const dest = path.join(tmp, safeAsset);
+    process.stdout.write(`fetching ${safeAsset}... `);
+    download(`${config.downloadBase}/${config.pin}/${safeAsset}`, dest);
+    console.log(`sha256: ${await sha256(dest)}  (${safeAsset})`);
   }
   process.exit(0);
 }

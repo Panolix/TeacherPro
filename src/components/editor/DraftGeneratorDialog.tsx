@@ -425,6 +425,7 @@ export function DraftGeneratorDialog({
             {subjectDatabases.length > 0 ? (
               <div className="mt-1">
                 <SubjectDbPicker
+                  variant="inline"
                   databases={subjectDatabases}
                   value={{ subject: db, grade: dbGrade, topic: dbTopic, file: dbFile }}
                   onChange={(scope) => {

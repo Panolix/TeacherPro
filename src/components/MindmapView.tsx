@@ -144,12 +144,12 @@ export function MindmapView() {
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
 
-  // The graph state that was last handed to saveActiveMindmap. The store
-  // echoes it back via activeMindmapContent once the write completes; without
-  // this check the echo would reset the graph and discard edits made while
-  // the save was still writing.
-  const lastSavedNodesRef = useRef<Node[] | null>(null);
-  const lastSavedEdgesRef = useRef<Edge[] | null>(null);
+  // Graphs handed to in-flight saves. The store echoes each saved graph back
+  // via activeMindmapContent; every pending echo is recognized so an older
+  // save's echo can never roll back newer edits or a newer in-flight save.
+  const pendingEchoesRef = useRef<Array<{ nodes: Node[]; edges: Edge[] }>>([]);
+  // Skip the one autosave-effect pass that runs in the same commit as a load.
+  const suppressAutosaveOnceRef = useRef(false);
 
   // ── Autosave machinery (mirrors the lesson editor) ──
   // Mindmaps previously only saved via the explicit save button, so a crash
@@ -197,8 +197,7 @@ export function MindmapView() {
     }
     // Pre-register the echo guard so the store's echo of THIS save is
     // recognized by the sync effect (mirrors handleSave below).
-    lastSavedNodesRef.current = nodesSnapshot;
-    lastSavedEdgesRef.current = edgesSnapshot;
+    pendingEchoesRef.current.push({ nodes: nodesSnapshot, edges: edgesSnapshot });
     const revisionAtStart = mindmapRevisionRef.current;
     setDocumentSaveState("saving");
     return saveMindmapAtPath(path, nodesSnapshot, edgesSnapshot, { silent: true }).then((ok) => {
@@ -390,7 +389,7 @@ export function MindmapView() {
       ) {
         return;
       }
-      if (document.querySelector('[role="dialog"]')) {
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
         return;
       }
       const key = event.key.toLowerCase();
@@ -430,16 +429,18 @@ export function MindmapView() {
   // Sync state when active file changes
   useEffect(() => {
     if (activeMindmapContent) {
-      if (
-        lastSavedNodesRef.current &&
-        activeMindmapContent.nodes === lastSavedNodesRef.current &&
-        activeMindmapContent.edges === lastSavedEdgesRef.current
-      ) {
-        // Echo of our own save — keep the live graph state.
+      const echoedIndex = pendingEchoesRef.current.findIndex(
+        (pending) =>
+          activeMindmapContent.nodes === pending.nodes &&
+          activeMindmapContent.edges === pending.edges,
+      );
+      if (echoedIndex >= 0) {
+        // Echo of one of our own saves — discard that echo (and older ones)
+        // and keep the live graph state.
+        pendingEchoesRef.current.splice(0, echoedIndex + 1);
         return;
       }
-      lastSavedNodesRef.current = null;
-      lastSavedEdgesRef.current = null;
+      pendingEchoesRef.current = [];
       mindmapPathRef.current = activeFilePathRef.current;
       setNodes(activeMindmapContent.nodes || []);
       setEdges(activeMindmapContent.edges || []);
@@ -450,16 +451,17 @@ export function MindmapView() {
         edges: activeMindmapContent.edges || [],
       });
       mindmapDirtyRef.current = false;
+      suppressAutosaveOnceRef.current = true;
       pastRef.current = [];
       futureRef.current = [];
     } else {
-      lastSavedNodesRef.current = null;
-      lastSavedEdgesRef.current = null;
+      pendingEchoesRef.current = [];
       mindmapPathRef.current = null;
       setNodes([]);
       setEdges([]);
       mindmapSnapshotRef.current = "";
       mindmapDirtyRef.current = false;
+      suppressAutosaveOnceRef.current = true;
       mindmapRevisionRef.current = 0;
       setDocumentSaveState("saved");
       pastRef.current = [];
@@ -476,9 +478,17 @@ export function MindmapView() {
     if (!activeFilePath) {
       return;
     }
+    if (suppressAutosaveOnceRef.current) {
+      suppressAutosaveOnceRef.current = false;
+      return;
+    }
     if (!draggingNodeRef.current) {
       const snapshot = JSON.stringify({ nodes, edges });
       if (snapshot === mindmapSnapshotRef.current) {
+        if (mindmapDirtyRef.current) {
+          mindmapDirtyRef.current = false;
+          setDocumentSaveState("saved");
+        }
         return;
       }
     }
@@ -605,8 +615,7 @@ export function MindmapView() {
     }
     const snapshot = JSON.stringify({ nodes, edges });
     const revisionAtStart = mindmapRevisionRef.current;
-    lastSavedNodesRef.current = nodes;
-    lastSavedEdgesRef.current = edges;
+    pendingEchoesRef.current.push({ nodes, edges });
     setDocumentSaveState("saving");
     void saveMindmapAtPath(activeFilePath, nodes, edges).then((ok) => {
       if (!ok) {

@@ -70,7 +70,6 @@ jobs:
             args: '--bundles nsis'
 
     runs-on: ${{ matrix.platform }}
-    continue-on-error: ${{ matrix.platform != 'windows-latest' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -173,5 +172,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: teacherpro-${{ matrix.platform }}-${{ github.ref_name }}
-          path: src-tauri/target/release/bundle/
-          if-no-files-found: ignore
+          path: |
+            src-tauri/target/release/bundle/
+            src-tauri/target/universal-apple-darwin/release/bundle/
+          if-no-files-found: error

@@ -55,33 +55,45 @@ pub fn extract_text_from_pdf(
     // Strategy 1: pdf-extract (handles digital PDFs)
     match pdf_extract::extract_text_by_pages(path) {
         Ok(pages) => {
+            let extracted: Vec<PageText> = pages
+                .iter()
+                .enumerate()
+                .filter(|(_, text)| !text.trim().is_empty())
+                .map(|(i, text)| PageText {
+                    text: text.trim().to_string(),
+                    page_num: (i + 1) as u32,
+                })
+                .collect();
             if extracted_text_is_sufficient(&pages) {
                 if is_cancelled() {
                     return Err("cancelled".to_string());
                 }
-                let out: Vec<PageText> = pages
-                    .into_iter()
-                    .enumerate()
-                    .filter(|(_, text)| !text.trim().is_empty())
-                    .map(|(i, text)| PageText {
-                        text: text.trim().to_string(),
-                        page_num: (i + 1) as u32,
-                    })
-                    .collect();
-                if out.is_empty() {
-                    Err("pdf-extract produced empty pages".to_string())
-                } else {
-                    Ok(out)
+                if extracted.is_empty() {
+                    return Err("pdf-extract produced empty pages".to_string());
                 }
+                Ok(extracted)
             } else {
-                // Very little real text → likely a scanned PDF. Try OCR.
+                // Very little real text → likely a scanned PDF. Try OCR, but
+                // keep whatever digital text exists if OCR tools fail/unavailable.
                 match ocr_fallback(path, on_ocr_page, is_cancelled) {
                     Ok(pages) if !pages.is_empty() => Ok(pages),
-                    Ok(_) => Err(format!(
-                        "{filename}: scanned PDF detected, but OCR produced no text. {OCR_INSTALL_GUIDE}"
-                    )),
+                    Ok(_) => {
+                        if !extracted.is_empty() {
+                            Ok(extracted)
+                        } else {
+                            Err(format!(
+                                "{filename}: scanned PDF detected, but OCR produced no text. {OCR_INSTALL_GUIDE}"
+                            ))
+                        }
+                    }
                     Err(e) if e == "cancelled" => Err(e),
-                    Err(e) => Err(format!("{filename}: {e}")),
+                    Err(e) => {
+                        if !extracted.is_empty() {
+                            Ok(extracted)
+                        } else {
+                            Err(format!("{filename}: {e}"))
+                        }
+                    }
                 }
             }
         }

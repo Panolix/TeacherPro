@@ -176,12 +176,22 @@ pub fn ai_download_model_cancel(
     state: tauri::State<'_, AiState>,
     model_id: String,
 ) -> Result<DownloadProgress, String> {
-    let guard = lock_unpoisoned(&state.downloads);
-    let job = guard
+    let job = lock_unpoisoned(&state.downloads)
         .get(&model_id)
+        .cloned()
         .ok_or_else(|| format!("No download job for: {model_id}"))?;
     job.cancel.store(true, Ordering::Relaxed);
-    Ok(snapshot(job))
+    {
+        let mut progress = lock_unpoisoned(&job.progress);
+        if matches!(
+            progress.status.as_str(),
+            DL_QUEUED | DL_DOWNLOADING | DL_VERIFYING
+        ) {
+            progress.status = DL_CANCELLED.to_string();
+            progress.error = None;
+        }
+    }
+    Ok(snapshot(&job))
 }
 
 /// Delete a downloaded model (GGUF + optional MTP draft head + partial files)
@@ -330,7 +340,16 @@ fn run_download(
         }
     }
 
+    if job.cancel.load(Ordering::Relaxed) {
+        fail(&job, "cancelled".into());
+        return;
+    }
     let mut p = lock_unpoisoned(&job.progress);
+    if job.cancel.load(Ordering::Relaxed) {
+        drop(p);
+        fail(&job, "cancelled".into());
+        return;
+    }
     p.status = DL_COMPLETED.to_string();
     p.received = p.total;
 }
@@ -496,8 +515,16 @@ pub fn ai_engine_pack_cancel(
     app: AppHandle,
     state: tauri::State<'_, AiState>,
 ) -> Result<DownloadProgress, String> {
-    if let Some(job) = lock_unpoisoned(&state.downloads).get(ENGINE_PACK_KEY) {
+    if let Some(job) = lock_unpoisoned(&state.downloads).get(ENGINE_PACK_KEY).cloned() {
         job.cancel.store(true, Ordering::Relaxed);
+        let mut progress = lock_unpoisoned(&job.progress);
+        if matches!(
+            progress.status.as_str(),
+            DL_QUEUED | DL_DOWNLOADING | DL_VERIFYING
+        ) {
+            progress.status = DL_CANCELLED.to_string();
+            progress.error = None;
+        }
     }
     Ok(pack_progress(&app, &state))
 }
@@ -533,6 +560,10 @@ fn remove_engine_pack_blocking(app: &AppHandle) -> Result<(), String> {
 fn run_engine_pack(dest_dir: PathBuf, pack: &'static catalog::EnginePack, job: DownloadJob) {
     if let Err(e) = perform_engine_pack(&dest_dir, pack, &job) {
         fail(&job, e);
+        return;
+    }
+    if job.cancel.load(Ordering::Relaxed) {
+        fail(&job, "cancelled".into());
         return;
     }
     let mut p = lock_unpoisoned(&job.progress);
@@ -576,9 +607,18 @@ fn perform_engine_pack(
         base += size;
     }
 
+    if job.cancel.load(Ordering::Relaxed) {
+        return Err("cancelled".into());
+    }
     set_status(job, DL_VERIFYING);
     for zip_path in &zips {
-        extract_zip_flat(zip_path, dest_dir)?;
+        if job.cancel.load(Ordering::Relaxed) {
+            return Err("cancelled".into());
+        }
+        extract_zip_flat(zip_path, dest_dir, Some(&job.cancel))?;
+    }
+    if job.cancel.load(Ordering::Relaxed) {
+        return Err("cancelled".into());
     }
     if !dest_dir.join(pack.entry).is_file() {
         return Err("CUDA pack extracted but the engine binary is missing.".into());
@@ -598,7 +638,11 @@ const MAX_ZIP_TOTAL_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
 /// Extract every file in the archive into `dest`, flattened by basename
 /// (llama.cpp Windows zips keep all binaries at the archive root anyway).
-fn extract_zip_flat(zip_path: &Path, dest: &Path) -> Result<(), String> {
+fn extract_zip_flat(
+    zip_path: &Path,
+    dest: &Path,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<(), String> {
     let file = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|e| format!("Invalid zip {}: {e}", zip_path.display()))?;
@@ -613,6 +657,11 @@ fn extract_zip_flat(zip_path: &Path, dest: &Path) -> Result<(), String> {
     let mut total_uncompressed: u64 = 0;
     let mut total_written: u64 = 0;
     for i in 0..archive.len() {
+        if i % 16 == 0
+            && cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
+        {
+            return Err("cancelled".into());
+        }
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
         if entry.is_dir() {
             continue;
@@ -621,8 +670,14 @@ fn extract_zip_flat(zip_path: &Path, dest: &Path) -> Result<(), String> {
         // enclosed_name rejects `..`, absolute paths and (on Windows) drive /
         // UNC prefixes. Flatten only after that check, then re-validate the
         // basename to be extra strict about backslash tricks.
+        let entry_name = || {
+            entry
+                .name()
+                .map(|name| name.into_owned())
+                .unwrap_or_else(|_| "<invalid name>".to_string())
+        };
         let Some(enclosed) = entry.enclosed_name() else {
-            return Err(format!("Unsafe archive entry: {}", entry.name()));
+            return Err(format!("Unsafe archive entry: {}", entry_name()));
         };
         let Some(name) = enclosed.file_name().and_then(|name| name.to_str()) else {
             continue;
@@ -634,7 +689,7 @@ fn extract_zip_flat(zip_path: &Path, dest: &Path) -> Result<(), String> {
             || name.contains('\\')
             || name.contains(':')
         {
-            return Err(format!("Unsafe archive entry: {}", entry.name()));
+            return Err(format!("Unsafe archive entry: {}", entry_name()));
         }
 
         let size = entry.size();

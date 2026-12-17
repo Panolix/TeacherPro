@@ -25,7 +25,11 @@ pub(crate) fn parse_total_from_range(header: &str) -> Option<u64> {
     total.parse::<u64>().ok()
 }
 
-pub(crate) fn verify_sha256(file: &Path, expected: &str) -> Result<(), String> {
+pub(crate) fn verify_sha256(
+    file: &Path,
+    expected: &str,
+    cancel: Option<&AtomicBool>,
+) -> Result<(), String> {
     use sha2::{Digest, Sha256};
 
     let expected = expected.trim().to_ascii_lowercase();
@@ -40,6 +44,9 @@ pub(crate) fn verify_sha256(file: &Path, expected: &str) -> Result<(), String> {
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 1024 * 1024];
     loop {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            return Err("cancelled".into());
+        }
         let read = file_handle
             .read(&mut buffer)
             .map_err(|e| format!("Hash read failed: {e}"))?;
@@ -98,7 +105,7 @@ pub(crate) fn download_part_with_resume(
                     continue;
                 }
                 if let Some(sha) = expected_sha256 {
-                    if verify_sha256(part, sha).is_ok() {
+                    if verify_sha256(part, sha, cancel).is_ok() {
                         return Ok(PartDownloadOutcome::AlreadyVerifiedOn416);
                     }
                     let _ = std::fs::remove_file(part);
@@ -256,8 +263,7 @@ pub(crate) fn finalize_part_file(part: &Path, dest: &Path) -> Result<(), String>
     }
 
     #[cfg(not(windows))]
-    std::fs::rename(part, dest)
-        .map_err(|e| format!("Failed to finalize {}: {e}", dest.display()))
+    std::fs::rename(part, dest).map_err(|e| format!("Failed to finalize {}: {e}", dest.display()))
 }
 
 pub(crate) fn download_verified_file(
@@ -275,14 +281,25 @@ pub(crate) fn download_verified_file(
         on_progress,
     )?;
 
+    if req.cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        return Err("cancelled".into());
+    }
+
     if matches!(outcome, PartDownloadOutcome::Downloaded) {
         on_verifying();
-        if let Err(e) = verify_sha256(req.part, req.sha) {
-            let _ = std::fs::remove_file(req.part);
-            return Err(format!("SHA-256 mismatch: {e}"));
+        match verify_sha256(req.part, req.sha, req.cancel) {
+            Ok(()) => {}
+            Err(e) if e == "cancelled" => return Err("cancelled".into()),
+            Err(e) => {
+                let _ = std::fs::remove_file(req.part);
+                return Err(format!("SHA-256 mismatch: {e}"));
+            }
         }
     }
 
+    if req.cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        return Err("cancelled".into());
+    }
     finalize_part_file(req.part, req.dest)
 }
 

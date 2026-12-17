@@ -13,8 +13,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { load } from "@tauri-apps/plugin-store";
 import {
   findTrashManifestEntry,
+  isSafeTrashPathSegment,
   isTrashEntryExpired,
-  isValidRelativeVaultPath,
+  isValidStoredRelativeVaultPath,
   isValidTrashRelativePath,
   removeTrashManifestEntry,
   stripTrashEntryName,
@@ -577,7 +578,7 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
       const pathSegments = relativePath.split("/").filter(Boolean);
       if (
         pathSegments.length < 2 ||
-        pathSegments.some((segment) => !isValidVaultEntryName(segment))
+        pathSegments.some((segment) => !isSafeTrashPathSegment(segment))
       ) {
         alertT("alerts.restoreTrash");
         return;
@@ -593,13 +594,20 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
       const trashSourcePath = await join(vaultPath, "Trash", ...pathSegments);
       const trashName = pathSegments[pathSegments.length - 1];
       const manifest = await readTrashManifest(vaultPath);
-      const manifestEntry = findTrashManifestEntry(manifest, section, trashName);
+      const topLevelSegments = pathSegments;
+      const topLevelTrashName =
+        topLevelSegments.length > 2 ? topLevelSegments[1] : trashName;
+      const manifestEntry = findTrashManifestEntry(
+        manifest,
+        section,
+        topLevelTrashName,
+      );
 
       let restoredName = stripTrashEntryName(trashName, section);
       let destinationRoot = await join(vaultPath, section);
 
       const originalRelativePath = manifestEntry?.originalRelativePath.trim();
-      if (originalRelativePath && isValidRelativeVaultPath(originalRelativePath)) {
+      if (originalRelativePath && isValidStoredRelativeVaultPath(originalRelativePath)) {
         const originalSegments = originalRelativePath.split("/").filter(Boolean);
         const originalBaseName = originalSegments.pop();
         if (originalBaseName) {
@@ -660,7 +668,9 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
         (TRASH_SECTIONS as readonly string[]).includes(sectionName)
       ) {
         const section = sectionName as TrashSection;
-        const trashName = pathSegments[pathSegments.length - 1];
+        // Nested children share their top-level trashed folder/file manifest entry.
+        const trashName =
+          pathSegments.length > 2 ? pathSegments[1] : pathSegments[pathSegments.length - 1];
         try {
           await updateTrashManifest(vaultPath, (manifest) =>
             removeTrashManifestEntry(manifest, section, trashName),

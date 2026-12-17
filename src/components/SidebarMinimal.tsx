@@ -920,6 +920,9 @@ export function SidebarMinimal() {
     const fullPath = entry.relativePath;
     const trashSection = sectionPrefix as TrashSection;
     const displayName = stripTrashEntryName(entry.name, trashSection);
+    // Restore/permanent-delete apply only to top-level trashed entries; nested
+    // children are handled by deleting/restoring their top-level folder.
+    const isTopLevel = depth === 0;
     if (entry.isDirectory) {
       const isExpanded = !!expandedTrashSections[key];
       return (
@@ -930,7 +933,8 @@ export function SidebarMinimal() {
             onClick={() =>
               setExpandedTrashSections((prev) => ({ ...prev, [key]: !prev[key] }))
             }
-            onContextMenu={(e) =>
+            onContextMenu={(e) => {
+              if (!isTopLevel) return;
               ctxMenu.open(e, [
                 {
                   label: t('sidebar.contextMenu.restore'),
@@ -948,36 +952,40 @@ export function SidebarMinimal() {
                     }
                   },
                 },
-              ])
-            }
+              ]);
+            }}
           >
             <ChevronRight
               className={`w-3.5 h-3.5 shrink-0 transition-transform ${isExpanded ? "rotate-90" : ""}`}
             />
             <FolderIcon expanded={isExpanded} />
             <span className="truncate font-medium flex-1">{displayName}</span>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                restoreTrashEntry(fullPath, true);
-              }}
-              title={t('sidebar.contextMenu.restore')}
-              className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-emerald-400 hover:bg-emerald-400/10 transition-all"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={async (e) => {
-                e.stopPropagation();
-                if (await confirmPermanentDelete(fullPath)) {
-                  await permanentlyDeleteTrashEntry(fullPath, true);
-                }
-              }}
-              title={t('sidebar.contextMenu.deletePermanently')}
-              className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-400/10 transition-all"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+            {isTopLevel && (
+              <>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    restoreTrashEntry(fullPath, true);
+                  }}
+                  title={t('sidebar.contextMenu.restore')}
+                  className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-emerald-400 hover:bg-emerald-400/10 transition-all"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    if (await confirmPermanentDelete(fullPath)) {
+                      await permanentlyDeleteTrashEntry(fullPath, true);
+                    }
+                  }}
+                  title={t('sidebar.contextMenu.deletePermanently')}
+                  className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-400/10 transition-all"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
             <span className="text-[11px] text-[var(--tp-t-4)] ml-1">{entry.children.length}</span>
           </div>
           {isExpanded && entry.children.length > 0 && (
@@ -1008,38 +1016,46 @@ export function SidebarMinimal() {
             }
           }}
           onContextMenu={(e) => {
-            ctxMenu.open(e, [
-              {
+            const entries: ContextMenuEntry[] = [];
+            if (isTopLevel) {
+              entries.push({
                 label: t('sidebar.contextMenu.restore'),
                 icon: <RotateCcw className="w-4 h-4" />,
                 onClick: () => restoreTrashEntry(fullPath, false),
-              },
-              ...(isTrashJson ? [
-                {
-                  label: t('sidebar.contextMenu.previewTrash'),
-                  icon: <Eye className="w-4 h-4" />,
-                  onClick: () => {
-                    setVaultPreview({
-                      type: isTrashLesson ? "lesson" : "mindmap",
-                      relativePath: fullPath,
-                      rootFolder: "Trash",
-                      displayName,
-                    });
-                  },
-                } as ContextMenuEntry,
-              ] : []),
-              { type: "divider" },
-              {
-                label: t('sidebar.contextMenu.deletePermanently'),
-                icon: <Trash2 className="w-4 h-4" />,
-                danger: true,
-                onClick: async () => {
-                  if (await confirmPermanentDelete(fullPath)) {
-                    await permanentlyDeleteTrashEntry(fullPath, false);
-                  }
+              });
+            }
+            if (isTrashJson) {
+              entries.push({
+                label: t('sidebar.contextMenu.previewTrash'),
+                icon: <Eye className="w-4 h-4" />,
+                onClick: () => {
+                  setVaultPreview({
+                    type: isTrashLesson ? "lesson" : "mindmap",
+                    relativePath: fullPath,
+                    rootFolder: "Trash",
+                    displayName,
+                  });
                 },
-              },
-            ]);
+              });
+            }
+            if (isTopLevel) {
+              entries.push(
+                { type: "divider" },
+                {
+                  label: t('sidebar.contextMenu.deletePermanently'),
+                  icon: <Trash2 className="w-4 h-4" />,
+                  danger: true,
+                  onClick: async () => {
+                    if (await confirmPermanentDelete(fullPath)) {
+                      await permanentlyDeleteTrashEntry(fullPath, false);
+                    }
+                  },
+                },
+              );
+            }
+            if (entries.length > 0) {
+              ctxMenu.open(e, entries);
+            }
           }}
         >
           {entry.name.toLowerCase().endsWith(".json") ? (
@@ -1048,28 +1064,32 @@ export function SidebarMinimal() {
             <FileText className="w-4 h-4 shrink-0 text-[var(--tp-t-3)]" />
           )}
           <span className="truncate flex-1">{displayName.replace(/\.json$/i, "")}</span>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              restoreTrashEntry(fullPath, false);
-            }}
-            title={t('sidebar.contextMenu.restore')}
-            className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-emerald-400 hover:bg-emerald-400/10 transition-all"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={async (e) => {
-              e.stopPropagation();
-              if (await confirmPermanentDelete(fullPath)) {
-                await permanentlyDeleteTrashEntry(fullPath, false);
-              }
-            }}
-            title={t('sidebar.contextMenu.deletePermanently')}
-            className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-400/10 transition-all"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          {isTopLevel && (
+            <>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  restoreTrashEntry(fullPath, false);
+                }}
+                title={t('sidebar.contextMenu.restore')}
+                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-emerald-400 hover:bg-emerald-400/10 transition-all"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  if (await confirmPermanentDelete(fullPath)) {
+                    await permanentlyDeleteTrashEntry(fullPath, false);
+                  }
+                }}
+                title={t('sidebar.contextMenu.deletePermanently')}
+                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-400/10 transition-all"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
         </div>
       </li>
     );

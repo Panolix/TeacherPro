@@ -51,6 +51,7 @@ const packageJsonPath = resolve('package.json');
 const packageLockPath = resolve('package-lock.json');
 const tauriConfigPath = resolve('src-tauri', 'tauri.conf.json');
 const cargoTomlPath = resolve('src-tauri', 'Cargo.toml');
+const cargoLockPath = resolve('src-tauri', 'Cargo.lock');
 const changedFiles = [];
 
 const packageJson = readJson(packageJsonPath);
@@ -85,6 +86,19 @@ if (!packageVersionPattern.test(cargoToml)) {
 const updatedCargoToml = cargoToml.replace(packageVersionPattern, `$1${version}$2`);
 if (writeTextIfChanged(cargoTomlPath, updatedCargoToml)) {
   changedFiles.push('src-tauri/Cargo.toml');
+}
+
+if (existsSync(cargoLockPath)) {
+  const cargoLock = readFileSync(cargoLockPath, 'utf8');
+  const lockVersionPattern =
+    /(\[\[package\]\]\r?\nname = "TeacherPro"\r?\nversion = ")[^"]+(")/;
+  if (!lockVersionPattern.test(cargoLock)) {
+    fail('Could not find TeacherPro package version in src-tauri/Cargo.lock');
+  }
+  const updatedCargoLock = cargoLock.replace(lockVersionPattern, `$1${version}$2`);
+  if (writeTextIfChanged(cargoLockPath, updatedCargoLock)) {
+    changedFiles.push('src-tauri/Cargo.lock');
+  }
 }
 
 console.log(`Synchronized project versions to ${version}`);

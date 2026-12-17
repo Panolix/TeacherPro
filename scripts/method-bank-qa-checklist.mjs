@@ -11,18 +11,18 @@ const requiredFiles = [
   "scripts/method-bank-source.json",
   "scripts/build-method-bank.mjs",
   "src/components/Editor.tsx",
-  "docs/METHOD_BANK_SPEC.md",
-  "docs/METHOD_BANK_UI_UX.md",
-  "docs/FEATURE_TRACKER.md",
+  "src/components/editor/MethodBankPanel.tsx",
+  "src/components/editor/SlashMethodMenu.tsx",
+  "src/components/editor/useEditorMethodAndDrop.ts",
 ];
 
 const editorMarkers = [
   "toggleMethodBank",
   "toggleMethodBankPanel",
-  "insertMethodTextAtSelection",
   "handleInsertMethod",
-  "refreshSlashMenu",
-  "lessonEditorDragDropEnabled = true",
+  "insertMethodFromSlash",
+  "handleEditorDrop",
+  "SlashMethodMenu",
 ];
 
 let hasFailure = false;

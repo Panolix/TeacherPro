@@ -24,13 +24,63 @@ pub(crate) fn resolve_within(root: &Path, candidate: &Path) -> Result<PathBuf, S
     }
     let mut resolved =
         std::fs::canonicalize(&ancestor).map_err(|e| format!("Cannot resolve path: {e}"))?;
-    if !resolved.starts_with(&root) {
+    if !resolved.starts_with(&root) || (resolved == root && suffix.is_empty()) {
         return Err("Path resolves outside the vault.".into());
     }
     for name in suffix.into_iter().rev() {
         resolved.push(name);
     }
     Ok(resolved)
+}
+
+fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    path.to_path_buf()
+}
+
+/// Reject paths that traverse or end at a symlink/junction inside `root`.
+/// Used by SubjectDB operations so a crafted shared vault cannot redirect a
+/// read/write/delete through a link to another file or folder.
+pub(crate) fn ensure_no_link_components(root: &Path, candidate: &Path) -> Result<(), String> {
+    let root = strip_verbatim_prefix(
+        &std::fs::canonicalize(root).map_err(|e| format!("Cannot resolve root: {e}"))?,
+    );
+    let candidate = strip_verbatim_prefix(candidate);
+    let rel = candidate
+        .strip_prefix(&root)
+        .map_err(|_| "Path resolves outside the SubjectDBs root.".to_string())?;
+    let mut cursor = root.clone();
+    for component in rel.components() {
+        let Component::Normal(part) = component else {
+            return Err("Path contains an invalid component.".into());
+        };
+        cursor.push(part);
+        let Ok(meta) = std::fs::symlink_metadata(&cursor) else {
+            // Non-existent suffix components cannot traverse a link.
+            break;
+        };
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+            if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                return Err("Links/junctions are not allowed inside SubjectDBs.".into());
+            }
+        }
+        if meta.file_type().is_symlink() {
+            return Err("Links/junctions are not allowed inside SubjectDBs.".into());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

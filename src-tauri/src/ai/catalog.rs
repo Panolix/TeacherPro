@@ -936,9 +936,11 @@ pub fn ai_effective_model(
     num_ctx: Option<u32>,
 ) -> Result<EffectiveModelInfo, String> {
     let selected = app.state::<AiState>().selected();
-    let target = model_id
-        .as_deref()
-        .and_then(find_model)
+    let explicit = match model_id.as_deref() {
+        Some(id) => Some(find_model(id).ok_or_else(|| format!("Unknown model: {id}"))?),
+        None => None,
+    };
+    let target = explicit
         .or_else(|| {
             selected
                 .as_deref()

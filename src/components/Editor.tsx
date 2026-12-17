@@ -21,7 +21,8 @@ import { MaterialLink } from "./extensions/MaterialLink";
 import { TextStyle, FontFamily } from "@tiptap/extension-text-style";
 import { FontSize } from "./extensions/FontSize";
 import { UnderlineColor } from "./extensions/UnderlineColor";
-import { parseEuropeanDateToIso } from "../utils/dates";
+import { formatIsoToEuropeanDate, parseEuropeanDateToIso } from "../utils/dates";
+import { lessonIdentityRegistry } from "../store/helpers";
 import { normalizeColorForPicker } from "../utils/colors";
 import { snapSelectionInsideTextblock } from "../utils/editorSelection";
 import { registerCloseFlusher } from "../utils/closeFlush";
@@ -226,7 +227,7 @@ export function Editor() {
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       const target = e.target;
       if (target instanceof Element && target.closest("input, textarea, select")) return;
-      if (document.querySelector('[role="dialog"]')) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if (e.key === "=" || e.key === "+") {
         e.preventDefault();
         const base = lessonZoomMode === "fit" ? lessonFitZoom : lessonZoomFixed;
@@ -808,28 +809,45 @@ export function Editor() {
     // resetting then would drop a freshly armed autosave timer.
     if (autosavePathRef.current !== activeFilePath) {
       const nextDocId = incomingLesson.id ?? activeFilePath;
+      const previousPath = autosavePathRef.current;
       const sameDocument =
-        autosaveDocIdRef.current !== null && autosaveDocIdRef.current === nextDocId;
+        autosaveDocIdRef.current !== null &&
+        autosaveDocIdRef.current === nextDocId &&
+        previousPath !== null &&
+        activeFilePath !== null &&
+        lessonIdentityRegistry.wasRenamed(previousPath, activeFilePath);
 
       autosavePathRef.current = activeFilePath;
       autosaveDocIdRef.current = nextDocId;
 
       if (!sameDocument) {
-        // Genuine document switch: the incoming document starts clean.
+        // Genuine document switch (including a different file that merely
+        // shares the same lesson id): the incoming document starts clean and
+        // its metadata inputs must be reset from the incoming lesson.
         latestDocJsonRef.current = null;
         docDirtyRef.current = false;
         docRevisionRef.current = 0;
         setDocumentSaveState("saved");
-      }
-
-      // A save-driven rename keeps the dirty/revision state intact: edits
-      // made while the rename was in flight must not be marked as saved.
-      if (!sameDocument) {
         clearAutosaveTimer();
+        setSubject(incomingLesson.metadata.subject || "");
+        setClassName(incomingLesson.metadata.className || "");
+        setPeriod(incomingLesson.metadata.period || "");
+        setRoom(incomingLesson.metadata.room || "");
+        setTopic(incomingLesson.metadata.topic || "");
+        setLessonNotes(incomingLesson.notes || "");
+        setPlannedForInput(
+          formatIsoToEuropeanDate(
+            incomingLesson.metadata.plannedFor,
+            language === "de" ? "." : "/",
+          ),
+        );
+      } else {
+        // A save-driven rename keeps the dirty/revision state intact: edits
+        // made while the rename was in flight must not be marked as saved.
+        // A rename only changes the save target. The echoed disk snapshot may
+        // already be older than the editor's text, so never reload it here.
+        return;
       }
-      // A rename only changes the save target. The echoed disk snapshot may
-      // already be older than the editor's text, so never reload it here.
-      if (sameDocument) return;
     }
 
     try {
@@ -843,7 +861,20 @@ export function Editor() {
     }
 
     editor.commands.setContent(incomingLesson.content, { emitUpdate: false });
-  }, [editor, activeFilePath, clearAutosaveTimer, setDocumentSaveState]);
+  }, [
+    editor,
+    activeFilePath,
+    clearAutosaveTimer,
+    setDocumentSaveState,
+    setSubject,
+    setClassName,
+    setPeriod,
+    setRoom,
+    setTopic,
+    setLessonNotes,
+    setPlannedForInput,
+    language,
+  ]);
 
   // Flush the outgoing lesson's pending edits on unmount (document switches
   // remount via MainContent's document key; save-driven renames stay mounted).
@@ -912,6 +943,48 @@ export function Editor() {
     docDirtyRef.current = false;
     setDocumentSaveState("saved");
   }, [editor, activeFilePath, activeFileContent, setDocumentSaveState]);
+
+  // Keep a clean editor in sync when the same active path is reloaded with
+  // externally changed content (re-opening the active lesson, backup restore,
+  // sync). Never overwrite unsaved edits: docDirtyRef guards that case.
+  useEffect(() => {
+    if (!editor || !activeFilePath || !activeFileContent) return;
+    if (docDirtyRef.current) return;
+    try {
+      const current = JSON.stringify(editor.getJSON());
+      const incoming = JSON.stringify(activeFileContent.content);
+      if (current !== incoming) {
+        editor.commands.setContent(activeFileContent.content, { emitUpdate: false });
+        latestDocJsonRef.current = activeFileContent.content;
+      }
+    } catch {
+      // Ignore comparison/serialization errors; the baseline effect still runs.
+    }
+    setSubject(activeFileContent.metadata.subject || "");
+    setClassName(activeFileContent.metadata.className || "");
+    setPeriod(activeFileContent.metadata.period || "");
+    setRoom(activeFileContent.metadata.room || "");
+    setTopic(activeFileContent.metadata.topic || "");
+    setLessonNotes(activeFileContent.notes || "");
+    setPlannedForInput(
+      formatIsoToEuropeanDate(
+        activeFileContent.metadata.plannedFor,
+        language === "de" ? "." : "/",
+      ),
+    );
+  }, [
+    editor,
+    activeFilePath,
+    activeFileContent,
+    setSubject,
+    setClassName,
+    setPeriod,
+    setRoom,
+    setTopic,
+    setLessonNotes,
+    setPlannedForInput,
+    language,
+  ]);
 
   // Metadata edits (class/period/room/topic/subject/date/notes fields) also arm the autosave.
   useEffect(() => {

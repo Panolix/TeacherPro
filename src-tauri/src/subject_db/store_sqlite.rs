@@ -157,6 +157,15 @@ pub fn replace_document(
     // vecs FK cascade removes their vectors.
     tx.execute("DELETE FROM chunks WHERE doc_key = ?1", params![doc_key])
         .map_err(|e| e.to_string())?;
+    if rows.is_empty() {
+        // A zero-chunk document must not keep a stale fingerprint: otherwise
+        // deleting it leaves the documents row behind and re-adding the same
+        // file would be skipped forever as "unchanged".
+        tx.execute("DELETE FROM documents WHERE doc_key = ?1", params![doc_key])
+            .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        return Ok(0);
+    }
     {
         // Cached statements: one prepare for the whole document instead of two
         // per chunk (a long PDF can carry hundreds of chunks).
@@ -207,7 +216,8 @@ pub fn document_unchanged(conn: &Connection, key: &str, fingerprint: &str) -> Re
     use rusqlite::OptionalExtension;
     let stored = conn
         .query_row(
-            "SELECT fingerprint FROM documents WHERE doc_key=?1",
+            "SELECT fingerprint FROM documents WHERE doc_key=?1
+             AND EXISTS(SELECT 1 FROM chunks WHERE chunks.doc_key = documents.doc_key)",
             [key],
             |r| r.get::<_, String>(0),
         )
@@ -268,6 +278,13 @@ pub fn delete_document_by_source(
         params![subject, grade, topic, source_file],
     )
     .map_err(|e| e.to_string())?;
+    if let (Some(g), Some(t)) = (grade, topic) {
+        tx.execute(
+            "DELETE FROM documents WHERE doc_key=?1",
+            params![document_key(subject, g, t, source_file)],
+        )
+        .map_err(|e| e.to_string())?;
+    }
     match (grade, topic) {
         (Some(g), Some(t)) => tx.execute(
             "DELETE FROM chunks WHERE subject=?1 AND grade=?2 AND topic=?3 AND source_file=?4",
@@ -302,6 +319,18 @@ pub fn delete_hierarchy(
         "DELETE FROM documents WHERE doc_key IN (SELECT doc_key FROM chunks WHERE subject=?1
          AND (?2 IS NULL OR grade=?2) AND (?3 IS NULL OR topic=?3))",
         params![subject, grade, topic],
+    )
+    .map_err(|e| e.to_string())?;
+    // Also remove zero-chunk documents (their doc_key still starts with the
+    // hierarchy prefix, e.g. "subject/grade/topic/").
+    let prefix = match (grade, topic) {
+        (Some(g), Some(t)) => format!("{subject}/{g}/{t}/"),
+        (Some(g), None) => format!("{subject}/{g}/"),
+        (None, _) => format!("{subject}/"),
+    };
+    tx.execute(
+        "DELETE FROM documents WHERE substr(doc_key, 1, length(?1)) = ?1",
+        params![prefix],
     )
     .map_err(|e| e.to_string())?;
     if let Some(g) = grade {
@@ -539,8 +568,8 @@ fn run_fts_match(
         .map_err(|e| e.to_string())?;
 
     let mut scored: Vec<ScoredRow> = Vec::new();
-    for row in rows.flatten() {
-        let (row, bm25) = row;
+    for row in rows {
+        let (row, bm25) = row.map_err(|e| e.to_string())?;
         // bm25() returns lower=better (matches are ≤ 0, strong matches more
         // negative). Flip the sign so the exposed score is higher=better and
         // monotonic with the bm25 ranking. RRF only consumes ranks, this just

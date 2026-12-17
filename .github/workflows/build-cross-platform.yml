@@ -24,7 +24,6 @@ jobs:
             args: '--bundles nsis'
 
     runs-on: ${{ matrix.platform }}
-    continue-on-error: ${{ matrix.platform != 'windows-latest' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -86,15 +85,17 @@ jobs:
 
       - name: Validate and sync versions from input
         shell: bash
+        env:
+          VERSION: ${{ github.event.inputs.version }}
         run: |
-          VERSION="${{ github.event.inputs.version }}"
           echo "Setting version to $VERSION"
           node scripts/sync-version.mjs "$VERSION"
 
       - name: load release body
         shell: bash
+        env:
+          VERSION: ${{ github.event.inputs.version }}
         run: |
-          VERSION="${{ github.event.inputs.version }}"
           NOTES_FILE="release-notes/RELEASE_NOTES_v${VERSION}.md"
           LEGACY_NOTES_FILE="RELEASE_NOTES_v${VERSION}.md"
           DELIM="RELEASE_BODY_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_${RANDOM}"
@@ -141,8 +142,9 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.event.inputs.version }}
         run: |
-          TAG="v${{ github.event.inputs.version }}"
+          TAG="v${VERSION}"
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | while IFS= read -r name; do
             case "$name" in
               TeacherPro_*_x64-setup.exe|TeacherPro_*_x64_en-US.msi)
@@ -156,5 +158,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: teacherpro-${{ matrix.platform }}-v${{ github.event.inputs.version }}
-          path: src-tauri/target/release/bundle/
-          if-no-files-found: ignore
+          path: |
+            src-tauri/target/release/bundle/
+            src-tauri/target/universal-apple-darwin/release/bundle/
+          if-no-files-found: error

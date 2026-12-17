@@ -148,15 +148,22 @@ export async function renderElementToPdfBytes(
   }
 
   const pxToMm = 0.2645833333;
+  const autoWidthMm = (canvas.width / scale) * pxToMm + marginMm * 2;
+  const autoHeightMm = (canvas.height / scale) * pxToMm + marginMm * 2;
   const pdfOptFormat: string | [number, number] = autoFormat
-    ? [
-        (canvas.width / scale) * pxToMm + marginMm * 2,
-        (canvas.height / scale) * pxToMm + marginMm * 2,
-      ]
+    ? [autoWidthMm, autoHeightMm]
     : "a4";
+  // jsPDF swaps a custom [w,h] format whenever orientation is "landscape" and
+  // h > w (or "portrait" and w > h). Pick orientation from the actual aspect
+  // ratio so tall mindmaps are not rotated/swapped and clipped.
+  const effectiveOrientation: PdfOrientation = autoFormat
+    ? autoWidthMm >= autoHeightMm
+      ? "landscape"
+      : "portrait"
+    : orientation;
 
   const pdf = new jsPDF({
-    orientation,
+    orientation: effectiveOrientation,
     unit: "mm",
     format: pdfOptFormat,
   });

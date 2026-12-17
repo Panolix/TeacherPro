@@ -421,6 +421,10 @@ export function useEditorAiChat({
       timestamp: Date.now(),
     };
 
+    // Snapshot history BEFORE appending this message: React may flush the
+    // appended message before the async model lookup resumes, which would
+    // otherwise duplicate the current question in history + questionContent.
+    const historyBeforeCurrent = chatMessagesRef.current;
     setChatMessages((previous) => [...previous, userMessage]);
     setChatInput("");
     setIsChatBusy(true);
@@ -456,7 +460,7 @@ export function useEditorAiChat({
       const userTokens = estimateTokens(userText);
       const maxHistoryTokens = Math.floor(promptBudget * 0.25);
       const { messages: recentMessages, tokens: historyTokens } = selectBoundedHistoryMessages(
-        chatMessagesRef.current,
+        historyBeforeCurrent,
         aiChatHistoryLimit,
         maxHistoryTokens,
       );

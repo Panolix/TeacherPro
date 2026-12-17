@@ -13,4 +13,12 @@ describe("t", () => {
   it("returns the key when a translation is missing", () => {
     expect(t(lang, "missing.key")).toBe("missing.key");
   });
+
+  it("does not resolve inherited object properties as translation keys or languages", () => {
+    const inheritedKey = "con" + "structor";
+    const inheritedFunctionKey = "to" + "String";
+    expect(t(lang, inheritedKey)).toBe(inheritedKey);
+    expect(t(lang, inheritedFunctionKey)).toBe(inheritedFunctionKey);
+    expect(t(inheritedKey, "common.yes")).toBe("Yes");
+  });
 });

@@ -842,9 +842,22 @@ pub fn ensure_model_ready(
         }
     }
 
-    start_engine(app, Some(target.id), Some(desired_ctx), false)?;
-    wait_for_ready(app)?;
-    connection(app).ok_or_else(|| "Engine connection missing after model switch.".to_string())
+    let mut last_error = String::from("Engine connection missing after model switch.");
+    for attempt in 0..2 {
+        start_engine(app, Some(target.id), Some(desired_ctx), false)?;
+        wait_for_ready(app)?;
+        if let Some((model, port, key)) = connection(app) {
+            if model.id == target.id && current_ctx(app) == Some(desired_ctx) {
+                return Ok((model, port, key));
+            }
+            last_error =
+                "Another model/context became active while starting the engine; retry.".to_string();
+        }
+        if attempt == 1 {
+            break;
+        }
+    }
+    Err(last_error)
 }
 
 /// Ensure the engine is running for generation/chat: lazy-start on idle,
@@ -866,8 +879,14 @@ pub fn ensure_ready_for_request(
         // Same model but a different context window: reload it.
         start_engine(app, Some(model.id), Some(desired_ctx), false)?;
         wait_for_ready(app)?;
-        return connection(app)
-            .ok_or_else(|| "Engine connection missing after context change.".to_string());
+        if let Some((next_model, port, key)) = connection(app) {
+            if next_model.id == model.id && current_ctx(app) == Some(desired_ctx) {
+                return Ok((next_model, port, key));
+            }
+        }
+        return Err(
+            "Another model/context became active during the context change; retry.".to_string(),
+        );
     }
 
     start_engine(app, None, num_ctx, false)?;
