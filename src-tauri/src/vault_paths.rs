@@ -54,33 +54,43 @@ pub(crate) fn ensure_no_link_components(root: &Path, candidate: &Path) -> Result
     let root = strip_verbatim_prefix(
         &std::fs::canonicalize(root).map_err(|e| format!("Cannot resolve root: {e}"))?,
     );
-    let candidate = strip_verbatim_prefix(candidate);
-    let rel = candidate
-        .strip_prefix(&root)
-        .map_err(|_| "Path resolves outside the SubjectDBs root.".to_string())?;
-    let mut cursor = root.clone();
-    for component in rel.components() {
-        let Component::Normal(part) = component else {
-            return Err("Path contains an invalid component.".into());
-        };
-        cursor.push(part);
-        let Ok(meta) = std::fs::symlink_metadata(&cursor) else {
-            // Non-existent suffix components cannot traverse a link.
-            break;
-        };
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::MetadataExt;
-            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
-            if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-                return Err("Links/junctions are not allowed inside SubjectDBs.".into());
+    // Walk from the candidate upward until we reach the canonical SubjectDBs
+    // root, rejecting any symlink/junction component in between. This works
+    // even when the caller built the path from a non-canonical alias of the
+    // vault (e.g. /var vs /private/var on macOS or 8.3 short paths on Windows)
+    // because we compare canonicalized ancestors against the canonical root.
+    let mut cursor = strip_verbatim_prefix(candidate);
+    loop {
+        if let Ok(resolved) = std::fs::canonicalize(&cursor) {
+            if strip_verbatim_prefix(&resolved) == root {
+                return Ok(());
             }
         }
-        if meta.file_type().is_symlink() {
-            return Err("Links/junctions are not allowed inside SubjectDBs.".into());
+        match std::fs::symlink_metadata(&cursor) {
+            Ok(meta) => {
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt;
+                    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+                    if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                        return Err("Links/junctions are not allowed inside SubjectDBs.".into());
+                    }
+                }
+                if meta.file_type().is_symlink() {
+                    return Err("Links/junctions are not allowed inside SubjectDBs.".into());
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // Non-existent suffix component: keep walking up to an existing
+                // ancestor (which must eventually be the canonical root).
+            }
+            Err(e) => return Err(format!("Cannot inspect path: {e}")),
+        }
+        match cursor.parent() {
+            Some(parent) if parent != cursor.as_path() => cursor = parent.to_path_buf(),
+            _ => return Err("Path resolves outside the SubjectDBs root.".to_string()),
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]

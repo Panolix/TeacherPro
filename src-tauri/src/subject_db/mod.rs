@@ -118,8 +118,8 @@ fn subject_db_dir_checked(vault_path: &str) -> Result<PathBuf, String> {
 
 fn checked_db_target(vault_path: &str, path: &Path) -> Result<PathBuf, String> {
     let root = subject_db_dir_checked(vault_path)?;
-    crate::vault_paths::ensure_no_link_components(&root, path)?;
     let resolved = crate::vault_paths::resolve_within(&root, path)?;
+    crate::vault_paths::ensure_no_link_components(&root, path)?;
     crate::vault_paths::ensure_no_link_components(&root, &resolved)?;
     Ok(resolved)
 }
