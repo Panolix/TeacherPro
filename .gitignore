@@ -26,6 +26,9 @@ dist-ssr
 # Mimosa security scanner artifacts
 .mimosa/
 
+# AuditKit local reports and baseline
+.audit/
+
 # AI v3: engine binaries fetched by scripts/fetch-engines.mjs (never commit)
 src-tauri/resources/engines/
 
