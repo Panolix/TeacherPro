@@ -143,6 +143,22 @@ jobs:
           retryAttempts: 2
           args: ${{ matrix.args }}
 
+      - name: Fix DMG volume icon and re-upload
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=(src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg src-tauri/target/release/bundle/dmg/*.dmg)
+          if [ ${#dmgs[@]} -eq 0 ]; then echo "No DMG found"; exit 1; fi
+          for dmg in "${dmgs[@]}"; do
+            bash src-tauri/scripts/fix-dmg-volume-icon.sh "$dmg"
+            gh release upload "$TAG" "$dmg" --repo "$GITHUB_REPOSITORY" --clobber
+          done
+
       - name: Prepare standardized Windows release assets
         if: matrix.platform == 'windows-latest'
         shell: bash
