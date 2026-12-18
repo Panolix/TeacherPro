@@ -69,28 +69,32 @@ Built with Tauri (Rust) and React. I made it for my own teaching work and use it
 
 ## Features
 
-- **Vault-based storage** — lessons and mind maps are plain JSON files in a folder you pick; TeacherPro creates `Lesson Plans`, `Mindmaps`, `Materials`, `Exports` and `Trash` automatically, keeps materials in place, and mirrors UI settings inside the vault. Avoid editing the same vault from two machines at once, as simultaneous autosaves are not merged.
-- **Lesson plans** — rich-text editor on a print-matched A4 landscape sheet with headings, lists, checklists, tables and pedagogy columns (time, phase, activity, social form, media), metadata (Class, Period, Room, Planned For, Subject, Topic), autosave with rolling backups and 50–200% zoom.
-- **Method bank & `/` picker** — 101 bilingual entries (23 phases, 13 social forms, 65 methods) in English and German, searchable in the side panel and insertable into lesson tables with column-aware suggestions.
-- **Planning and notes** — weekly calendar with colour-coded subjects, drag-to-reschedule, quick lesson creation and bulk trash; every lesson has a notes drawer that saves with it and is excluded from PDF exports unless added to the lesson.
-- **Mind maps** — node canvas with eight connection handles per node, multiple connections, custom colours with contrast-aware text, undo/redo, multi-select copy/paste and material files dragged from the sidebar as linked preview nodes.
-- **Materials, search and previews** — unified vault explorer and search, recents, in-app preview for PDFs, images and text/code files, and a restorable trash with configurable auto-clear.
-- **Print and PDF** — native print dialog or preview modal, with PDF export into the vault's `Exports` folder.
-- **Optional local AI** — downloads GGUF chat and rewrite/translate models after SHA-256 verification, manages its own llama-server runtime, and supports per-subject knowledge bases with cited answers, selected-text rewrite/translate, lesson-draft generation and a speed benchmark. Nothing AI-related is enabled by default.
+- **Vault-based storage.** Lessons and mind maps are plain JSON files in a folder you pick; TeacherPro creates `Lesson Plans`, `Mindmaps`, `Materials`, `Exports` and `Trash` automatically, keeps materials in place, and mirrors UI settings inside the vault. Avoid editing the same vault from two machines at once, as simultaneous autosaves are not merged.
+- **Lesson plans.** Rich-text editor on a print-matched A4 landscape sheet with headings, lists, checklists, tables and pedagogy columns (time, phase, activity, social form, media), metadata (Class, Period, Room, Planned For, Subject, Topic), autosave with rolling backups and 50–200% zoom.
+- **Method bank and `/` picker.** 101 bilingual entries (23 phases, 13 social forms, 65 methods) in English and German, searchable in the side panel and insertable into lesson tables with column-aware suggestions.
+- **Planning and notes.** Weekly calendar with colour-coded subjects, drag-to-reschedule, quick lesson creation and bulk trash; every lesson has a notes drawer that saves with it and is excluded from PDF exports unless added to the lesson.
+- **Mind maps.** Node canvas with eight connection handles per node, multiple connections, custom colours with contrast-aware text, undo/redo, multi-select copy/paste and material files dragged from the sidebar as linked preview nodes.
+- **Materials, search and previews.** Unified vault explorer and search, recents, in-app preview for PDFs, images and text/code files, and a restorable trash with configurable auto-clear.
+- **Print and PDF.** Native print dialog or preview modal, with PDF export into the vault's `Exports` folder.
+- **Optional local AI.** Downloads GGUF chat and rewrite/translate models after SHA-256 verification, manages its own llama-server runtime, and supports per-subject knowledge bases with cited answers, selected-text rewrite/translate, lesson-draft generation and a speed benchmark. Nothing AI-related is enabled by default.
 
 ## Installation
 
-Installers for Windows, macOS and Linux are on the [Releases](https://github.com/Panolix/TeacherPro/releases/latest) page:
+Installers are available on the [Releases](https://github.com/Panolix/TeacherPro/releases/latest) page:
 
-| Platform | Asset |
+| Platform | Installer |
 | --- | --- |
-| Windows x64 | `TeacherPro-<version>-windows-x64-setup.exe` (per-user NSIS installer) |
+| Windows x64 | `TeacherPro-<version>-windows-x64-setup.exe` — per-user NSIS installer |
 | macOS (Apple Silicon) | `TeacherPro_<version>_aarch64.dmg` |
-| Linux x64 | `TeacherPro_<version>_amd64.deb`, `TeacherPro-<version>-1.x86_64.rpm`, `TeacherPro_<version>_amd64.AppImage` |
+| Linux x64 (Debian/Ubuntu) | `TeacherPro_<version>_amd64.deb` |
 
-Windows releases also include `SHA256SUMS.txt`.
+On Linux, install the package with:
 
-> **Unsigned builds.** Windows SmartScreen may warn about an unknown publisher; verify the installer against `SHA256SUMS.txt`. On macOS, if Gatekeeper reports the app as damaged, move `TeacherPro.app` to `/Applications` and run `xattr -cr /Applications/TeacherPro.app`, then open it normally.
+```bash
+sudo apt install ./TeacherPro_<version>_amd64.deb
+```
+
+> **Unsigned builds.** Windows SmartScreen may warn about an unknown publisher; choose **More info → Run anyway** if you downloaded the installer from this repository. On macOS, if Gatekeeper reports the app as damaged, move `TeacherPro.app` to `/Applications` and run `xattr -cr /Applications/TeacherPro.app`, then open it normally.
 
 ## Build from source
 
@@ -106,11 +110,11 @@ npm run tauri dev       # development
 npm run tauri build     # platform bundles in src-tauri/target/release/bundle/
 ```
 
-The canonical Windows installer can be packaged with `npm run release:windows`.
+The canonical Windows installer can be packaged locally with `npm run release:windows`.
 
 ## Documentation
 
-- [Changelog](CHANGELOG.md) · [Release notes for v2.16.3](release-notes/RELEASE_NOTES_v2.16.3.md) · [all releases](https://github.com/Panolix/TeacherPro/releases)
+- [Changelog](CHANGELOG.md) · [Release notes for v1.0.0](release-notes/RELEASE_NOTES_v1.0.0.md) · [all releases](https://github.com/Panolix/TeacherPro/releases)
 - [AI implementation status](docs/AI_V3_STATUS.md) · [Historical notes](docs/HISTORY.md)
 - [Third-party models and licenses](THIRD_PARTY_LICENSES.md)
 

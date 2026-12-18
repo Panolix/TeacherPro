@@ -17,9 +17,9 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
-            args: '--target aarch64-apple-darwin'
+            args: '--target aarch64-apple-darwin --bundles dmg'
           - platform: ubuntu-24.04
-            args: ''
+            args: '--bundles deb'
           - platform: windows-latest
             args: '--bundles nsis'
 
@@ -133,7 +133,7 @@ jobs:
         shell: bash
         run: node scripts/release-assets.mjs
 
-      - name: Publish standardized Windows asset and checksum
+      - name: Publish standardized Windows installer
         if: matrix.platform == 'windows-latest'
         shell: bash
         env:
