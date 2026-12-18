@@ -61,7 +61,14 @@
       "../src/assets/fonts/LICENSE.txt": "resources/licenses/fonts-LICENSE.txt",
       "resources/licenses/llama.cpp-LICENSE.txt": "resources/licenses/llama.cpp-LICENSE.txt"
     },
+    "macOS": {
+      "signingIdentity": "-"
+    },
     "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller",
+        "silent": true
+      },
       "nsis": {
         "template": "nsis/installer.nsi",
         "installerHooks": "nsis/hooks.nsh",
