@@ -357,32 +357,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: None,
         mtp_backends: &[],
         mtp_draft_max: 2,
-        legacy_filenames: &[],
+        legacy_filenames: &["Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"],
         lazy_bytes: 11_520_000_000,
-    },
-    ModelEntry {
-        id: "qwen3.6-35b-a3b",
-        name: "Qwen3.6 35B A3B (XL)",
-        tier: "xl",
-        origin: "cn",
-        filename: "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
-        url: "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
-        sha256: "ac0e2c1189e055faa36eff361580e79c5bd6f8e76bffb4ce547f167d53e31a61",
-        size_bytes: 22_134_528_992,
-        min_ram_gb: 24,
-        min_vram_gb: 26,
-        num_ctx: 32768,
-        supports_thinking: true,
-        thinking_control: "chat_template_kwargs",
-        recommended: false,
-        mtp_file: None,
-        mtp_url: None,
-        mtp_sha256: None,
-        mtp_size: None,
-        mtp_backends: &[],
-        mtp_draft_max: 2,
-        lazy_bytes: 0,
-        legacy_filenames: &[],
     },
     ModelEntry {
         id: "ministral3-3b",
@@ -575,7 +551,7 @@ fn preferred_ids(class: HardwareClass) -> &'static [&'static str] {
             "qwen3.8-27b",
             "gemma4-26b-a4b",
             "gemma4-31b",
-            "qwen3.6-35b-a3b",
+            "qwen4-35b-a3b",
             "gpt-oss-20b",
             "gemma4-12b",
             "qwen3.5-9b",
@@ -592,7 +568,7 @@ fn preferred_ids(class: HardwareClass) -> &'static [&'static str] {
             "gemma4-12b",
             "qwen3.5-9b",
             "qwen3.8-27b",
-            "qwen3.6-35b-a3b",
+            "qwen4-35b-a3b",
             "gemma4-26b-a4b",
             "gemma4-31b",
             "qwen3.5-4b",
@@ -615,7 +591,7 @@ fn preferred_ids(class: HardwareClass) -> &'static [&'static str] {
             "ministral3-8b",
             "ministral3-3b",
             "qwen3.8-27b",
-            "qwen3.6-35b-a3b",
+            "qwen4-35b-a3b",
             "gemma4-26b-a4b",
             "gemma4-31b",
         ],
@@ -698,7 +674,7 @@ pub fn effective_ctx(model: &ModelEntry, hw: &HardwareInfo) -> u32 {
 pub fn translation_quality(id: &str) -> &'static str {
     match id {
         "qwen3.5-9b" | "gemma4-12b" | "gemma4-26b-a4b" | "gemma4-31b" | "qwen3.8-27b"
-        | "qwen3.6-35b-a3b" | "qwen4-35b-a3b" | "ministral3-14b" => "excellent",
+        | "qwen4-35b-a3b" | "ministral3-14b" => "excellent",
         "qwen3.5-4b" | "gemma4-e4b" | "ministral3-8b" | "ministral3-3b" => "good",
         "qwen3.5-2b" | "gemma4-e2b" => "basic",
         "gpt-oss-20b" => "limited",
@@ -1074,8 +1050,9 @@ mod tests {
 
     #[test]
     fn respects_ram_limit() {
-        // 24 GB VRAM but only 16 GB system RAM: the 27B needs 24 GB RAM.
-        assert_eq!(recommended_id(Some(24), 16), Some("gpt-oss-20b"));
+        // 24 GB VRAM but only 16 GB system RAM: the 27B needs 24 GB RAM,
+        // so Qwen4 35B A3B is the first workstation-tier model that fits.
+        assert_eq!(recommended_id(Some(24), 16), Some("qwen4-35b-a3b"));
     }
 
     #[test]

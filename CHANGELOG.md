@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.1.3] - 2026-12-22
+
+### Removed
+- **Qwen3.6 35B A3B (XL):** removed the older entry now that Qwen4 35B A3B replaces it in the same 35B-A3B class with lower RAM requirements. Its old GGUF filename is listed as a legacy file on the Qwen4 card so it can be cleaned up from Settings.
+
+### Changed
+- **Safe dependency updates:** Tiptap 3.35.3, Tauri CLI 2.13.1, lucide-react 1.95.0, zustand 5.1.1, ESLint 10.17.0, typescript-eslint 8.77.0, `@types/react` 19.3.4, globals 17.15.1, tokio 1.55.0, zip 9.10.0 and compatible transitive lockfile updates. `npm audit` remains clean.
+- Bumped application version to 1.1.3.
+
+
 ## [1.1.2] - 2026-12-22
 
 ### Added
