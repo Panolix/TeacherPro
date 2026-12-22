@@ -118,7 +118,8 @@ async function validateNoTransparentOverrides() {
 async function main() {
   try {
     const indexHtml = await readText("index.html");
-    const indexCss = await readText("src/index.css");
+    const cssFiles = (await collectFiles(path.join(rootDir, "src"), new Set([".css"]))).sort();
+    const indexCss = (await Promise.all(cssFiles.map((file) => readFile(file, "utf8")))).join("\n");
 
     validateCoreScrollbarRules(indexHtml, indexCss);
     await validateNoTransparentOverrides();

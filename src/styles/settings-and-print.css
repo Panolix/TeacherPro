@@ -1,0 +1,500 @@
+/* ===== Craft v2 Settings Modal ===== */
+.tp-settings-modal {
+  background: #222222;
+  border: 1px solid #2a2a2a;
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+}
+
+.tp-settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid #2a2a2a;
+  flex-shrink: 0;
+}
+
+.tp-settings-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.tp-settings-close {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: #888888;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 120ms;
+}
+
+.tp-settings-close:hover {
+  background: var(--tp-bg-4);
+  color: var(--tp-t-1);
+}
+
+.tp-settings-tabs {
+  width: 180px;
+  background: #1c1c1c;
+  border-right: 1px solid #2a2a2a;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.tp-settings-tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: transparent;
+  border: none;
+  color: #888888;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: all 120ms;
+  text-align: left;
+}
+
+.tp-settings-tab:hover {
+  color: var(--tp-t-1);
+  background: var(--tp-bg-4);
+}
+
+.tp-settings-tab.active {
+  color: #ffffff;
+  background: var(--tp-accent-tint);
+}
+
+.tp-settings-content {
+  flex: 1;
+  padding: 24px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.tp-settings-section {
+  margin-bottom: 28px;
+}
+
+.tp-settings-section:last-child {
+  margin-bottom: 0;
+}
+
+.tp-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #9a9a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 14px;
+}
+
+.tp-form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.tp-form-row:last-child {
+  margin-bottom: 0;
+}
+
+.tp-form-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #b8b8b8;
+}
+
+.tp-form-hint {
+  font-size: 12px;
+  color: #9a9a9a;
+}
+
+.tp-input {
+  height: var(--tp-control-lg);
+  padding: 0 12px;
+  background: #252525;
+  border: 1px solid #2a2a2a;
+  border-radius: var(--tp-radius-control);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 120ms;
+  width: 100%;
+}
+
+.tp-input:focus,
+.tp-input:focus-visible {
+  border-color: var(--tp-accent);
+  outline: none;
+}
+
+.tp-input::placeholder {
+  color: #9a9a9a;
+}
+
+select.tp-input {
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+}
+
+.tp-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid #2a2a2a;
+}
+
+.tp-toggle-row:last-child {
+  border-bottom: none;
+}
+
+.tp-toggle {
+  width: 44px;
+  height: 24px;
+  background: #333333;
+  border-radius: 100px;
+  position: relative;
+  cursor: pointer;
+  transition: all 120ms;
+  flex-shrink: 0;
+  border: none;
+  padding: 0;
+}
+
+.tp-toggle.active {
+  background: var(--tp-accent);
+}
+
+.tp-toggle:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+.tp-toggle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  background: white;
+  border-radius: 50%;
+  transition: all 120ms;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.tp-toggle.active::after {
+  left: 22px;
+}
+
+.tp-color-group {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.tp-color-option {
+  width: var(--tp-control-md);
+  height: var(--tp-control-md);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: all 120ms;
+  border: 2px solid transparent;
+  position: relative;
+  padding: 0;
+}
+
+.tp-color-option:hover {
+  transform: scale(1.1);
+}
+
+button.tp-color-option:active {
+  transform: scale(1.04);
+}
+
+.tp-color-option.active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px #222222;
+}
+
+.tp-color-custom {
+  width: var(--tp-control-md);
+  height: var(--tp-control-md);
+  border-radius: 50%;
+  border: 2px dashed #404040;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.tp-num-btn {
+  width: var(--tp-control-md);
+  height: var(--tp-control-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #252525;
+  border: 1px solid #2a2a2a;
+  color: #b8b8b8;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 120ms;
+}
+
+.tp-num-btn:hover {
+  background: var(--tp-bg-4);
+  color: var(--tp-t-1);
+  border-color: var(--tp-b-2);
+}
+
+.tp-num-input {
+  width: 60px;
+  height: var(--tp-control-md);
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.tp-num-input::-webkit-outer-spin-button,
+.tp-num-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
+.tp-settings-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  padding: 16px 20px;
+  border-top: 1px solid #2a2a2a;
+  background: #1c1c1c;
+  flex-shrink: 0;
+}
+
+.tp-btn {
+  height: var(--tp-control-md);
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 1px solid #333333;
+  color: #b8b8b8;
+  font-family: inherit;
+  font-size: var(--tp-font-body-sm);
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: var(--tp-radius-control);
+  transition: all 120ms;
+}
+
+.tp-btn:hover {
+  background: var(--tp-bg-4);
+  color: var(--tp-t-1);
+  border-color: var(--tp-b-2);
+}
+
+.tp-btn-primary {
+  background: var(--tp-accent);
+  border-color: transparent;
+  color: white;
+}
+
+.tp-btn-primary:hover {
+  background: var(--tp-accent);
+  filter: brightness(1.08);
+  color: white;
+}
+
+/* Legacy context menus (Editor table, Mindmap node) — inherit craft v2 look
+   These menus build their items as raw <button>/<div> instead of using the new
+   ContextMenu component, so we style their direct children to match. */
+.tp-context-menu--legacy button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #b8b8b8;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all 100ms;
+  font-family: inherit;
+}
+.tp-context-menu--legacy button:hover:not(:disabled) {
+  background: var(--tp-bg-4);
+  color: var(--tp-t-1);
+}
+.tp-context-menu--legacy button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.tp-context-menu--legacy button.text-red-300,
+.tp-context-menu--legacy button.text-red-400,
+.tp-context-menu--legacy button.text-red-500 {
+  color: #ef4444;
+}
+.tp-context-menu--legacy button.text-red-300:hover:not(:disabled),
+.tp-context-menu--legacy button.text-red-400:hover:not(:disabled),
+.tp-context-menu--legacy button.text-red-500:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+}
+
+/* Rich controls inside legacy context menus (mindmap colour / shape / line pickers).
+   The generic legacy button rule above stretches every button to 100%, so these
+   controls opt back into compact, fixed-size or centered layouts. */
+.tp-context-menu--legacy button.tp-cm-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  gap: 0;
+  border: 1px solid #444;
+  border-radius: 6px;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.tp-context-menu--legacy button.tp-cm-swatch:hover:not(:disabled) {
+  transform: scale(1.08);
+}
+.tp-context-menu--legacy button.tp-cm-swatch.is-active {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px var(--tp-bg-2), 0 0 0 4px #fff;
+}
+.tp-context-menu--legacy button.tp-cm-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 34px;
+  padding: 5px 6px;
+  gap: 0;
+  text-align: center;
+  background: transparent;
+  border: 1px solid #3e3e3e;
+  border-radius: 7px;
+}
+.tp-context-menu--legacy button.tp-cm-icon-btn:hover:not(:disabled) {
+  background: var(--tp-bg-4);
+  border-color: #52525b;
+}
+.tp-context-menu--legacy button.tp-cm-icon-btn.is-active {
+  border-color: var(--tp-accent);
+  background: var(--tp-accent-tint-soft);
+}
+.tp-context-menu--legacy button.tp-cm-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  text-align: center;
+  background: transparent;
+  border: 1px solid #3e3e3e;
+  border-radius: 7px;
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: #d4d4d8;
+}
+.tp-context-menu--legacy button.tp-cm-btn:hover:not(:disabled) {
+  background: var(--tp-bg-4);
+  border-color: #52525b;
+  color: #f4f4f5;
+}
+.tp-context-menu--legacy button.tp-cm-btn.is-active {
+  border-color: var(--tp-accent);
+  background: var(--tp-accent-tint-soft);
+  color: #f4f4f5;
+}
+.tp-context-menu--legacy button.tp-cm-btn.tp-cm-btn--auto {
+  width: auto;
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+/* Dividers used in legacy menus */
+.tp-context-menu--legacy .h-px {
+  background: #2a2a2a !important;
+  margin: 6px 0 !important;
+}
+
+/* Drag-over highlight for folder drop targets */
+.tp-drop-target {
+  outline: 2px solid var(--tp-accent);
+  outline-offset: -2px;
+  background: rgba(45, 134, 165, 0.08) !important;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  body {
+    background-color: white !important;
+    color: black !important;
+  }
+  
+  .ProseMirror {
+    color: black !important;
+  }
+
+  .ProseMirror h2, .ProseMirror h1, .ProseMirror h3, .ProseMirror p, .ProseMirror li {
+    color: black !important;
+  }
+
+  .ProseMirror table {
+    border-color: #ccc !important;
+    background-color: white !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+  }
+
+  .ProseMirror th {
+    background-color: #f0f0f0 !important;
+    color: black !important;
+    border-color: #ccc !important;
+  }
+
+  .ProseMirror td {
+    border-color: #ccc !important;
+  }
+}
+
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

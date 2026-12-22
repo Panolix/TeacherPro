@@ -1,0 +1,236 @@
+/* ====== v3 Fluid Animations & Transparency ====== */
+
+/* Unified button interaction: subtle lift on hover, soft press.
+   Uses :where() so intentional one-off transforms (e.g. colour swatches)
+   still win without needing !important. */
+:root {
+  --tp-lift: -0.25px;
+  --tp-press: 0.98;
+}
+
+/* Keep the app easing on inputs/links too */
+button, a, input, select, textarea {
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+button:not(:disabled) {
+  transition:
+    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+button:where(:hover):not(:disabled) {
+  transform: translateY(var(--tp-lift));
+}
+
+button:where(:active):not(:disabled) {
+  transform: translateY(0) scale(var(--tp-press));
+}
+
+/* Smooth hover micro-interactions for buttons */
+.tp-rail-btn,
+.tp-chrome-btn,
+.tp-rail-btn-active {
+  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* View tab pill animation */
+[role="tablist"] button {
+  transition: all 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Side panel overlay — smooth slide+fade */
+.tp-side-panel-overlay {
+  animation: tp-fade-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes tp-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Modal backdrop smooth entry */
+.tp-modal-backdrop {
+  animation: tp-fade-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Modal card scale-in */
+.tp-modal-card {
+  animation: tp-scale-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes tp-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Context menu pop-in */
+.tp-context-menu {
+  animation: tp-context-pop 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes tp-context-pop {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* Accent buttons (primary) — brighten on hover, unified motion */
+.tp-accent-btn {
+  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Sidebar action buttons (Lesson / Mindmap / Folder) */
+.tp-action-btn {
+  background: var(--tp-bg-2);
+  border: 1px solid var(--tp-b-1);
+  color: var(--tp-t-2);
+  cursor: pointer;
+}
+.tp-action-btn:hover:not(:disabled) {
+  background: var(--tp-bg-4);
+  color: var(--tp-t-1);
+}
+
+/* Mini calendar — create-lesson button (rail-style hover/press) */
+.tp-mini-cal-create {
+  background: var(--tp-bg-3);
+  border: 1px solid var(--tp-b-2);
+  color: var(--tp-t-2);
+  cursor: pointer;
+  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tp-mini-cal-create:hover {
+  background: var(--tp-bg-4);
+  color: var(--tp-t-1);
+}
+
+/* Mini calendar — month navigation chevrons */
+.tp-mini-cal-nav {
+  color: var(--tp-t-3);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tp-mini-cal-nav:hover {
+  background: var(--tp-bg-4);
+  color: var(--tp-t-1);
+}
+
+/* Top bar buttons — same hover/press language as the sidebar rail */
+.tp-chrome-btn,
+.tp-topact,
+.tp-topbar-tab {
+  cursor: pointer;
+  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tp-chrome-btn {
+  background: transparent;
+  border: none;
+  color: var(--tp-t-2);
+}
+.tp-chrome-btn:hover:not(:disabled) {
+  background: var(--tp-bg-4);
+  color: var(--tp-t-1);
+}
+
+.tp-topact {
+  background: var(--tp-bg-3);
+  border: 1px solid var(--tp-b-2);
+  color: var(--tp-t-1);
+}
+.tp-topact:hover:not(:disabled) {
+  background: var(--tp-bg-4);
+  color: var(--tp-t-1);
+}
+.tp-topact--accent,
+.tp-topact--accent:hover:not(:disabled) {
+  background: var(--tp-accent);
+  border-color: var(--tp-accent);
+  color: #fff;
+}
+.tp-topact--accent:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.tp-topact:disabled {
+  cursor: not-allowed;
+}
+
+.tp-topbar-tab {
+  background: transparent;
+  border: 1px solid var(--tp-b-1);
+  color: var(--tp-t-2);
+}
+.tp-topbar-tab:hover:not(:disabled) {
+  background: var(--tp-bg-4);
+  color: var(--tp-t-1);
+}
+.tp-topbar-tab--active {
+  background: var(--tp-bg-3);
+  border-color: var(--tp-accent);
+  color: var(--tp-t-1);
+}
+
+/* Sidebar items smooth highlight */
+.tp-sidebar-item {
+  transition: all 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ===== Shared tree row (explorer, search, recents, materials, trash) =====
+   One visual language for every navigable row in the sidebar. The row keeps
+   its structural layout classes; this only standardises colour, type, radius
+   and the active indicator. */
+.tp-tree-row {
+  position: relative;
+  color: var(--tp-t-2);
+  font-size: var(--tp-font-body-sm);
+  border-radius: var(--tp-radius-control);
+  transition:
+    background-color 120ms var(--tp-ease),
+    color 120ms var(--tp-ease);
+}
+.tp-tree-row:hover {
+  background: var(--tp-bg-3);
+  color: var(--tp-t-1);
+}
+.tp-tree-row[data-active="true"] {
+  background: var(--tp-accent-tint);
+  color: var(--tp-t-1);
+}
+.tp-tree-row[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--tp-accent);
+}
+.tp-tree-meta {
+  color: var(--tp-t-4);
+  font-size: var(--tp-font-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Right-rail group caption. */
+.tp-rail-label {
+  width: 100%;
+  padding: 4px 4px 2px;
+  text-align: center;
+  font-size: var(--tp-font-caption);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tp-t-4);
+  user-select: none;
+}
+

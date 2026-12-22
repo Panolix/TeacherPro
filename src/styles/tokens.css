@@ -1,0 +1,282 @@
+/* ===== UI typography =====
+   Inter for app chrome (crisper at 11-12px than the system font); the
+   document paper and mindmap canvas keep the previous system stack so
+   existing lessons render and print exactly as before. */
+body {
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+#lesson-plan-export-content,
+.tp-mindmap {
+  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+@theme {
+  --color-background: #121212;
+  --color-foreground: #f8f8f8;
+  --color-panel: #1e1e1e;
+  --color-border: #3a3a3a;
+  --color-muted: #a3a3a3;
+  --color-accent: #2d86a5;
+  --color-accent-hover: #267691;
+  --color-hover: #2a2a2a;
+}
+
+:root {
+  /* ========== Legacy tokens (kept for backwards compat) ========== */
+  --tp-accent: #2d86a5;
+  --tp-app-bg: #121212;
+  --tp-panel-bg: #1e1e1e;
+  --tp-panel-elevated: #181818;
+  --tp-panel-muted: #222222;
+  --tp-border-strong: #333333;
+  --tp-border-soft: #3a3a3a;
+  --tp-text-primary: #f3f4f6;
+  --tp-text-muted: #9ca3af;
+  --tp-text-soft: #8b95a5;
+  --tp-scrollbar-size: 6px;
+  --tp-scrollbar-track: #161616;
+  --tp-scrollbar-thumb: #3a3a3a;
+  --tp-scrollbar-thumb-hover: #555555;
+
+  /* ========== v3 Design Tokens (unified layer) ========== */
+  /* Surfaces — layered dark greys */
+  --tp-bg-app:    #181818;  /* app shell background (main area) */
+  --tp-bg-1:      #1e1e1e;  /* primary panel (sidebar, topbar, cards) */
+  --tp-bg-2:      #222222;  /* inputs, inner surfaces */
+  --tp-bg-3:      #252525;  /* subtle hover */
+  --tp-bg-4:      #2d2d2d;  /* stronger hover */
+  --tp-bg-5:      #333333;  /* active / pressed */
+  --tp-bg-6:      #3a3a3a;  /* ghost borders, strong hover */
+
+  /* Borders */
+  --tp-b-1:       #2a2a2a;  /* default subtle */
+  --tp-b-2:       #333333;  /* standard */
+  --tp-b-3:       #444444;  /* emphasized */
+
+  /* Text scale */
+  --tp-t-1:       #ffffff;  /* primary */
+  --tp-t-2:       #b8b8b8;  /* secondary */
+  --tp-t-3:       #9a9a9a;  /* tertiary */
+  --tp-t-4:       #8f8f8f;  /* quaternary (labels, captions) */
+
+  /* Accent (unchanged) + soft variants */
+  --tp-accent-hover:  #3497b8;
+  --tp-accent-soft:   rgba(45, 134, 165, 0.15);
+  --tp-accent-softer: rgba(45, 134, 165, 0.08);
+
+  /* Semantic status colors */
+  --tp-green: #22c55e;
+  --tp-red:   #ef4444;
+  --tp-amber: #f59e0b;
+  --tp-purple:#8b5cf6;
+
+  /* Paper (lesson surface) */
+  --tp-paper-bg:        #fdfcf9;
+  --tp-paper-ink:       #1a1a1a;
+  --tp-paper-ink-2:     #4a4a4a;
+  --tp-paper-ink-3:     #888888;
+  --tp-paper-line:      rgba(0, 0, 0, 0.08);
+  --tp-paper-line-soft: rgba(0, 0, 0, 0.04);
+
+  /* Radii */
+  --tp-r-xs:  4px;
+  --tp-r-sm:  6px;
+  --tp-r-md:  8px;
+  --tp-r-lg:  10px;
+  --tp-r-xl:  12px;
+  --tp-r-2xl: 16px;
+  --tp-r-pill: 100px;
+
+  /* Motion — upgraded for fluid feel */
+  --tp-ease:      cubic-bezier(0.16, 1, 0.3, 1);   /* smooth deceleration */
+  --tp-ease-out:  cubic-bezier(0.33, 1, 0.68, 1);   /* gentle out */
+  --tp-ease-in:   cubic-bezier(0.32, 0, 0.67, 0);   /* gentle in */
+  --tp-t-fast:    100ms var(--tp-ease);
+  --tp-t-med:     180ms var(--tp-ease);
+  --tp-t-slow:    300ms var(--tp-ease);
+
+  /* App layout dimensions — MUST preserve current app sizes */
+  --tp-topbar-h:    3rem;    /* 48px */
+  --tp-statusbar-h: 1.625rem;/* 26px */
+  --tp-rail-w:      4rem;    /* 64px */
+
+  /* ========== v4 UI scale (new primitives) ========== */
+  /* Type: 5 steps. 11px is reserved for uppercase micro-labels. */
+  --tp-font-caption: 11px;
+  --tp-font-body-sm: 12.5px;
+  --tp-font-body:    14px;
+  --tp-font-title:   16px;
+  --tp-font-display: 22px;
+
+  /* Spacing: 4 / 8 / 12 / 16 / 24 */
+  --tp-space-1: 4px;
+  --tp-space-2: 8px;
+  --tp-space-3: 12px;
+  --tp-space-4: 16px;
+  --tp-space-6: 24px;
+
+  /* Radius hierarchy: control / card / modal / paper */
+  --tp-radius-control: 6px;
+  --tp-radius-card:    10px;
+  --tp-radius-modal:   14px;
+
+  /* Control heights: icon / compact / control / top bar */
+  --tp-control-sm: 24px;
+  --tp-control-md: 28px;
+  --tp-control-lg: 34px;
+  --tp-control-xl: 48px;
+
+  /* One z-index ladder. Drawers sit above content/sidebars, modals above drawers, dialogs/nested menus above modals. */
+  --tp-z-menu:     60;
+  --tp-z-drawer:   65;
+  --tp-z-popover:  70;
+  --tp-z-modal:    80;
+  --tp-z-dialog:   90;
+  --tp-z-toast:   100;
+
+  /* Accent-aware state tints (follow the accent setting, unlike the old
+     hard-coded teal rgba values). */
+  --tp-accent-tint:      color-mix(in srgb, var(--tp-accent) 14%, transparent);
+  --tp-accent-tint-soft: color-mix(in srgb, var(--tp-accent) 8%, transparent);
+
+  /* Lesson paper — canonical A4 landscape dimensions (px-locked to PDF export) */
+  --tp-export-content-w: 1062px;                                /* 281mm @ 96dpi — matches PDF export clone width */
+  --tp-paper-padding-x:   28px;                                 /* decorative margin between paper edge & content */
+  --tp-paper-w: calc(var(--tp-export-content-w) + var(--tp-paper-padding-x) * 2);
+  --tp-paper-h: calc(var(--tp-paper-w) * 210 / 297);            /* A4 landscape ratio */
+
+  color-scheme: dark;
+}
+
+/* Thin, dark, minimal scrollbars throughout the app. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--tp-scrollbar-thumb) var(--tp-scrollbar-track);
+}
+
+*::-webkit-scrollbar {
+  -webkit-appearance: none;
+  width: var(--tp-scrollbar-size);
+  height: var(--tp-scrollbar-size);
+}
+
+*::-webkit-scrollbar-track {
+  background-color: var(--tp-scrollbar-track);
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--tp-scrollbar-thumb);
+  border-radius: 9999px;
+  border: 1px solid var(--tp-scrollbar-track);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--tp-scrollbar-thumb-hover);
+}
+
+*::-webkit-scrollbar-corner {
+  background-color: var(--tp-scrollbar-track);
+}
+
+/* ===== Accessibility ===== */
+
+/* Buttons are chrome, not document text. Without this, a right-click on a
+   toolbar button can select its label and paint the native blue selection
+   highlight (visible on the rail's A/U/H color chips). */
+button,
+[role="button"] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Visible focus ring for keyboard users, including buttons that
+   suppress the default outline for mouse/touch users. Form controls
+   with custom borders/underlines/wrappers manage their own focus state
+   so they don't get a second competing rectangular outline. */
+button:not(.tp-meta-input):focus-visible,
+[role="button"]:focus-visible,
+a:focus-visible,
+input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]):focus-visible,
+input:not(.tp-input):not(.tp-meta-input):not(.tp-topic-input):not(.outline-none):not([class*="focus:"]):focus-visible,
+select:not(.tp-input):not(.tp-meta-input):not(.outline-none):not([class*="focus:"]):focus-visible,
+textarea:not(.tp-input):not(.outline-none):not([class*="focus:"]):focus-visible {
+  outline: 2px solid var(--tp-accent) !important;
+  outline-offset: 2px;
+}
+
+/* ProseMirror owns its caret; a ring around the whole page would look wrong. */
+.ProseMirror:focus-visible {
+  outline: none !important;
+}
+
+/* Respect the OS "reduce motion" preference. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Force-override for Tauri WKWebView which sometimes ignores the * rule */
+html, body, #root {
+  scrollbar-width: thin;
+  scrollbar-color: var(--tp-scrollbar-thumb) var(--tp-scrollbar-track);
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+#root::-webkit-scrollbar {
+  -webkit-appearance: none;
+  width: var(--tp-scrollbar-size);
+  height: var(--tp-scrollbar-size);
+}
+
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track,
+#root::-webkit-scrollbar-track {
+  background-color: var(--tp-scrollbar-track);
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb,
+#root::-webkit-scrollbar-thumb {
+  background-color: var(--tp-scrollbar-thumb);
+  border-radius: 9999px;
+  border: 1px solid var(--tp-scrollbar-track);
+}
+
+html[data-tp-theme="light"] {
+  color-scheme: light;
+  --tp-app-bg: #eef2f7;
+  --tp-panel-bg: #f8fafd;
+  --tp-panel-elevated: #ffffff;
+  --tp-panel-muted: #edf2f8;
+  --tp-border-strong: #d3dde9;
+  --tp-border-soft: #d9e3ee;
+  --tp-text-primary: #172033;
+  --tp-text-muted: #4d5d73;
+  --tp-text-soft: #6d7d93;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+}
+
+.tp-accent-btn {
+  background-color: var(--tp-accent);
+}
+
+.tp-accent-btn:hover {
+  filter: brightness(1.08);
+}
+

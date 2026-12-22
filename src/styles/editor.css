@@ -1,0 +1,743 @@
+/* ===== Editor right rail buttons (v3) ===== */
+.tp-rail-btn {
+  color: var(--tp-t-2);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.tp-rail-btn:hover {
+  background: var(--tp-bg-4);
+  color: var(--tp-t-1);
+}
+.tp-rail-btn:disabled {
+  cursor: not-allowed;
+}
+
+.tp-rail-btn-active {
+  color: var(--tp-accent);
+  background: var(--tp-bg-5);
+  border: none;
+  cursor: pointer;
+}
+.tp-rail-btn-active:hover {
+  background: var(--tp-bg-6);
+}
+
+.tp-rail-color-btn {
+  cursor: pointer;
+  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tp-rail-color-btn:hover {
+  background: var(--tp-bg-4);
+  color: var(--tp-t-1);
+  transform: translateY(var(--tp-lift));
+}
+.tp-rail-color-btn:active {
+  transform: translateY(0) scale(var(--tp-press));
+}
+
+html[data-tp-theme="light"] body {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+html[data-tp-theme="light"] .tp-app-shell {
+  background-color: #f8fafc !important;
+}
+
+html[data-tp-theme="light"] .tp-sidebar,
+html[data-tp-theme="light"] .tp-main-header,
+html[data-tp-theme="light"] .tp-editor-toolbar,
+html[data-tp-theme="light"] .tp-editor-surface,
+html[data-tp-theme="light"] .tp-main,
+html[data-tp-theme="light"] .tp-mindmap {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html[data-tp-theme="light"] .tp-sidebar,
+html[data-tp-theme="light"] .tp-main-header,
+html[data-tp-theme="light"] .tp-editor-surface {
+  border-color: #e2e8f0 !important;
+}
+
+html[data-tp-theme="light"] .tp-sidebar .text-gray-500 {
+  color: #64748b !important;
+}
+
+html[data-tp-theme="light"] .tp-sidebar .text-gray-400,
+html[data-tp-theme="light"] .tp-main .text-gray-400,
+html[data-tp-theme="light"] .tp-mindmap .text-gray-400 {
+  color: #475569 !important;
+}
+
+html[data-tp-theme="light"] .tp-sidebar .text-gray-300,
+html[data-tp-theme="light"] .tp-sidebar .text-gray-200,
+html[data-tp-theme="light"] .tp-main .text-gray-300,
+html[data-tp-theme="light"] .tp-main .text-gray-200,
+html[data-tp-theme="light"] .tp-main .text-gray-100,
+html[data-tp-theme="light"] .tp-mindmap .text-gray-300,
+html[data-tp-theme="light"] .tp-mindmap .text-gray-200,
+html[data-tp-theme="light"] .tp-mindmap .text-gray-100 {
+  color: #0f172a !important;
+}
+
+html[data-tp-theme="light"] .tp-sidebar .bg-\[\#2d2d2d\],
+html[data-tp-theme="light"] .tp-main .bg-\[\#2d2d2d\],
+html[data-tp-theme="light"] .tp-mindmap .bg-\[\#2d2d2d\],
+html[data-tp-theme="light"] .tp-main .bg-\[\#333\],
+html[data-tp-theme="light"] .tp-editor-page .bg-\[\#222\],
+html[data-tp-theme="light"] .tp-editor-page .bg-\[\#1e1e1e\],
+html[data-tp-theme="light"] .tp-editor-page .bg-\[\#181818\],
+html[data-tp-theme="light"] .tp-editor-page .bg-\[\#121212\] {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+html[data-tp-theme="light"] .tp-main .border-\[\#333333\],
+html[data-tp-theme="light"] .tp-main .border-\[\#2a2a2a\],
+html[data-tp-theme="light"] .tp-sidebar .border-\[\#333333\],
+html[data-tp-theme="light"] .tp-editor-page .border-\[\#333\],
+html[data-tp-theme="light"] .tp-editor-page .border-\[\#2a2a2a\],
+html[data-tp-theme="light"] .tp-mindmap .border-\[\#333\],
+html[data-tp-theme="light"] .tp-mindmap .border-\[\#444\] {
+  border-color: #e2e8f0 !important;
+}
+
+html[data-tp-theme="light"] .ProseMirror {
+  color: #0f172a;
+}
+
+html[data-tp-theme="light"] .ProseMirror h1,
+html[data-tp-theme="light"] .ProseMirror h2,
+html[data-tp-theme="light"] .ProseMirror h3,
+html[data-tp-theme="light"] .ProseMirror p,
+html[data-tp-theme="light"] .ProseMirror li {
+  color: #0f172a;
+}
+
+html[data-tp-theme="light"] .ProseMirror table {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+}
+
+html[data-tp-theme="light"] .ProseMirror th,
+html[data-tp-theme="light"] .ProseMirror td {
+  border-color: #cbd5e1;
+}
+
+html[data-tp-theme="light"] .ProseMirror th {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+/* Light mode overhaul for consistency across settings/menus/overlays */
+html[data-tp-theme="light"] .tp-app-shell {
+  background-color: var(--tp-app-bg) !important;
+}
+
+html[data-tp-theme="light"] .tp-main,
+html[data-tp-theme="light"] .tp-main-header,
+html[data-tp-theme="light"] .tp-sidebar,
+html[data-tp-theme="light"] .tp-editor-toolbar,
+html[data-tp-theme="light"] .tp-editor-surface,
+html[data-tp-theme="light"] .tp-mindmap,
+html[data-tp-theme="light"] .tp-calendar-page {
+  background-color: var(--tp-panel-bg) !important;
+  border-color: var(--tp-border-strong) !important;
+  color: var(--tp-text-primary) !important;
+}
+
+html[data-tp-theme="light"] .tp-main .text-gray-100,
+html[data-tp-theme="light"] .tp-main .text-gray-200,
+html[data-tp-theme="light"] .tp-main .text-gray-300,
+html[data-tp-theme="light"] .tp-sidebar .text-gray-100,
+html[data-tp-theme="light"] .tp-sidebar .text-gray-200,
+html[data-tp-theme="light"] .tp-sidebar .text-gray-300,
+html[data-tp-theme="light"] .tp-mindmap .text-gray-100,
+html[data-tp-theme="light"] .tp-mindmap .text-gray-200,
+html[data-tp-theme="light"] .tp-mindmap .text-gray-300 {
+  color: var(--tp-text-primary) !important;
+}
+
+html[data-tp-theme="light"] .tp-main .text-gray-400,
+html[data-tp-theme="light"] .tp-sidebar .text-gray-400,
+html[data-tp-theme="light"] .tp-mindmap .text-gray-400 {
+  color: var(--tp-text-muted) !important;
+}
+
+html[data-tp-theme="light"] .tp-main .text-gray-500,
+html[data-tp-theme="light"] .tp-sidebar .text-gray-500,
+html[data-tp-theme="light"] .tp-mindmap .text-gray-500 {
+  color: var(--tp-text-soft) !important;
+}
+
+html[data-tp-theme="light"] .tp-settings-panel,
+html[data-tp-theme="light"] .tp-debug-console,
+html[data-tp-theme="light"] .tp-menu-surface,
+html[data-tp-theme="light"] .tp-preview-surface {
+  background-color: var(--tp-panel-elevated) !important;
+  border-color: var(--tp-border-strong) !important;
+  color: var(--tp-text-primary) !important;
+}
+
+html[data-tp-theme="light"] .tp-settings-panel .bg-\[\#232323\],
+html[data-tp-theme="light"] .tp-settings-panel .bg-\[\#222\],
+html[data-tp-theme="light"] .tp-settings-panel .bg-\[\#202020\],
+html[data-tp-theme="light"] .tp-debug-console .bg-\[\#222\] {
+  background-color: var(--tp-panel-muted) !important;
+  border-color: var(--tp-border-soft) !important;
+  color: var(--tp-text-primary) !important;
+}
+
+html[data-tp-theme="light"] .tp-settings-panel input,
+html[data-tp-theme="light"] .tp-settings-panel button,
+html[data-tp-theme="light"] .tp-debug-console button,
+html[data-tp-theme="light"] .tp-menu-surface button {
+  color: inherit;
+}
+
+html[data-tp-theme="light"] .tp-menu-surface .hover\:bg-\[\#2d2d2d\]:hover,
+html[data-tp-theme="light"] .tp-menu-surface .hover\:bg-\[\#232323\]:hover,
+html[data-tp-theme="light"] .tp-menu-surface .hover\:bg-\[\#303030\]:hover {
+  background-color: #eaf0f7 !important;
+}
+
+html[data-tp-theme="light"] .tp-preview-surface .text-gray-200,
+html[data-tp-theme="light"] .tp-preview-surface .text-gray-300,
+html[data-tp-theme="light"] .tp-preview-surface .text-gray-400 {
+  color: #1f2c42 !important;
+}
+
+html[data-tp-theme="light"] .tp-preview-surface .bg-\[\#101010\],
+html[data-tp-theme="light"] .tp-preview-surface .bg-\[\#121212\] {
+  background-color: #f2f6fb !important;
+  border-color: #d3deea !important;
+}
+
+html[data-tp-theme="light"] .tp-editor-toolbar {
+  background-color: #f4f7fb !important;
+  border-color: var(--tp-border-strong) !important;
+}
+
+html[data-tp-theme="light"] .tp-editor-toolbar .bg-\[\#242424\],
+html[data-tp-theme="light"] .tp-editor-toolbar .bg-\[\#2d2d2d\],
+html[data-tp-theme="light"] .tp-editor-toolbar .bg-\[\#333\],
+html[data-tp-theme="light"] .tp-editor-toolbar .bg-\[\#2f2f2f\] {
+  background-color: #e9eef5 !important;
+  color: #1f2a3d !important;
+  border-color: #cbd5e1 !important;
+}
+
+html[data-tp-theme="light"] .tp-editor-toolbar .hover\:bg-\[\#2d2d2d\]:hover,
+html[data-tp-theme="light"] .tp-editor-toolbar .hover\:bg-\[\#303030\]:hover,
+html[data-tp-theme="light"] .tp-editor-toolbar .hover\:bg-\[\#3a3a3a\]:hover,
+html[data-tp-theme="light"] .tp-editor-toolbar .hover\:bg-\[\#444\]:hover {
+  background-color: #dce5f0 !important;
+}
+
+html[data-tp-theme="light"] .tp-calendar-page .tp-calendar-nav,
+html[data-tp-theme="light"] .tp-calendar-page .tp-calendar-day-card,
+html[data-tp-theme="light"] .tp-mini-calendar {
+  background-color: var(--tp-panel-elevated) !important;
+  border-color: var(--tp-border-strong) !important;
+}
+
+html[data-tp-theme="light"] .tp-calendar-page .bg-\[\#222\],
+html[data-tp-theme="light"] .tp-calendar-page .bg-\[\#2d2d2d\],
+html[data-tp-theme="light"] .tp-mini-calendar .bg-\[\#2d2d2d\] {
+  background-color: var(--tp-panel-muted) !important;
+  border-color: var(--tp-border-soft) !important;
+}
+
+/* Independent lesson paper tone */
+html[data-tp-lesson-paper="light"] .tp-editor-page #lesson-plan-container {
+  border-color: #dbe4ef !important;
+}
+
+html[data-tp-lesson-paper="light"] .tp-editor-page .lesson-export-surface {
+  background-color: var(--tp-paper-bg) !important;
+}
+
+html[data-tp-lesson-paper="light"] .tp-editor-surface .lesson-export-meta {
+  border-bottom-color: #dbe4ef !important;
+}
+
+html[data-tp-lesson-paper="light"] .tp-editor-surface .lesson-export-label,
+html[data-tp-lesson-paper="light"] .tp-editor-surface .lesson-export-value,
+html[data-tp-lesson-paper="light"] .tp-editor-surface .ProseMirror,
+html[data-tp-lesson-paper="light"] .tp-editor-surface .ProseMirror h1,
+html[data-tp-lesson-paper="light"] .tp-editor-surface .ProseMirror h2,
+html[data-tp-lesson-paper="light"] .tp-editor-surface .ProseMirror h3,
+html[data-tp-lesson-paper="light"] .tp-editor-surface .ProseMirror p,
+html[data-tp-lesson-paper="light"] .tp-editor-surface .ProseMirror li {
+  color: #111827 !important;
+}
+
+/* The meta strip is part of the document header, not a form. Keep the
+   transparent input treatment and let the underline carry the affordance. */
+html[data-tp-lesson-paper="light"] .tp-editor-surface .lesson-export-input,
+html[data-tp-lesson-paper="light"] .tp-editor-surface .lesson-export-planned-input {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: #0f172a !important;
+}
+
+html[data-tp-lesson-paper="light"] .tp-editor-surface .tp-meta-input {
+  border-bottom-color: rgba(0, 0, 0, 0.12);
+}
+
+html[data-tp-lesson-paper="light"] .tp-editor-surface .lesson-export-calendar-trigger > button {
+  background-color: transparent !important;
+  border-color: #d7dee8 !important;
+  color: #64748b !important;
+}
+
+html[data-tp-lesson-paper="light"] .tp-editor-surface .lesson-export-calendar-trigger > button:hover,
+html[data-tp-lesson-paper="light"] .tp-editor-surface .lesson-export-calendar-trigger > button[aria-expanded="true"] {
+  background-color: rgba(15, 23, 42, 0.05) !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+
+html[data-tp-lesson-paper="light"] .tp-editor-surface .ProseMirror table {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+}
+
+html[data-tp-lesson-paper="light"] .tp-editor-surface .ProseMirror th,
+html[data-tp-lesson-paper="light"] .tp-editor-surface .ProseMirror td {
+  border-color: #cbd5e1 !important;
+}
+
+html[data-tp-lesson-paper="light"] .tp-editor-surface .ProseMirror th {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+html[data-tp-mindmap-paper="dark"] .tp-mindmap {
+  background-color: #121212 !important;
+}
+
+html[data-tp-mindmap-paper="dark"] .tp-mindmap .text-gray-100,
+html[data-tp-mindmap-paper="dark"] .tp-mindmap .text-gray-200,
+html[data-tp-mindmap-paper="dark"] .tp-mindmap .text-gray-300 {
+  color: #f3f4f6 !important;
+}
+
+html[data-tp-mindmap-paper="dark"] .tp-mindmap .text-gray-400,
+html[data-tp-mindmap-paper="dark"] .tp-mindmap .text-gray-500 {
+  color: #9ca3af !important;
+}
+
+html[data-tp-mindmap-paper="dark"] .tp-mindmap .bg-\[\#2d2d2d\],
+html[data-tp-mindmap-paper="dark"] .tp-mindmap .bg-\[\#2f2f2f\],
+html[data-tp-mindmap-paper="dark"] .tp-mindmap .bg-\[\#333\] {
+  background-color: #2d2d2d !important;
+  color: #f3f4f6 !important;
+  border-color: #444 !important;
+}
+
+/* In-App A4 Landscape Paper Container — px-locked to PDF export width */
+#lesson-plan-container {
+  width: var(--tp-paper-w);
+  min-width: var(--tp-paper-w);
+  max-width: var(--tp-paper-w);
+  min-height: var(--tp-paper-h);
+  margin: 0 auto;
+  border-radius: 14px;
+  padding-left: var(--tp-paper-padding-x);
+  padding-right: var(--tp-paper-padding-x);
+}
+
+#lesson-plan-export-content,
+.lesson-export-surface {
+  width: var(--tp-export-content-w);
+  max-width: var(--tp-export-content-w);
+  margin: 0 auto;
+  border-radius: 14px;
+}
+
+/* Zoom wrapper — user-controlled display scale (preserves WYSIWYG with export) */
+.tp-paper-scroll {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.tp-paper-zoom {
+  /* The CSS `zoom` property is a real layout property in WebKit/WebView2,
+     so ProseMirror caret, hit-testing and selection rects stay correct. */
+  transform-origin: top center;
+  flex: 0 0 auto;
+}
+
+@media print {
+  .tp-paper-scroll { overflow: visible !important; padding: 0 !important; }
+  .tp-paper-zoom   { zoom: 1 !important; }
+  #lesson-plan-container,
+  #lesson-plan-export-content,
+  .lesson-export-surface {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+}
+
+/* TipTap Editor Styles - Standardized to A4 12pt Typography */
+.ProseMirror {
+  outline: none;
+  min-height: 50vh;
+  color: #f8f8f8;
+  font-size: 11pt;
+}
+
+.ProseMirror h1 {
+  font-size: 16pt;
+  font-weight: 700;
+  margin-top: 14pt;
+  margin-bottom: 6pt;
+  color: #ffffff;
+}
+
+.ProseMirror h2 {
+  font-size: 13pt;
+  font-weight: 700;
+  margin-top: 12pt;
+  margin-bottom: 6pt;
+  color: #ffffff;
+}
+
+.ProseMirror h3 {
+  font-size: 12pt;
+  font-weight: 700;
+  margin-top: 10pt;
+  margin-bottom: 4pt;
+  color: #ffffff;
+}
+
+.ProseMirror p {
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
+  line-height: 1.5;
+}
+
+.ProseMirror ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.ProseMirror ol {
+  list-style-type: decimal;
+  padding-left: 1.75rem;
+  margin-bottom: 1rem;
+}
+
+.ProseMirror li {
+  margin-bottom: 0.5rem;
+}
+
+/* Underline colour: the underline mark paints the line, and it picks up the
+   colour of the wrapping textStyle span through this variable. */
+.ProseMirror u {
+  text-decoration-color: var(--tp-underline, currentColor);
+}
+
+/* Links */
+.ProseMirror a {
+  color: var(--tp-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+html[data-tp-lesson-paper="light"] .ProseMirror a,
+.tp-export-light-clone .ProseMirror a {
+  color: #1a6fa8;
+}
+
+/* Blockquote */
+.ProseMirror blockquote {
+  border-left: 3px solid var(--tp-b-2);
+  padding-left: 12px;
+  margin: 0.5rem 0;
+  font-style: italic;
+}
+
+html[data-tp-lesson-paper="light"] .ProseMirror blockquote,
+.tp-export-light-clone .ProseMirror blockquote {
+  border-left-color: #d1d5db;
+}
+
+/* Task list (checklist) */
+.ProseMirror ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0.25rem;
+}
+
+.ProseMirror ul[data-type="taskList"] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 0.25rem;
+}
+
+.ProseMirror ul[data-type="taskList"] > li > label {
+  flex: 0 0 auto;
+  margin-top: 0.3em;
+  user-select: none;
+}
+
+.ProseMirror ul[data-type="taskList"] > li > label input[type="checkbox"] {
+  accent-color: #2d86a5;
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+}
+
+.ProseMirror ul[data-type="taskList"] > li > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ProseMirror ul[data-type="taskList"] > li > div > p {
+  margin: 0.25rem 0;
+}
+
+.ProseMirror ul[data-type="taskList"] ul[data-type="taskList"] {
+  margin-top: 0.25rem;
+}
+
+/* Sub / superscript */
+.ProseMirror sub,
+.ProseMirror sup {
+  font-size: 0.72em;
+}
+
+.ProseMirror p.is-editor-empty:first-child::before {
+  color: var(--color-muted);
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* TipTap Table Styles */
+.ProseMirror table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 2rem 0;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background);
+}
+
+.ProseMirror td,
+.ProseMirror th {
+  min-width: 1em;
+  border: 1px solid var(--color-border);
+  padding: 12px 16px;
+  vertical-align: top;
+  box-sizing: border-box;
+  position: relative;
+  word-break: break-word;
+  overflow: hidden;
+}
+
+.ProseMirror th {
+  font-weight: 600;
+  text-align: left;
+  background-color: var(--color-panel);
+  color: #e5e5e5;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 2px solid var(--color-border);
+}
+
+.tp-mindmap .react-flow__node {
+  font-size: 13px;
+}
+
+.ProseMirror td > p,
+.ProseMirror th > p {
+  margin: 0;
+}
+
+.ProseMirror .selectedCell:after {
+  z-index: 2;
+  position: absolute;
+  content: "";
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(59, 130, 246, 0.15);
+  pointer-events: none;
+}
+
+/* Column resizing (prosemirror-tables) */
+.ProseMirror.resize-cursor {
+  cursor: col-resize;
+}
+
+.ProseMirror .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  z-index: 20;
+  background-color: var(--tp-accent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.lesson-export-editor .ProseMirror {
+  overflow-x: visible;
+  padding-bottom: 8px;
+}
+
+.lesson-export-editor {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.lesson-export-editor .ProseMirror table {
+  width: 100%;
+  min-width: 100%;
+}
+
+/* v3 meta strip transparent input style */
+.tp-meta-input {
+  background: transparent;
+  border: none;
+  border-bottom: 1.5px solid transparent;
+  color: var(--tp-paper-ink);
+  font-size: 13px;
+  padding: 2px 0 3px;
+  outline: none;
+  transition: border-bottom-color var(--tp-t-fast);
+  width: 100%;
+  text-align: center;
+  text-align-last: center;
+}
+.tp-meta-input::placeholder {
+  text-align: center;
+}
+.tp-meta-input:hover,
+.tp-meta-input:focus,
+.tp-meta-input:focus-visible {
+  border-bottom-color: var(--tp-accent);
+  outline: none;
+}
+
+/* Lesson topic: a plain heading-like line that replaces the old static
+   "New Lesson Plan" heading. No box, no placeholder, no extra chrome. */
+.tp-topic-input {
+  background: transparent;
+  border: none;
+  color: var(--tp-paper-ink);
+  font-size: 13pt;
+  font-weight: 700;
+  line-height: 1.35;
+  padding: 0;
+  outline: none;
+  width: 100%;
+}
+.tp-topic-input:focus,
+.tp-topic-input:focus-visible {
+  outline: none;
+}
+.tp-topic-input::placeholder {
+  color: var(--tp-paper-ink-3);
+  opacity: 0.75;
+}
+
+/* Prevent WebView2/Chromium autofill from painting a dark-scheme grey box
+   and white text over transparent lesson header/topic inputs. */
+.tp-editor-surface input:-webkit-autofill,
+.tp-editor-surface input:-webkit-autofill:hover,
+.tp-editor-surface input:-webkit-autofill:focus,
+.tp-editor-surface select:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--tp-paper-bg) inset !important;
+  box-shadow: 0 0 0 1000px var(--tp-paper-bg) inset !important;
+  transition: background-color 999999s ease-in-out 0s, color 999999s ease-in-out 0s;
+}
+
+html[data-tp-lesson-paper="light"] .tp-editor-surface input:-webkit-autofill,
+html[data-tp-lesson-paper="light"] .tp-editor-surface input:-webkit-autofill:hover,
+html[data-tp-lesson-paper="light"] .tp-editor-surface input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #0f172a !important;
+  caret-color: #0f172a;
+}
+
+html[data-tp-lesson-paper="dark"] .tp-editor-surface input:-webkit-autofill,
+html[data-tp-lesson-paper="dark"] .tp-editor-surface input:-webkit-autofill:hover,
+html[data-tp-lesson-paper="dark"] .tp-editor-surface input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #1e1e1e inset !important;
+  box-shadow: 0 0 0 1000px #1e1e1e inset !important;
+  -webkit-text-fill-color: #f3f4f6 !important;
+  caret-color: #f3f4f6;
+}
+
+/* Native <select> popups inherit the document color-scheme (:root = dark).
+   Match the paper/theme so options never turn dark-on-black or washed out. */
+html[data-tp-theme="dark"] select option,
+html[data-tp-lesson-paper="dark"] .tp-editor-surface select option {
+  background-color: #1e1e1e;
+  color: #f3f4f6;
+}
+
+html[data-tp-theme="light"] select option,
+html[data-tp-lesson-paper="light"] .tp-editor-surface select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+html[data-tp-lesson-paper="light"] .tp-editor-surface select {
+  color-scheme: light;
+}
+
+html[data-tp-lesson-paper="dark"] .tp-editor-surface select {
+  color-scheme: dark;
+}
+html[data-tp-lesson-paper="dark"] .tp-editor-surface .tp-topic-input,
+html[data-tp-lesson-paper="dark"] .tp-editor-surface .tp-topic-label {
+  color: #f3f4f6 !important;
+}
+html[data-tp-lesson-paper="light"] .tp-editor-surface .tp-topic-input,
+html[data-tp-lesson-paper="light"] .tp-editor-surface .tp-topic-label {
+  color: #0f172a !important;
+}
+
+/* Dark paper: restore readable text for transparent meta inputs */
+html[data-tp-lesson-paper="dark"] .tp-editor-surface .tp-meta-input {
+  color: #f3f4f6 !important;
+}
+html[data-tp-lesson-paper="dark"] .tp-editor-surface .lesson-export-label {
+  color: #9ca3af !important;
+}
+
+/* Light paper: ensure proper ink colors */
+html[data-tp-lesson-paper="light"] .tp-editor-surface .tp-meta-input {
+  color: #0f172a !important;
+}
+html[data-tp-lesson-paper="light"] .tp-editor-surface .lesson-export-label {
+  color: #475569 !important;
+}
+
+/* Settings panel: align legacy Tailwind grays to design tokens */
+.tp-settings-panel .text-gray-500 { color: var(--tp-t-3); }
+.tp-settings-panel .text-gray-400 { color: var(--tp-t-3); }
+.tp-settings-panel .text-gray-300 { color: var(--tp-t-2); }
+.tp-settings-panel .text-gray-200 { color: var(--tp-t-2); }
+
