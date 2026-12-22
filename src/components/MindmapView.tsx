@@ -10,44 +10,22 @@ import {
   ConnectionLineType,
   ConnectionMode,
   ReactFlowInstance,
-  getNodesBounds,
   NodeChangeset,
   EdgeChangeset,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useAppStore } from "../store";
 import { useShallow } from "zustand/react/shallow";
-import {
-  Plus,
-  X,
-  FolderOpen,
-  ExternalLink,
-  Check,
-  Copy as CopyIcon,
-  Scissors,
-  ClipboardPaste,
-} from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { Button } from "./ui/Button";
 import { FilePreviewBody, PreviewDialog } from "./ui/PreviewDialog";
 import { useTranslation } from "../i18n/useTranslation";
-import { invoke } from "@tauri-apps/api/core";
-import { exists, readFile, readTextFile } from "@tauri-apps/plugin-fs";
-import { createImageBlobUrl } from "../utils/filePreview";
-import { resolveVaultMaterialPath } from "../utils/vaultMaterialPath";
-import {
-  createPdfBlobUrl,
-  printCurrentWindow,
-  printPdfBlobUrl,
-  renderElementToPdfBytes,
-  PdfExportError,
-  describePdfRenderError,
-  PRINT_PDF_PIXEL_RATIO,
-  revokePdfBlobUrl,
-  savePdfToVault,
-} from "../utils/pdfExport";
-import { buildContextMenuClassName, clampContextMenuPosition } from "../utils/contextMenu";
+import { clampContextMenuPosition } from "../utils/contextMenu";
 import { registerCloseFlusher } from "../utils/closeFlush";
-import { type as osType } from "@tauri-apps/plugin-os";
+import { MindmapContextMenu } from "./mindmap/MindmapContextMenu";
+import { useMindmapExport } from "./mindmap/useMindmapExport";
+import { useMindmapMaterialDrop } from "./mindmap/useMindmapMaterialDrop";
+import { useMindmapMaterialPreview } from "./mindmap/useMindmapMaterialPreview";
 import {
   applyMindmapEdgeArrows,
   applyMindmapEdgeColor,
@@ -57,28 +35,17 @@ import {
   createMindmapClipboard,
   DEFAULT_EDGE_COLOR,
   DEFAULT_EDGE_STROKE_WIDTH,
-  EDGE_COLOR_PRESETS,
-  EDGE_DASH_PRESETS,
-  EDGE_PATH_STYLE_PRESETS,
   edgeTypeForPathStyle,
   findAvailablePosition,
-  getEdgeArrowMode,
   getEdgeColor,
   getEdgeColorTargetIds,
-  getEdgeDashStyleId,
-  getMaterialDropPayload,
   getMaterialMetaFromNode,
   getNodeLabel,
-  getReadableTextColor,
-  hasMaterialDropData,
   instantiateMindmapClipboard,
   isDuplicateMindmapConnection,
   MATERIAL_NODE_STYLE,
   mindmapNodeTypes,
-  NODE_COLOR_PRESETS,
-  NODE_SHAPE_PRESETS,
   NODE_STYLE,
-  normalizeEdgePathStyleId,
   normalizeHexColor,
   normalizeNodeShape,
   type ContextMenuState,
@@ -87,7 +54,6 @@ import {
   type EdgeDashStyleId,
   type EdgePathStyleId,
   type MaterialDropPayload,
-  type MaterialPreviewState,
   type MindmapClipboard,
   type NodeColorPreset,
   type NodeShapeId,
@@ -97,62 +63,6 @@ import {
 // mindmap or after switching to another mindmap.
 let sharedMindmapClipboard: MindmapClipboard | null = null;
 let sharedMindmapPasteCount = 0;
-
-const EDGE_PATH_PREVIEW_PATHS: Record<EdgePathStyleId, string> = {
-  smooth: "M4 18 H23 Q27 18 27 14 V8 Q27 4 31 4 H54",
-  curved: "M4 18 C23 18 30 4 54 4",
-  step: "M4 18 H29 V4 H54",
-  straight: "M4 18 L54 4",
-};
-
-/** Miniature line previews used by the line context menu. */
-function EdgePathGlyph({ id, color }: { id: EdgePathStyleId; color: string }) {
-  return (
-    <svg viewBox="0 0 58 22" className="h-[18px] w-full" fill="none" aria-hidden="true">
-      <path
-        d={EDGE_PATH_PREVIEW_PATHS[id]}
-        stroke={color}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function EdgeDashGlyph({ id, color }: { id: EdgeDashStyleId; color: string }) {
-  return (
-    <svg viewBox="0 0 58 22" className="h-[18px] w-full" fill="none" aria-hidden="true">
-      <path
-        d="M4 17 C22 17 28 5 54 5"
-        stroke={color}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeDasharray={id === "dashed" ? "7 5" : id === "dotted" ? "1.5 4" : undefined}
-      />
-    </svg>
-  );
-}
-
-function EdgeArrowGlyph({ mode, color }: { mode: EdgeArrowMode; color: string }) {
-  const hasStart = mode === "both";
-  const hasEnd = mode === "end" || mode === "both";
-  return (
-    <svg viewBox="0 0 58 22" className="h-[18px] w-full" fill="none" aria-hidden="true">
-      <line
-        x1={hasStart ? 11 : 4}
-        y1="11"
-        x2={hasEnd ? 47 : 54}
-        y2="11"
-        stroke={color}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-      {hasEnd && <polygon points="55,11 45,6.5 47.6,11 45,15.5" fill={color} />}
-      {hasStart && <polygon points="3,11 13,6.5 10.4,11 13,15.5" fill={color} />}
-    </svg>
-  );
-}
 
 export function MindmapView() {
   const {
@@ -188,37 +98,22 @@ export function MindmapView() {
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [flowInstance, setFlowInstance] = useState<ReactFlowInstance<Node, Edge> | null>(null);
-  const [isPdfBusy, setIsPdfBusy] = useState(false);
-  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [customNodeColor, setCustomNodeColor] = useState("#2d2d2d");
   const [customEdgeColor, setCustomEdgeColor] = useState(DEFAULT_EDGE_COLOR);
   const [edgeColorScope, setEdgeColorScope] = useState<EdgeColorScope>("line");
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
-  const [materialPreview, setMaterialPreview] = useState<MaterialPreviewState | null>(null);
   const mindmapSurfaceRef = useRef<HTMLDivElement | null>(null);
   const activeFilePathRef = useRef(activeFilePath);
   activeFilePathRef.current = activeFilePath;
   const draggingNodeRef = useRef(false);
-  const previewRequestRef = useRef(0);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      previewRequestRef.current += 1;
-    };
-  }, []);
-
-  const setMaterialPreviewState = useCallback((next: MaterialPreviewState | null) => {
-    setMaterialPreview((previous) => {
-      if (previous?.blobUrl) {
-        URL.revokeObjectURL(previous.blobUrl);
-      }
-      return next;
-    });
-  }, []);
+  const {
+    materialPreview,
+    setMaterialPreviewState,
+    openMaterialItem,
+    revealMaterialItem,
+    previewMaterialItem,
+  } = useMindmapMaterialPreview(vaultPath);
 
   // Editing state for Tauri (since window.prompt is blocked)
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
@@ -609,20 +504,6 @@ export function MindmapView() {
   }, []);
 
   useEffect(() => {
-    return () => {
-      revokePdfBlobUrl(pdfPreviewUrl);
-    };
-  }, [pdfPreviewUrl]);
-
-  useEffect(() => {
-    return () => {
-      if (materialPreview?.blobUrl) {
-        URL.revokeObjectURL(materialPreview.blobUrl);
-      }
-    };
-  }, [materialPreview]);
-
-  useEffect(() => {
     if (!contextMenu || contextMenu.target.kind !== "node") {
       return;
     }
@@ -804,154 +685,6 @@ export function MindmapView() {
     addNodeAt();
   };
 
-  const resolveMaterialAbsolutePath = useCallback(
-    async (relativePath: string): Promise<string | null> => {
-      if (!vaultPath) {
-        return null;
-      }
-
-      return resolveVaultMaterialPath(vaultPath, relativePath);
-    },
-    [vaultPath],
-  );
-
-  const openMaterialItem = useCallback(
-    async (relativePath: string) => {
-      const absolutePath = await resolveMaterialAbsolutePath(relativePath);
-      if (!absolutePath) {
-        return;
-      }
-
-      const isPresent = await exists(absolutePath);
-      if (!isPresent) {
-        alert(t("mindmap.alerts.materialPathNotFound", { path: relativePath }));
-        return;
-      }
-
-      await invoke("open_file_in_default_app", { path: absolutePath });
-    },
-    [resolveMaterialAbsolutePath, t],
-  );
-
-  const revealMaterialItem = useCallback(
-    async (relativePath: string) => {
-      const absolutePath = await resolveMaterialAbsolutePath(relativePath);
-      if (!absolutePath) {
-        return;
-      }
-
-      const isPresent = await exists(absolutePath);
-      if (!isPresent) {
-        alert(t("mindmap.alerts.materialPathNotFound", { path: relativePath }));
-        return;
-      }
-
-      await invoke("reveal_item_in_file_manager", { path: absolutePath });
-    },
-    [resolveMaterialAbsolutePath, t],
-  );
-
-  const previewMaterialItem = useCallback(
-    async (relativePath: string, itemType: "file" | "folder") => {
-      const fileName = relativePath.split("/").pop() || relativePath;
-      if (itemType === "folder") {
-        setMaterialPreviewState({
-          title: fileName,
-          kind: "error",
-          message: t("mindmap.alerts.folderPreviewNotAvailable"),
-        });
-        return;
-      }
-
-      const requestId = ++previewRequestRef.current;
-      const isStale = () => requestId !== previewRequestRef.current || !mountedRef.current;
-      const extension = (fileName.split(".").pop() || "").toLowerCase();
-      try {
-        const absolutePath = await resolveMaterialAbsolutePath(relativePath);
-        if (isStale()) return;
-        if (!absolutePath) {
-          setMaterialPreviewState({
-            title: fileName,
-            kind: "error",
-            message: vaultPath
-              ? t("mindmap.alerts.materialPathNotFound", { path: relativePath })
-              : t("mindmap.alerts.pleaseOpenVault"),
-          });
-          return;
-        }
-
-        const isPresent = await exists(absolutePath);
-        if (isStale()) return;
-        if (!isPresent) {
-          setMaterialPreviewState({
-            title: fileName,
-            kind: "error",
-            message: t("mindmap.alerts.materialPathNotFound", { path: relativePath }),
-          });
-          return;
-        }
-
-        if (extension === "pdf") {
-          const bytes = await readFile(absolutePath);
-          if (isStale()) return;
-          const blobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-          if (isStale()) {
-            URL.revokeObjectURL(blobUrl);
-            return;
-          }
-          setMaterialPreviewState({
-            title: fileName,
-            kind: "pdf",
-            src: blobUrl,
-            blobUrl,
-          });
-          return;
-        }
-
-        if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(extension)) {
-          const blobUrl = await createImageBlobUrl(absolutePath);
-          if (isStale()) {
-            URL.revokeObjectURL(blobUrl);
-            return;
-          }
-          setMaterialPreviewState({
-            title: fileName,
-            kind: "image",
-            src: blobUrl,
-            blobUrl,
-          });
-          return;
-        }
-
-        if (["txt", "md", "json", "csv", "log", "js", "jsx", "ts", "tsx", "html", "css"].includes(extension)) {
-          const text = await readTextFile(absolutePath);
-          if (isStale()) return;
-          setMaterialPreviewState({
-            title: fileName,
-            kind: "text",
-            text,
-          });
-          return;
-        }
-
-        setMaterialPreviewState({
-          title: fileName,
-          kind: "error",
-          message: t("mindmap.alerts.previewNotAvailable"),
-        });
-      } catch (error) {
-        if (isStale()) return;
-        console.error("Failed to preview mindmap material", error);
-        setMaterialPreviewState({
-          title: fileName,
-          kind: "error",
-          message: t("editor.materialLink.couldNotLoadPreview"),
-        });
-      }
-    },
-    [resolveMaterialAbsolutePath, setMaterialPreviewState, t, vaultPath],
-  );
-
   const addMaterialNodeAt = useCallback(
     (
       payload: MaterialDropPayload,
@@ -1002,234 +735,17 @@ export function MindmapView() {
     [pushHistory, t],
   );
 
-  const handleMaterialDragOver = useCallback(
-    (event: React.DragEvent) => {
-      if (draggedMaterial || hasMaterialDropData(event.dataTransfer)) {
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "copy";
-      }
-    },
-    [draggedMaterial],
-  );
-
-  const handleMaterialDrop = useCallback(
-    (event: React.DragEvent) => {
-      if (!flowInstance) {
-        return;
-      }
-
-      const payload =
-        getMaterialDropPayload(event.dataTransfer) ||
-        (draggedMaterial
-          ? {
-              relativePath: draggedMaterial.relativePath,
-              itemType: draggedMaterial.isDirectory ? "folder" : "file",
-            }
-          : null);
-      if (!payload) {
-        return;
-      }
-
-      event.preventDefault();
-      event.stopPropagation();
-
-      const flowPosition = flowInstance.screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      });
-
-      const targetElement = (event.target as HTMLElement | null)?.closest(".react-flow__node");
-      const sourceNodeId = targetElement?.getAttribute("data-id") || undefined;
-
-      const sourceNode = sourceNodeId ? nodes.find((node) => node.id === sourceNodeId) : undefined;
-      const preferredPosition = sourceNode
-        ? { x: sourceNode.position.x + 240, y: sourceNode.position.y }
-        : flowPosition;
-
-      addMaterialNodeAt(payload, preferredPosition, sourceNodeId);
-      setDraggedMaterial(null);
-      setPendingMaterialDrop(null);
-      logDebug(
-        "mindmap",
-        sourceNodeId ? "material-drop-linked" : "material-drop-node",
-        `${payload.relativePath} -> ${sourceNodeId || "new"}`,
-      );
-    },
-    [
-      addMaterialNodeAt,
-      draggedMaterial,
-      flowInstance,
-      logDebug,
-      nodes,
-      setDraggedMaterial,
-      setPendingMaterialDrop,
-    ],
-  );
-
-  // Window-level fallback for drag/drop. WebView2 can swallow the drop before
-  // it reaches React Flow's wrapper; the sidebar already records the dragged
-  // material in the store, so pointer hit-testing is enough to finish the drop.
-  useEffect(() => {
-    const onWindowDragOver = (event: DragEvent) => {
-      if (!useAppStore.getState().draggedMaterial) {
-        return;
-      }
-      const surface = mindmapSurfaceRef.current;
-      if (!surface) {
-        return;
-      }
-      const rect = surface.getBoundingClientRect();
-      const inside =
-        event.clientX >= rect.left &&
-        event.clientX <= rect.right &&
-        event.clientY >= rect.top &&
-        event.clientY <= rect.bottom;
-      if (inside) {
-        event.preventDefault();
-        if (event.dataTransfer) {
-          event.dataTransfer.dropEffect = "copy";
-        }
-      }
-    };
-
-    const onWindowDrop = (event: DragEvent) => {
-      const active = useAppStore.getState().draggedMaterial;
-      if (!active || !flowInstance) {
-        return;
-      }
-      const surface = mindmapSurfaceRef.current;
-      if (!surface) {
-        return;
-      }
-      const rect = surface.getBoundingClientRect();
-      const inside =
-        event.clientX >= rect.left &&
-        event.clientX <= rect.right &&
-        event.clientY >= rect.top &&
-        event.clientY <= rect.bottom;
-      if (!inside) {
-        return;
-      }
-
-      event.preventDefault();
-      event.stopPropagation();
-
-      const flowPosition = flowInstance.screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      });
-      const targetElement = (document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null)
-        ?.closest(".react-flow__node") as HTMLElement | null;
-      const sourceNodeId = targetElement?.getAttribute("data-id") || undefined;
-      const sourceNode = sourceNodeId
-        ? nodes.find((node) => node.id === sourceNodeId)
-        : undefined;
-      const preferredPosition = sourceNode
-        ? { x: sourceNode.position.x + 240, y: sourceNode.position.y }
-        : flowPosition;
-
-      addMaterialNodeAt(
-        {
-          relativePath: active.relativePath,
-          itemType: active.isDirectory ? "folder" : "file",
-        },
-        preferredPosition,
-        sourceNodeId,
-      );
-      setDraggedMaterial(null);
-      setPendingMaterialDrop(null);
-      logDebug(
-        "mindmap",
-        sourceNodeId ? "material-drop-window-linked" : "material-drop-window",
-        active.relativePath,
-      );
-    };
-
-    window.addEventListener("dragover", onWindowDragOver, true);
-    window.addEventListener("drop", onWindowDrop, true);
-    return () => {
-      window.removeEventListener("dragover", onWindowDragOver, true);
-      window.removeEventListener("drop", onWindowDrop, true);
-    };
-  }, [
-    addMaterialNodeAt,
+  const { handleMaterialDragOver, handleMaterialDrop } = useMindmapMaterialDrop({
     flowInstance,
-    logDebug,
+    mindmapSurfaceRef,
     nodes,
-    setDraggedMaterial,
-    setPendingMaterialDrop,
-  ]);
-
-  useEffect(() => {
-    if (!flowInstance || !pendingMaterialDrop) {
-      return;
-    }
-
-    const { clientX, clientY, relativePath, isDirectory } = pendingMaterialDrop;
-    const shouldInsertAtCursor = clientX < 0 || clientY < 0;
-
-    const surface = mindmapSurfaceRef.current;
-    if (shouldInsertAtCursor) {
-      const payload = {
-        relativePath,
-        itemType: isDirectory ? ("folder" as const) : ("file" as const),
-      };
-      const rect = surface?.getBoundingClientRect();
-      const center = rect
-        ? flowInstance.screenToFlowPosition({
-            x: rect.left + rect.width / 2,
-            y: rect.top + rect.height / 2,
-          })
-        : undefined;
-      addMaterialNodeAt(payload, center);
-      logDebug("mindmap", "double-click-insert-success", relativePath);
-      setDraggedMaterial(null);
-      setPendingMaterialDrop(null);
-      return;
-    }
-
-    if (!surface) {
-      setPendingMaterialDrop(null);
-      return;
-    }
-
-    const rect = surface.getBoundingClientRect();
-    const isInsideSurface =
-      clientX >= rect.left &&
-      clientX <= rect.right &&
-      clientY >= rect.top &&
-      clientY <= rect.bottom;
-
-    if (!isInsideSurface) {
-      logDebug("mindmap", "drag-end-fallback-outside", `${relativePath} | x=${clientX},y=${clientY}`);
-      setPendingMaterialDrop(null);
-      return;
-    }
-
-    const flowPosition = flowInstance.screenToFlowPosition({
-      x: clientX,
-      y: clientY,
-    });
-
-    addMaterialNodeAt(
-      {
-        relativePath,
-        itemType: isDirectory ? "folder" : "file",
-      },
-      flowPosition,
-    );
-
-    logDebug("mindmap", "drag-end-fallback-success", `${relativePath} | x=${clientX},y=${clientY}`);
-    setDraggedMaterial(null);
-    setPendingMaterialDrop(null);
-  }, [
-    addMaterialNodeAt,
-    flowInstance,
-    logDebug,
+    draggedMaterial,
     pendingMaterialDrop,
     setDraggedMaterial,
     setPendingMaterialDrop,
-  ]);
+    addMaterialNodeAt,
+    logDebug,
+  });
 
   const onNodeDoubleClick = useCallback(
     (_event: React.MouseEvent, node: Node) => {
@@ -1620,185 +1136,30 @@ export function MindmapView() {
     }
   };
 
-  const createMindmapPdf = async (): Promise<{ pdfBytes: Uint8Array; fileName: string }> => {
+  const clearUiOverlays = useCallback(() => {
     setContextMenu(null);
     setEditingNodeId(null);
+  }, []);
+  const clearMaterialPreview = useCallback(() => {
     setMaterialPreviewState(null);
+  }, [setMaterialPreviewState]);
 
-    const sourceElement = mindmapSurfaceRef.current || document.getElementById("mindmap-export-surface");
-    if (!sourceElement) {
-      throw new Error(t("mindmap.alerts.noCanvas"));
-    }
-
-    const exportHost = document.createElement("div");
-    exportHost.style.position = "fixed";
-    exportHost.style.left = "-100000px";
-    exportHost.style.top = "0";
-    exportHost.style.pointerEvents = "none";
-    exportHost.style.opacity = "0";
-    exportHost.style.zIndex = "-1";
-
-    const clonedElement = sourceElement.cloneNode(true) as HTMLElement;
-    clonedElement.classList.add("tp-mindmap-export-clone");
-
-    let exportWidth = 1100;
-    let exportHeight = 650;
-    
-    if (flowInstance && nodes.length > 0) {
-      
-      const bounds = getNodesBounds(flowInstance.getNodes());
-      const minPadding = 100;
-      
-      exportWidth = Math.max(bounds.width + minPadding * 2, 1100);
-      exportHeight = Math.max(bounds.height + minPadding * 2, 650);
-
-      const paddingX = (exportWidth - bounds.width) / 2;
-      const paddingY = (exportHeight - bounds.height) / 2;
-
-      const viewportNode = clonedElement.querySelector(".react-flow__viewport") as HTMLElement;
-      if (viewportNode) {
-        viewportNode.style.transform = `translate(${-bounds.x + paddingX}px, ${-bounds.y + paddingY}px) scale(1)`;
-      }
-    } else {
-      const sourceRect = sourceElement.getBoundingClientRect();
-      exportWidth = Math.max(sourceRect.width, sourceElement.scrollWidth, 1100);
-      exportHeight = Math.max(sourceRect.height, sourceElement.scrollHeight, 650);
-    }
-
-    clonedElement.style.width = `${exportWidth}px`;
-    clonedElement.style.height = `${exportHeight}px`;
-
-    clonedElement.querySelectorAll<HTMLElement>(".react-flow__controls, .react-flow__background, .react-flow__attribution, .react-flow__panel").forEach((node) => {
-      node.style.display = "none";
-    });
-
-    exportHost.appendChild(clonedElement);
-    document.body.appendChild(exportHost);
-
-    try {
-      await new Promise<void>((resolve) => {
-        requestAnimationFrame(() => resolve());
-      });
-
-      const baseName = (activeFilePath?.split(/[\/\\]/).pop() || "mindmap")
-        .replace(/\.json$/i, "")
-        .replace(/[^a-zA-Z0-9\-_\s]/g, "")
-        .replace(/\s+/g, "-");
-      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-
-      const pdfBytes = await renderElementToPdfBytes(clonedElement, {
-        orientation: "landscape",
-        marginMm: 5,
-        scale: PRINT_PDF_PIXEL_RATIO,
-        backgroundColor: "#ffffff",
-        multiPage: false,
-        autoFormat: true,
-      });
-      return { pdfBytes, fileName: `${baseName}-${stamp}.pdf` };
-    } finally {
-      exportHost.remove();
-    }
-  };
-
-  const handleExportPDF = async () => {
-    if (!vaultPath) {
-      alert(t("mindmap.alerts.pleaseOpenVault"));
-      return;
-    }
-
-    setIsPdfBusy(true);
-
-    try {
-      const { pdfBytes, fileName } = await createMindmapPdf();
-
-      const savedPath = await savePdfToVault({
-        pdfBytes,
-        fileName,
-        vaultPath,
-        dialogTitle: t("mindmap.alerts.exportDialogTitle"),
-      });
-
-      if (savedPath) {
-        alert(t("mindmap.alerts.exportedSuccessfully"));
-      }
-    } catch (error) {
-      console.error("Mindmap PDF export failed:", error);
-      alert(t("mindmap.alerts.exportFailed", { error: error instanceof PdfExportError ? t(error.messageKey) : describePdfRenderError(error) }));
-    } finally {
-      setIsPdfBusy(false);
-    }
-  };
-
-  const handlePreviewPDF = async () => {
-    setIsPdfBusy(true);
-
-    try {
-      const { pdfBytes } = await createMindmapPdf();
-      const nextUrl = createPdfBlobUrl(pdfBytes);
-      setPdfPreviewUrl((previous) => {
-        revokePdfBlobUrl(previous);
-        return nextUrl;
-      });
-    } catch (error) {
-      console.error("Mindmap PDF preview failed:", error);
-      alert(t("mindmap.alerts.previewFailed", { error: describePdfRenderError(error) }));
-    } finally {
-      setIsPdfBusy(false);
-    }
-  };
-
-  const handlePrintPDF = async () => {
-    if (!vaultPath) {
-      alert(t("mindmap.alerts.pleaseOpenVault"));
-      return;
-    }
-
-    setIsPdfBusy(true);
-
-    try {
-      setContextMenu(null);
-      setEditingNodeId(null);
-
-      const { pdfBytes, fileName } = await createMindmapPdf();
-
-      if (osType() === "windows") {
-        // printPdfBlobUrl owns the blob URL lifecycle (it keeps it alive
-        // while the print preview is open and revokes it on cleanup), so no
-        // manual revoke here.
-        try {
-          await printPdfBlobUrl(createPdfBlobUrl(pdfBytes));
-          return;
-        } catch (printError) {
-          console.warn(
-            "Mindmap PDF blob print failed on Windows, falling back to webview print dialog.",
-            printError,
-          );
-          await printCurrentWindow();
-          return;
-        }
-      }
-      
-      const { tempDir, join } = await import("@tauri-apps/api/path");
-      const { writeFile } = await import("@tauri-apps/plugin-fs");
-      const { invoke } = await import("@tauri-apps/api/core");
-
-      const sysTempDir = await tempDir();
-      const tempPdfPath = await join(sysTempDir, fileName);
-
-      await writeFile(tempPdfPath, pdfBytes);
-      try {
-        await invoke("print_pdf_file", { path: tempPdfPath });
-      } finally {
-        const { remove } = await import("@tauri-apps/plugin-fs");
-        await remove(tempPdfPath).catch(() => {});
-      }
-    } catch (error) {
-      console.error("Mindmap PDF print failed:", error);
-      alert(t("mindmap.alerts.printFailed", { error: error instanceof PdfExportError ? t(error.messageKey) : describePdfRenderError(error) }));
-    } finally {
-      setIsPdfBusy(false);
-    }
-  };
+  const {
+    isPdfBusy,
+    pdfPreviewUrl,
+    setPdfPreviewUrl,
+    handleExportPDF,
+    handlePreviewPDF,
+    handlePrintPDF,
+  } = useMindmapExport({
+    vaultPath,
+    activeFilePath,
+    flowInstance,
+    nodes,
+    mindmapSurfaceRef,
+    clearUiOverlays,
+    clearMaterialPreview,
+  });
 
   // Expose the canvas actions to the shared TopBar. The ref keeps the
   // registered callbacks current without re-registering on every render.
@@ -1921,362 +1282,47 @@ export function MindmapView() {
       )}
 
       {contextMenu && (
-        <div
-          ref={contextMenuRef}
-          className={buildContextMenuClassName("z-50 min-w-[180px]")}
-          style={{
-            top: contextMenu.y,
-            left: contextMenu.x,
-            ...(contextMenu.target.kind === "pane" ? {} : { width: 272 }),
+        <MindmapContextMenu
+          contextMenu={contextMenu}
+          contextMenuRef={contextMenuRef}
+          contextNode={contextNode}
+          contextMaterialMeta={contextMaterialMeta}
+          contextEdge={contextEdge}
+          contextEdgeColor={contextEdgeColor}
+          contextEdgeSourceOutgoingCount={contextEdgeSourceOutgoingCount}
+          hasClipboard={Boolean(sharedMindmapClipboard)}
+          customNodeColor={customNodeColor}
+          setCustomNodeColor={setCustomNodeColor}
+          customEdgeColor={customEdgeColor}
+          setCustomEdgeColor={setCustomEdgeColor}
+          edgeColorScope={edgeColorScope}
+          setEdgeColorScope={setEdgeColorScope}
+          onAdd={handleAddFromContextMenu}
+          onCopy={handleCopyFromContextMenu}
+          onCut={handleCutFromContextMenu}
+          onPaste={handlePasteFromContextMenu}
+          onSelectAll={handleSelectAllFromContextMenu}
+          onPreviewMaterial={() => {
+            void handlePreviewMaterialFromContextMenu();
           }}
-          onClick={(event) => event.stopPropagation()}
-        >
-          {contextMenu.target.kind !== "edge" && (
-            <button
-              onClick={handleAddFromContextMenu}
-              className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
-            >
-              {contextMenu.target.kind === "pane" ? t("mindmap.contextMenu.addNodeHere") : t("mindmap.contextMenu.addLinkedNode")}
-            </button>
-          )}
-
-          {contextMenu.target.kind === "node" && (
-            <>
-              <button
-                onClick={handleCopyFromContextMenu}
-                className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
-              >
-                <CopyIcon className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.copy")}
-              </button>
-              <button
-                onClick={handleCutFromContextMenu}
-                className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
-              >
-                <Scissors className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.cut")}
-              </button>
-            </>
-          )}
-
-          {contextMenu.target.kind !== "edge" && sharedMindmapClipboard && (
-            <button
-              onClick={handlePasteFromContextMenu}
-              className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
-            >
-              <ClipboardPaste className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.paste")}
-            </button>
-          )}
-
-          {contextMenu.target.kind === "pane" && (
-            <button
-              onClick={handleSelectAllFromContextMenu}
-              className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
-            >
-              {t("mindmap.contextMenu.selectAll")}
-            </button>
-          )}
-
-          {contextMenu.target.kind === "node" && (
-            <>
-              {contextMaterialMeta ? (
-                <>
-                  <button
-                    onClick={() => {
-                      void handlePreviewMaterialFromContextMenu();
-                    }}
-                    className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
-                  >
-                    {t("mindmap.contextMenu.previewMaterial")}
-                  </button>
-                  <button
-                    onClick={() => {
-                      void handleOpenMaterialFromContextMenu();
-                    }}
-                    className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.open")}
-                  </button>
-                  <button
-                    onClick={() => {
-                      void handleRevealMaterialFromContextMenu();
-                    }}
-                    className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
-                  >
-                    <FolderOpen className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.revealInFileManager")}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    onClick={handleRenameFromContextMenu}
-                    className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
-                  >
-                    {t("mindmap.contextMenu.renameNode")}
-                  </button>
-
-                  <div className="px-2 py-1.5">
-                    <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-2">{t("mindmap.contextMenu.nodeShape")}</div>
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {NODE_SHAPE_PRESETS.map((preset) => {
-                        const isActive = normalizeNodeShape(contextNode?.data?.shape) === preset.id;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            title={t("mindmap.contextMenu.nodeShapes." + preset.id)}
-                            aria-label={t("mindmap.contextMenu.nodeShapes." + preset.id)}
-                            aria-pressed={isActive}
-                            onClick={() => handleApplyNodeShape(preset.id)}
-                            className={`tp-cm-icon-btn${isActive ? " is-active" : ""}`}
-                          >
-                            <span
-                              className="block border border-current"
-                              style={{
-                                borderRadius:
-                                  preset.id === "rounded"
-                                    ? "4px"
-                                    : preset.id === "pill"
-                                      ? "999px"
-                                      : preset.id === "square"
-                                        ? "0px"
-                                        : "50%",
-                                width: preset.id === "oval" ? "20px" : "28px",
-                                height: preset.id === "oval" ? "14px" : "16px",
-                              }}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="px-2 py-2">
-                    <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-2">{t("mindmap.contextMenu.nodeColor")}</div>
-                    <div className="grid grid-cols-6 gap-2 justify-items-center">
-                      {NODE_COLOR_PRESETS.map((preset) => {
-                        const isActive =
-                          String(contextNode?.style?.background ?? "").toLowerCase() ===
-                          preset.style.background.toLowerCase();
-                        const label = t("mindmap.nodeColors." + preset.id);
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            title={label}
-                            aria-label={label}
-                            aria-pressed={isActive}
-                            onClick={() => handleApplyNodeColor(preset)}
-                            className={`tp-cm-swatch${isActive ? " is-active" : ""}`}
-                            style={{ backgroundColor: preset.style.background }}
-                          >
-                            {isActive && (
-                              <Check
-                                className="pointer-events-none h-3 w-3"
-                                strokeWidth={3}
-                                style={{
-                                  color: getReadableTextColor(preset.style.background),
-                                  filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.45))",
-                                }}
-                              />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="mt-3 flex items-center gap-2">
-                      <input
-                        type="color"
-                        value={customNodeColor}
-                        onChange={(event) => setCustomNodeColor(event.target.value)}
-                        className="h-7 w-10 rounded border border-[#444] bg-transparent cursor-pointer"
-                        title={t("mindmap.contextMenu.customNodeColor")}
-                      />
-                      <button
-                        type="button"
-                        onClick={handleApplyCustomNodeColor}
-                        className="tp-cm-btn tp-cm-btn--auto"
-                      >
-                        {t("mindmap.contextMenu.applyCustom")}
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              <button
-                onClick={handleDeleteFromContextMenu}
-                className="w-full text-left px-3 py-2 text-sm text-red-300 hover:bg-[var(--tp-bg-4)] rounded"
-              >
-                {t("mindmap.contextMenu.deleteNode")}
-              </button>
-            </>
-          )}
-
-          {contextMenu.target.kind === "edge" && (
-            <>
-              <div className="px-2 py-1.5">
-                <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-1.5">
-                  {t("mindmap.contextMenu.lineStyle")}
-                </div>
-                <div className="grid grid-cols-4 gap-1">
-                  {EDGE_PATH_STYLE_PRESETS.map((preset) => {
-                    const isActive = normalizeEdgePathStyleId(contextEdge?.type) === preset.id;
-                    const label = t("mindmap.contextMenu.linePaths." + preset.id);
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        title={label}
-                        aria-label={label}
-                        aria-pressed={isActive}
-                        onClick={() => handleApplyEdgePathStyle(preset.id)}
-                        className={`tp-cm-icon-btn${isActive ? " is-active" : ""}`}
-                      >
-                        <EdgePathGlyph id={preset.id} color={contextEdgeColor} />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="px-2 py-1.5">
-                <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-1.5">
-                  {t("mindmap.contextMenu.lineDash")}
-                </div>
-                <div className="grid grid-cols-3 gap-1">
-                  {EDGE_DASH_PRESETS.map((preset) => {
-                    const isActive = getEdgeDashStyleId(contextEdge) === preset.id;
-                    const label = t("mindmap.contextMenu.lineDashes." + preset.id);
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        title={label}
-                        aria-label={label}
-                        aria-pressed={isActive}
-                        onClick={() => handleApplyEdgeDashStyle(preset.id)}
-                        className={`tp-cm-icon-btn${isActive ? " is-active" : ""}`}
-                      >
-                        <EdgeDashGlyph id={preset.id} color={contextEdgeColor} />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="px-2 py-1.5">
-                <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-1.5">
-                  {t("mindmap.contextMenu.lineArrows")}
-                </div>
-                <div className="grid grid-cols-3 gap-1">
-                  {(["none", "end", "both"] as EdgeArrowMode[]).map((mode) => {
-                    const isActive = getEdgeArrowMode(contextEdge) === mode;
-                    const label = t("mindmap.contextMenu.lineArrowModes." + mode);
-                    return (
-                      <button
-                        key={mode}
-                        type="button"
-                        title={label}
-                        aria-label={label}
-                        aria-pressed={isActive}
-                        onClick={() => handleApplyEdgeArrows(mode)}
-                        className={`tp-cm-icon-btn${isActive ? " is-active" : ""}`}
-                      >
-                        <EdgeArrowGlyph mode={mode} color={contextEdgeColor} />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="px-2 py-2">
-                <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-2">
-                  {t("mindmap.contextMenu.lineColor")}
-                </div>
-                <div className="grid grid-cols-6 gap-2 justify-items-center">
-                  {EDGE_COLOR_PRESETS.map((preset) => {
-                    const isActive = contextEdgeColor === preset.color.toLowerCase();
-                    const label = t("mindmap.nodeColors." + preset.id);
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        title={label}
-                        aria-label={label}
-                        aria-pressed={isActive}
-                        onClick={() => handleApplyEdgeColor(preset.color)}
-                        className={`tp-cm-swatch${isActive ? " is-active" : ""}`}
-                        style={{ backgroundColor: preset.color }}
-                      >
-                        {isActive && (
-                          <Check
-                            className="pointer-events-none h-3 w-3"
-                            strokeWidth={3}
-                            style={{
-                              color: getReadableTextColor(preset.color),
-                              filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.45))",
-                            }}
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {contextEdgeSourceOutgoingCount > 1 && (
-                  <div className="mt-3">
-                    <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-1.5">
-                      {t("mindmap.contextMenu.applyColorTo")}
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setEdgeColorScope("line")}
-                        aria-pressed={edgeColorScope === "line"}
-                        className={`tp-cm-btn${edgeColorScope === "line" ? " is-active" : ""}`}
-                      >
-                        {t("mindmap.contextMenu.thisLine")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEdgeColorScope("fromNode")}
-                        aria-pressed={edgeColorScope === "fromNode"}
-                        className={`tp-cm-btn${edgeColorScope === "fromNode" ? " is-active" : ""}`}
-                      >
-                        {t("mindmap.contextMenu.allFromNode")}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="mt-3 flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={customEdgeColor}
-                    onChange={(event) => setCustomEdgeColor(event.target.value)}
-                    className="h-7 w-10 rounded border border-[#444] bg-transparent cursor-pointer"
-                    title={t("mindmap.contextMenu.customEdgeColor")}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleApplyCustomEdgeColor}
-                    className="tp-cm-btn tp-cm-btn--auto"
-                  >
-                    {t("mindmap.contextMenu.applyCustom")}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleDeleteEdgeFromContextMenu}
-                className="w-full text-left px-3 py-2 text-sm text-red-300 hover:bg-[var(--tp-bg-4)] rounded"
-              >
-                {t("mindmap.contextMenu.deleteEdge")}
-              </button>
-            </>
-          )}
-        </div>
+          onOpenMaterial={() => {
+            void handleOpenMaterialFromContextMenu();
+          }}
+          onRevealMaterial={() => {
+            void handleRevealMaterialFromContextMenu();
+          }}
+          onRename={handleRenameFromContextMenu}
+          onApplyNodeShape={handleApplyNodeShape}
+          onApplyNodeColor={handleApplyNodeColor}
+          onApplyCustomNodeColor={handleApplyCustomNodeColor}
+          onDeleteNode={handleDeleteFromContextMenu}
+          onApplyEdgePathStyle={handleApplyEdgePathStyle}
+          onApplyEdgeDashStyle={handleApplyEdgeDashStyle}
+          onApplyEdgeArrows={handleApplyEdgeArrows}
+          onApplyEdgeColor={handleApplyEdgeColor}
+          onApplyCustomEdgeColor={handleApplyCustomEdgeColor}
+          onDeleteEdge={handleDeleteEdgeFromContextMenu}
+        />
       )}
       <PreviewDialog
         open={Boolean(materialPreview)}
