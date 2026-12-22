@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.1.0] - 2026-12-22
+## [1.1.1] - 2026-12-22
 
 ### Added
 - **Mind map node shapes:** rounded, pill, square and oval, selectable from the node context menu. Connection handles now follow the visible outline of the chosen shape and re-measure when the shape or node size changes.
@@ -8,12 +8,13 @@
 - **Apply colour scope:** colour either the clicked line or all lines leaving the same node, with a live indicator when the source node has multiple outgoing connections.
 - **Draggable edge reconnection** and styled connection preview line.
 - **Material context menu actions** to insert files at the cursor in a lesson or drag them into a lesson table.
-- **New README screenshots** with English UI, expanded sidebar folders and material workflow examples.
+- **New README screenshots** with English UI, expanded sidebar folders, the AI settings dialog, PDF preview and material workflow examples.
+- **Method Bank ordering:** filter buttons and the unfiltered item list now follow the lesson-table column order: Phase, Method, Social form.
 
 ### Changed
 - Line context menu now shows visual SVG previews for path style, stroke and arrows, places the shared colour palette at the bottom, and clamps itself inside the viewport after measuring.
 - Swatches in both node and line colour grids are fixed square controls matching the node selector.
-- Bumped application version to 1.1.0.
+- Bumped application version to 1.1.1.
 
 ## [2.16.3] - 2026-12-16
 

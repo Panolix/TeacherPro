@@ -17,11 +17,30 @@ export interface MethodDropPayload {
   duration: string;
 }
 
+export const METHOD_TYPE_ORDER: Record<MethodBankType, number> = {
+  phase: 0,
+  method: 1,
+  socialForm: 2,
+};
+
+/** Filter buttons and unfiltered list share the lesson-table column order. */
+export const METHOD_BANK_FILTER_TYPES: MethodBankType[] = ["phase", "method", "socialForm"];
+
 export const METHOD_TYPE_ACCENT: Record<MethodBankType, string> = {
   phase: "text-cyan-300",
   socialForm: "text-emerald-300",
   method: "text-amber-300",
 };
+
+export function sortMethodBankItems(items: MethodBankItem[]): MethodBankItem[] {
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort(
+      (a, b) =>
+        METHOD_TYPE_ORDER[a.item.type] - METHOD_TYPE_ORDER[b.item.type] || a.index - b.index,
+    )
+    .map(({ item }) => item);
+}
 
 export function normalizeMethodBankItem(raw: unknown): MethodBankItem | null {
   if (!raw || typeof raw !== "object") {
@@ -66,7 +85,7 @@ export function parseMethodBankSeed(raw: unknown): MethodBankItem[] {
     }
   }
 
-  return parsed;
+  return sortMethodBankItems(parsed);
 }
 
 export function getMethodDropPayload(dataTransfer: DataTransfer): MethodDropPayload | null {

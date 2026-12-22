@@ -1,9 +1,10 @@
-# TeacherPro v1.1.0
+# TeacherPro v1.1.1
 
 TeacherPro is a local-first desktop app for planning lessons. This release brings a major upgrade to mind maps, connection styling and the material workflow, alongside the lesson-plan editor, weekly planner, bilingual method bank and optional offline AI tools.
 
 ## Highlights
 
+- **Method Bank order.** The filter buttons and the unfiltered list now follow lesson-table column order: Phase, Method, Social form.
 - **Mind map shapes.** Nodes can be rounded, pill, square or oval. The eight connection handles follow the visible outline of the chosen shape, so connections attach cleanly on the curve instead of floating at the bounding box.
 - **Per-line colours.** Right-click any connection to pick from the same colour palette as nodes (Slate is the normal grey default), choose a custom colour, or reset to the default grey.
 - **Apply a colour to a whole branch.** Choose whether a colour applies to the clicked line only or to all lines leaving the same node, so branches that fan out can share one colour.
@@ -13,8 +14,8 @@ TeacherPro is a local-first desktop app for planning lessons. This release bring
 
 ## Installers
 
-- Windows x64: `TeacherPro-1.1.0-windows-x64-setup.exe`
-- macOS (Apple Silicon): `TeacherPro_1.1.0_aarch64.dmg`
-- Linux x64 (Debian/Ubuntu): `TeacherPro_1.1.0_amd64.deb`
+- Windows x64: `TeacherPro-1.1.1-windows-x64-setup.exe`
+- macOS (Apple Silicon): `TeacherPro_1.1.1_aarch64.dmg`
+- Linux x64 (Debian/Ubuntu): `TeacherPro_1.1.1_amd64.deb`
 
 Builds are unsigned, so Windows SmartScreen and macOS Gatekeeper may ask for confirmation on first launch. See the README for platform notes.

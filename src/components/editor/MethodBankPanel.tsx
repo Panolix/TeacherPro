@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { BookOpen, X } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
-import { METHOD_TYPE_ACCENT } from "../../utils/methodBank";
+import {
+  METHOD_BANK_FILTER_TYPES,
+  METHOD_TYPE_ACCENT,
+  sortMethodBankItems,
+} from "../../utils/methodBank";
 import type { MethodBankItem, MethodBankType } from "../../utils/methodBank";
 
 interface Props {
@@ -21,7 +25,7 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const normalizedSearch = search.trim().toLowerCase();
-  const filtered = items.filter((entry) => {
+  const filtered = sortMethodBankItems(items).filter((entry) => {
     if (typeFilter && entry.type !== typeFilter) {
       return false;
     }
@@ -86,11 +90,14 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
               className="h-8 w-full rounded-md border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] px-3 text-[12.5px] text-[var(--tp-t-1)] outline-none placeholder:text-[var(--tp-t-3)] focus:border-[var(--tp-accent)]"
             />
             <div className="flex flex-wrap gap-1.5">
-              {([
-                { key: "phase", label: t("editor.methodBank.phase") },
-                { key: "socialForm", label: t("editor.methodBank.social") },
-                { key: "method", label: t("editor.methodBank.method") },
-              ] as const).map(({ key, label }) => (
+              {METHOD_BANK_FILTER_TYPES.map((key) => {
+                const label =
+                  key === "phase"
+                    ? t("editor.methodBank.phase")
+                    : key === "method"
+                      ? t("editor.methodBank.method")
+                      : t("editor.methodBank.social");
+                return (
                 <button
                   key={key}
                   onClick={() => setTypeFilter((previous) => (previous === key ? null : key))}
@@ -102,7 +109,8 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
                 >
                   {label}
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
 
