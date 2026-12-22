@@ -39,34 +39,44 @@ third-party components are used at runtime or are downloaded on demand.
   enabled; not bundled in this repository.
 
 ### Chat / draft model GGUFs
-Chat models are downloaded on demand from their official/community Hugging Face
-repositories and remain under their respective licenses (e.g. Apache 2.0 for
-Qwen, Gemma Terms for Gemma, Mistral Research/Commercial terms for Ministral).
-The in-app model catalog lists each model with its source.
+Chat models are downloaded on demand from their pinned official/community
+Hugging Face repositories and remain under their respective licenses. The
+models in the in-app catalog are permissively licensed: Qwen3.5, Qwen3.8,
+Qwen4, Gemma 4, Ministral 3, GPT-OSS 20B and SmolLM2 are Apache-2.0 (Gemma 4
+uses the Apache-2.0 Gemma 4 license at
+<https://ai.google.dev/gemma/docs/gemma_4_license>). No model weights are
+bundled in this repository or in the installers.
 
 ## Engines & Libraries
 
 ### llama.cpp / llama-server
 - License: MIT — <https://github.com/ggml-org/llama.cpp/blob/master/LICENSE>
-- Pinned build: `b12977` (`v1.1.1`) in `scripts/engine-config.json`.
+- Pinned build: `b13368` in `scripts/engine-config.json`.
 - Distribution: pinned prebuilt binaries are fetched by CI
   (`npm run fetch:engines`) and bundled as app resources; no separate install.
+- Optional Windows CUDA engine pack: the in-app engine installer downloads the
+  llama.cpp CUDA 12.4 build and its `cudart` archive from the ggml-org release;
+  those archives include NVIDIA CUDA runtime redistributables governed by the
+  NVIDIA CUDA Toolkit EULA.
 - License text bundled with the app: `resources/licenses/llama.cpp-LICENSE.txt`.
 
 ### Bundled fonts
 - 12 font families (Inter, Lato, Nunito, Lexend, Atkinson Hyperlegible,
   Merriweather, Lora, Playfair Display, EB Garamond, Caveat, Patrick Hand,
   Shadows Into Light) are licensed under the SIL Open Font License 1.1.
-- See `src/assets/fonts/LICENSE.txt` (also bundled as
+- The full OFL 1.1 text with the per-family copyright notices is in
+  `src/assets/fonts/LICENSE.txt` (also bundled as
   `resources/licenses/fonts-LICENSE.txt`).
 
 ### Rust / JavaScript dependencies
 All Rust crates and npm packages are pinned in `src-tauri/Cargo.lock` and
-`package-lock.json`. Their licenses are listed in their respective package
-metadata.
+`package-lock.json`. Their license metadata and license texts are collected by
+`scripts/generate_third_party_notices.py` into `THIRD_PARTY_NOTICES.txt`
+(regenerate after dependency updates) and bundled as
+`resources/licenses/THIRD_PARTY_NOTICES.txt`.
 
 ## Bundled license files
 
 The installer places these documents under `<install dir>\resources\licenses\`:
 `LICENSE`, `NOTICE`, `COMMERCIAL.md`, `CLA.md`, `THIRD_PARTY_LICENSES.md`,
-`fonts-LICENSE.txt`, and `llama.cpp-LICENSE.txt`.
+`THIRD_PARTY_NOTICES.txt`, `fonts-LICENSE.txt`, and `llama.cpp-LICENSE.txt`.
