@@ -312,7 +312,7 @@ function MindmapPreview({
         nodes={rfNodes}
         edges={rfEdges}
         fitView
-        fitViewOptions={{ padding: 0.2 }}
+        fitViewOptions={{ padding: "8.33%" }}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}

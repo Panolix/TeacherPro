@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.1.4] - 2026-12-22
+
+### Added
+- **Knowledge-base models in Settings → AI:** three explicitly downloadable CPU embedding models in ascending runtime cost — **Light:** IBM Granite Embedding 311M R2 (int8 ONNX, 768-dim, ~348 MB); **Balanced:** BAAI BGE-M3 (int8 ONNX, 1024-dim, 8K context, ~587 MB); **Quality:** Qwen3-Embedding 0.6B (Q8 GGUF via fastembed's candle backend, 1024-dim, official query instruction, 32K context, ~651 MB). Each card has download, live progress, cancel/resume, remove, and selection; the device-local selection is stored as `aiRagEmbedderId`.
+- **Lore book import:** Databases → Import Lore book reads a processed Lore folder (`book.json` + `chunks.jsonl` or `units.jsonl`), splits oversized units with TeacherPro's chunker, re-embeds everything with the selected TeacherPro model (Lore's 2560-dim vectors are never imported), and stores it as a page-aware virtual document that stays visible, survives Scan & Import retention, and can be deleted like a PDF.
+- **Apple Silicon GPU acceleration for Qwen3:** the macOS build enables fastembed's custom Metal kernels for Qwen3 (`metal` feature) with a probe self-test and CPU fallback. Qwen3-0.6B embedded 32 textbook chunks in 3.38 s on Metal vs 20.75 s on CPU (~6×), cosine 0.9996 vs CPU.
+
+### Changed
+- **No implicit embedding downloads:** importing or querying a knowledge base no longer auto-downloads Granite. Databases shows the selected model status with an AI-settings link, Scan & Import stays disabled until it is downloaded, and a missing model returns an actionable error.
+- **Larger knowledge-base chunks:** target chunk size is now 1000 characters with 150-character overlap (previously 500/100); a new `chunker_version` meta key re-indexes existing databases once on the next Scan & Import. On the 260-page history textbook this lifted dense retrieval MRR@10 from 0.78 to 0.95 (nDCG 0.82 → 0.91).
+- **Faster indexing & cleaner fusion:** ONNX document indexing token-buckets chunks across each document before batching (~19% faster embedding: 367 chunks 47.8 s → 38.7 s including tokenization, with equal retrieval quality). Hybrid queries now fuse dense vectors with precise AND-only FTS5 matches; excluding OR-fallback stopword noise lifted textbook MRR from 0.90 to 0.97 and kept exercise-sheet MRR at dense-only level.
+- **Model setup & safety:** query prefixes are applied only to queries for Qwen3; all ONNX sessions force `AutoDevicePolicy::PreferCPU` to avoid macOS CoreML initialization stalls; reranker downloads remain CPU-only and opt-in.
+- **Dependency upgrades:** fastembed 8.0 (Qwen3 GGUF support), reqwest 0.13, sha2 0.11, whatlang 0.18, `@xyflow/react` 13.1 (changeset API migration, forced dark color mode, preserved fit-view padding), TypeScript 7.1 with a TypeScript 6 alias for typescript-eslint, Vite 8.4, `@vitejs/plugin-react` 6.3, html-to-image 2.2.4, jsdom 29.1. The ureq 2→3 migration remains deferred (touches chat, engine health/warmup and downloaders).
+- Bumped application version to 1.1.4.
+
+### Removed
+- Automatic embedding-model download and the `embed-model-download` progress listener in Databases.
+
 ## [1.1.3] - 2026-12-22
 
 ### Removed

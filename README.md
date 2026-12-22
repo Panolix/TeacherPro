@@ -147,7 +147,10 @@ The canonical Windows installer can be packaged locally with `npm run release:wi
 Model weights are not bundled with the app. They are downloaded at runtime from their official Hugging Face repositories under their respective licenses:
 
 - Chat and draft models: GGUF builds (Qwen, Gemma, Ministral, …); each model's license is listed in the app's model catalog.
-- Embedding: **IBM Granite Embedding 311M Multilingual R2** (Apache 2.0); its tokenizer derives from the Gemma 3 tokenizer and is subject to the [Gemma Terms of Use](https://ai.google.dev/gemma/terms).
+- Knowledge-base embedding models (all downloaded on demand, CPU-only):
+  - **IBM Granite Embedding 311M Multilingual R2** (Apache 2.0); its tokenizer derives from the Gemma 3 tokenizer and is subject to the [Gemma Terms of Use](https://ai.google.dev/gemma/terms).
+  - **BAAI BGE-M3** (`Xenova/bge-m3` ONNX conversion, MIT).
+  - **Qwen3-Embedding 0.6B** (Apache 2.0, Q8_0 GGUF by Qwen).
 - Reranker (optional): **BAAI BGE Reranker v2 M3** (`onnx-community/bge-reranker-v2-m3-ONNX`, Apache 2.0).
 - Engine: [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT).
 

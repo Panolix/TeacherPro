@@ -97,13 +97,27 @@ pub fn collect_documents(vault: &str, root: &Path) -> Result<Vec<PdfDocument>, S
 
 pub fn fingerprint(path: &Path) -> Result<String, String> {
     use sha2::{Digest, Sha256};
+    use std::io::Read;
     if std::fs::metadata(path).map_err(|e| e.to_string())?.len() > 250 * 1024 * 1024 {
         return Err("PDF is too large (limit 250 MB).".into());
     }
     let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut hash = Sha256::new();
-    std::io::copy(&mut file, &mut hash).map_err(|e| e.to_string())?;
-    Ok(format!("{:x}", hash.finalize()))
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if read == 0 {
+            break;
+        }
+        hash.update(&buffer[..read]);
+    }
+    let digest = hash.finalize();
+    let mut out = String::with_capacity(digest.len() * 2);
+    for &byte in digest.as_slice() {
+        use std::fmt::Write;
+        let _ = write!(out, "{byte:02x}");
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

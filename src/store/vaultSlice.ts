@@ -201,6 +201,7 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
               aiTemperature: _aiTemperature,
               aiThinkingEnabled: _aiThinkingEnabled,
               aiRagRerankEnabled: _aiRagRerankEnabled,
+              aiRagEmbedderId: _aiRagEmbedderId,
               ...portableBackup
             } = vaultBackup;
             mergedSettings = portableBackup;

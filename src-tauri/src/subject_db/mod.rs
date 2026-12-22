@@ -1,9 +1,11 @@
 pub mod pdf;
 pub mod chunk;
+pub mod lore;
 pub mod store_sqlite;
 mod scan;
 
 use crate::ai::{embeddings, reranker};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -21,10 +23,6 @@ static SCAN_CANCEL: AtomicBool = AtomicBool::new(false);
 fn scan_cancelled() -> bool {
     SCAN_CANCEL.load(Ordering::Relaxed)
 }
-
-/// Release the global embedder lock between small batches so interactive chat
-/// retrieval can interleave while a long PDF is still being embedded.
-const EMBED_BATCH_SIZE: usize = 32;
 
 // ── Data structures ──────────────────────────────────────────
 
@@ -199,6 +197,37 @@ fn list_pdf_files(
             chunk_count,
         });
     }
+    // Lore-imported books live only in SQLite (no PDF copy on disk). Include
+    // them for this exact topic hierarchy so they stay visible and deletable.
+    if let Some(conn) = conn {
+        let mut stmt = conn
+            .prepare(
+                "SELECT c.source_file, COUNT(*)
+                 FROM chunks c
+                 JOIN documents d ON d.doc_key = c.doc_key
+                 WHERE c.subject = ?1 AND c.grade = ?2 AND c.topic = ?3
+                   AND d.fingerprint LIKE 'lore:%'
+                 GROUP BY c.source_file",
+            )
+            .map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
+        let rows = stmt
+            .query_map(params![subject, grade, topic], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+            })
+            .map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
+        for row in rows {
+            let (name, chunk_count) = row.map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
+            if files.iter().any(|file| file.name == name) {
+                continue;
+            }
+            let count = chunk_count.max(0) as usize;
+            files.push(SubjectDbFile {
+                name,
+                is_embedded: count > 0,
+                chunk_count: count,
+            });
+        }
+    }
     files.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(files)
 }
@@ -363,10 +392,16 @@ pub async fn subject_db_scan_import(
 
     // Directory discovery + SQLite reset run on the blocking pool: they can
     // block while another connection writes or on slow/network vault drives.
-    let (vault_path, documents, seen) = crate::ai::client::run_blocking(move || {
+    let app_for_check = app.clone();
+    let (vault_path, documents, seen, embedder_id) = crate::ai::client::run_blocking(move || {
         let vault_path = crate::validated_vault_path(&vault_path)?
             .to_string_lossy()
             .to_string();
+        // Resolve + load the selected embedding model before touching the
+        // index. Models are explicit downloads in Settings → AI; import never
+        // downloads anything implicitly.
+        let embedder_id = embeddings::selected_embedder_id()?;
+        embeddings::ensure_embedder_for(&app_for_check, &embedder_id)?;
         let db_dir = subject_db_dir_checked(&vault_path)?;
 
         // Discover everything before modifying the index: incomplete directory
@@ -377,9 +412,9 @@ pub async fn subject_db_scan_import(
         ).collect();
         {
             let conn = store_sqlite::open(&vault_path)?;
-            store_sqlite::reset_if_embedder_changed(&conn, embeddings::EMBEDDER_ID)?;
+            store_sqlite::reset_if_index_outdated(&conn, &embedder_id, chunk::CHUNKER_VERSION)?;
         }
-        Ok((vault_path, documents, seen))
+        Ok((vault_path, documents, seen, embedder_id))
     })
     .await?;
 
@@ -395,7 +430,7 @@ pub async fn subject_db_scan_import(
             "phase": "file", "filename": &doc.filename,
             "subject": &doc.meta.subject, "grade": &doc.meta.grade, "topic": &doc.meta.topic,
         }));
-        match process_and_embed_pdf(&doc.path, &doc.filename, &doc.meta, &vault_path).await {
+        match process_and_embed_pdf(&doc.path, &doc.filename, &doc.meta, &vault_path, &embedder_id).await {
             Ok(Some(count)) => {
                 total_chunks += count;
                 processed_files += 1;
@@ -422,6 +457,7 @@ async fn process_and_embed_pdf(
     filename: &str,
     meta: &FolderMeta,
     vault_path: &str,
+    embedder_id: &str,
 ) -> Result<Option<usize>, String> {
     if scan_cancelled() {
         return Err("cancelled".to_string());
@@ -506,25 +542,20 @@ async fn process_and_embed_pdf(
     let app = APP_HANDLE
         .get()
         .ok_or("App handle not initialized")?;
-    // First call may download the embedding model + build the ONNX session —
-    // must not block the async runtime, so run it on the blocking pool.
-    crate::ai::client::run_blocking(|| {
-        embeddings::ensure_embedder(app)
-    }).await?;
+    // Load the selected embedder if it is not already in memory (never
+    // downloads: the model must have been installed from Settings → AI).
+    let embedder_owned = embedder_id.to_string();
+    crate::ai::client::run_blocking(move || embeddings::ensure_embedder_for(app, &embedder_owned))
+        .await?;
     if scan_cancelled() {
         return Err("cancelled".to_string());
     }
 
-    let mut vectors: Vec<Vec<f32>> = Vec::with_capacity(texts.len());
-    for batch in texts.chunks(EMBED_BATCH_SIZE) {
-        if scan_cancelled() {
-            return Err("cancelled".to_string());
-        }
-        let batch = batch.to_vec();
-        vectors.extend(
-            crate::ai::client::run_blocking(move || embeddings::embed_texts(&batch)).await?,
-        );
-    }
+    let embedder_owned = embedder_id.to_string();
+    let vectors = crate::ai::client::run_blocking(move || {
+        embeddings::embed_document_for(app, &embedder_owned, &texts, Some(&SCAN_CANCEL))
+    })
+    .await?;
 
     // L2-normalize for pure dot-product cosine
     let rows: Vec<(String, i64, String, Vec<f32>)> = chunks
@@ -723,6 +754,106 @@ pub async fn subject_db_delete_file(
     .map_err(|e| format!("Subject DB delete file task failed: {e}"))?
 }
 
+// ── subject_db_lore_preview / subject_db_import_lore ─────────
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LoreImportResult {
+    pub chunks: usize,
+    pub units: usize,
+}
+
+#[tauri::command]
+pub async fn subject_db_lore_preview(book_dir: String) -> Result<lore::LoreBookPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || lore::preview_book(Path::new(&book_dir)))
+        .await
+        .map_err(|e| format!("Lore preview task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn subject_db_import_lore(
+    app: tauri::AppHandle,
+    vault_path: String,
+    subject: String,
+    grade: String,
+    topic: String,
+    filename: String,
+    book_dir: String,
+) -> Result<LoreImportResult, String> {
+    let _write_guard = WRITE_LOCK.lock().await;
+    SCAN_CANCEL.store(false, Ordering::Relaxed);
+
+    let vault_path = crate::validated_vault_path(&vault_path)?
+        .to_string_lossy()
+        .to_string();
+    let subject = validate_segment(&subject, "subject")?;
+    let grade = validate_segment(&grade, "grade")?;
+    let topic = validate_segment(&topic, "topic")?;
+    let filename = validate_segment(&filename, "filename")?;
+
+    crate::ai::client::run_blocking(move || -> Result<LoreImportResult, String> {
+        // Never downloads: the selected knowledge-base embedder must already
+        // be installed from Settings → AI. Check before creating folders.
+        let embedder_id = embeddings::selected_embedder_id()?;
+        embeddings::ensure_embedder_for(&app, &embedder_id)?;
+
+        let base = subject_db_dir_checked(&vault_path)?;
+        let target_dir = base.join(&subject).join(&grade).join(&topic);
+        std::fs::create_dir_all(&target_dir)
+            .map_err(|e| format!("Failed to create Lore import folder: {e}"))?;
+        let _ = checked_db_target(&vault_path, &target_dir)?;
+
+        let book = lore::read_book(Path::new(&book_dir))?;
+        let unit_count = book.units.len();
+        let pairs = lore::chunk_units(&book.units);
+        if pairs.is_empty() {
+            return Err("The Lore book contains no text units to import.".to_string());
+        }
+        let texts: Vec<String> = pairs.iter().map(|(text, _)| text.clone()).collect();
+        let vectors = embeddings::embed_document_for(&app, &embedder_id, &texts, Some(&SCAN_CANCEL))?;
+
+        // Normalize for pure dot-product cosine and pair with page metadata.
+        let rows: Vec<(String, i64, String, Vec<f32>)> = pairs
+            .into_iter()
+            .zip(vectors)
+            .map(|((text, page), mut vector)| {
+                let norm = vector.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
+                for x in vector.iter_mut() {
+                    *x /= norm;
+                }
+                let language = chunk::detect_language(&text);
+                (text, page as i64, language, vector)
+            })
+            .collect();
+        let chunk_count = rows.len();
+        let fingerprint = format!(
+            "lore:{}:{}",
+            book.preview.slug,
+            book.source_sha256
+                .or(book.updated_at)
+                .unwrap_or_else(|| unit_count.to_string())
+        );
+
+        let conn = store_sqlite::open(&vault_path)?;
+        // Same as Scan & Import: switching embedder/chunker resets the index;
+        // the import below then rebuilds the DB for the active model.
+        store_sqlite::reset_if_index_outdated(&conn, &embedder_id, chunk::CHUNKER_VERSION)?;
+        store_sqlite::replace_document(
+            &conn,
+            &subject,
+            &grade,
+            &topic,
+            &filename,
+            &rows,
+            &fingerprint,
+        )?;
+        Ok(LoreImportResult {
+            chunks: chunk_count,
+            units: unit_count,
+        })
+    })
+    .await
+}
+
 // ── subject_db_query ─────────────────────────────────────────
 
 #[tauri::command]
@@ -763,28 +894,27 @@ pub async fn subject_db_query(
     // blocking pool: a busy subject index would otherwise stall the async
     // worker thread, and `Connection` must not be held across `.await`.
     let app = APP_HANDLE.get().ok_or("App handle not initialized")?;
-    // First call may download the embedding model + build the ONNX session —
-    // must not block the async runtime, so run it on the blocking pool.
-    crate::ai::client::run_blocking(|| embeddings::ensure_embedder(app))
-        .await
-        .map_err(|error| {
-            if error == "cancelled" {
-                "Embedding model download was cancelled.".to_string()
-            } else {
-                error
-            }
-        })?;
+    let embedder_id = embeddings::selected_embedder_id()?;
+    // Load the selected embedder (never downloads: explicit downloads happen
+    // only in Settings → AI). Correctness for concurrent model switches is
+    // re-checked against the index below.
+    let embedder_for_load = embedder_id.clone();
+    crate::ai::client::run_blocking(move || {
+        embeddings::ensure_embedder_for(app, &embedder_for_load)
+    })
+    .await?;
 
     let q = query.clone();
-    let query_emb = crate::ai::client::run_blocking(move || embeddings::embed_texts(&[q]))
-        .await?
-        .into_iter()
-        .next()
-        .ok_or("Embedding returned empty result".to_string())?;
+    let embedder_for_embed = embedder_id.clone();
+    let query_emb = crate::ai::client::run_blocking(move || {
+        embeddings::embed_query_for(app, &embedder_for_embed, &q)
+    })
+    .await?;
     let norm = query_emb.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
     let query_vec: Vec<f32> = query_emb.iter().map(|x| x / norm).collect();
 
     let fts_query = query.clone();
+    let embedder_for_index = embedder_id.clone();
     let (dense, fts) = crate::ai::client::run_blocking(move || {
         // Queries only read; avoid creating the index file/schema or requiring
         // write access during retrieval.
@@ -792,7 +922,7 @@ pub async fn subject_db_query(
         // Keep dense scan+metadata fetch and FTS in one read snapshot so a
         // concurrent import/delete cannot make winners disappear or mismatch.
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-        store_sqlite::assert_embedder(&tx, embeddings::EMBEDDER_ID)?;
+        store_sqlite::assert_embedder(&tx, &embedder_for_index)?;
         let dense = store_sqlite::dense_search(
             &tx,
             &subject,
@@ -802,7 +932,9 @@ pub async fn subject_db_query(
             &query_vec,
             candidate_k,
         )?;
-        let fts = store_sqlite::fts_search(
+        // Precise AND-only FTS matches: OR-fallback stopword matches are
+        // excluded from RRF (calibrated on the textbook + exercise-sheet benchmarks).
+        let fts = store_sqlite::fts_search_precise(
             &tx,
             &subject,
             grade.as_deref(),
@@ -845,12 +977,12 @@ pub async fn subject_db_query(
         .collect())
 }
 
-/// Request cooperative cancellation of the running scan/import (OCR pages,
-/// embedding batches, and the embedding-model download).
+/// Request cooperative cancellation of the running scan/import (OCR pages
+/// and embedding batches). Embedding-model downloads have their own cancel
+/// command in Settings → AI.
 #[tauri::command]
-pub fn subject_db_cancel_scan(app: tauri::AppHandle) {
+pub fn subject_db_cancel_scan() {
     SCAN_CANCEL.store(true, Ordering::Relaxed);
-    let _ = embeddings::cancel_embed_model_download(&app);
 }
 
 // ── subject_db_delete ────────────────────────────────────────
@@ -1017,5 +1149,37 @@ mod tests {
     #[test]
     fn allows_backslash_on_unix() {
         assert_eq!(validate_segment("a\\b", "topic").unwrap(), "a\\b");
+    }
+
+    #[test]
+    fn lore_virtual_documents_are_listed_and_survive_scan_retention() {
+        let vault = tempfile::tempdir().unwrap();
+        let vault_path = vault.path().to_str().unwrap();
+        std::fs::create_dir_all(vault.path().join("SubjectDBs/English/9/Grammar")).unwrap();
+        let conn = store_sqlite::open(vault_path).unwrap();
+        store_sqlite::replace_document(
+            &conn,
+            "English",
+            "9",
+            "Grammar",
+            "book.lore",
+            &[("lore chunk".into(), 4, "deu".into(), vec![1.0, 0.0])],
+            "lore:demo:abc123",
+        )
+        .unwrap();
+        // A scan sees only the on-disk PDF; the Lore doc must stay in the tree
+        // and in SQLite (retain_documents keeps lore: fingerprints).
+        let seen: std::collections::HashSet<String> =
+            std::collections::HashSet::from([store_sqlite::document_key(
+                "English", "9", "Grammar", "worksheet.pdf",
+            )]);
+        store_sqlite::retain_documents(&conn, &seen).unwrap();
+        drop(conn);
+
+        let listed = super::subject_db_list_sync(vault_path).unwrap();
+        let files = &listed[0].grades[0].topics[0].files;
+        let lore = files.iter().find(|f| f.name == "book.lore").expect("lore doc listed");
+        assert!(lore.is_embedded);
+        assert_eq!(lore.chunk_count, 1);
     }
 }

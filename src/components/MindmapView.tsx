@@ -4,8 +4,6 @@ import {
   Controls,
   Background,
   addEdge,
-  applyNodeChanges,
-  applyEdgeChanges,
   Node,
   Edge,
   Connection,
@@ -13,8 +11,8 @@ import {
   ConnectionMode,
   ReactFlowInstance,
   getNodesBounds,
-  NodeChange,
-  EdgeChange,
+  NodeChangeset,
+  EdgeChangeset,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useAppStore } from "../store";
@@ -681,20 +679,20 @@ export function MindmapView() {
   }, [contextMenu]);
 
   const onNodesChange = useCallback(
-    (changes: NodeChange<Node>[]) => {
-      if (changes.some((change) => change.type === "remove")) {
+    (changes: NodeChangeset<Node>) => {
+      if (changes.getByType("remove").length > 0) {
         pushHistory();
       }
-      setNodes((nds) => applyNodeChanges(changes, nds));
+      setNodes((nds) => changes.applyTo(nds));
     },
     [pushHistory],
   );
   const onEdgesChange = useCallback(
-    (changes: EdgeChange<Edge>[]) => {
-      if (changes.some((change) => change.type === "remove")) {
+    (changes: EdgeChangeset<Edge>) => {
+      if (changes.getByType("remove").length > 0) {
         pushHistory();
       }
-      setEdges((eds) => applyEdgeChanges(changes, eds));
+      setEdges((eds) => changes.applyTo(eds));
     },
     [pushHistory],
   );
@@ -2363,7 +2361,7 @@ export function MindmapView() {
           onPaneClick={() => setContextMenu(null)}
           panOnDrag={[0, 1]}
           fitView
-          colorMode="dark"
+          forceColorMode="dark"
           className="print:!bg-white"
         >
           <Controls

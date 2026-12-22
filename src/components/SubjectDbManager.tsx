@@ -7,12 +7,13 @@ import { ask, open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import {
   Folder, Trash2, RefreshCw, AlertCircle, CheckCircle2,
   Loader2, Database, Plus, ChevronDown, ChevronRight, Upload, FolderPlus,
-  File,
+  File, BookOpen,
 } from "lucide-react";
 import { useAppStore, type SubjectDbInfo, type SubjectDbFile } from "../store";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 import { isValidVaultEntryName } from "../utils/lessonFileName";
+import { embedderMeta } from "../utils/embedderModels";
 
 interface ImportResult {
   total_chunks: number;
@@ -34,24 +35,49 @@ interface ProgressEvent {
   totalPages?: number;
 }
 
-interface EmbedModelEvent {
-  file: string;
+interface EmbedderModelStatusDto {
+  id: string;
+  downloaded: boolean;
   state: string;
   received: number;
   total: number;
-  error?: string | null;
+  sizeOnDiskBytes: number;
+  dimension: number;
+  error: string | null;
 }
 
-export function SubjectDbManager() {
+interface LoreBookPreview {
+  slug: string;
+  title: string;
+  subject: string;
+  language: string | null;
+  grades: string[];
+  pageCount: number | null;
+  unitCount: number;
+}
+
+interface LoreImportResult {
+  chunks: number;
+  units: number;
+}
+
+interface SubjectDbManagerProps {
+  onOpenAiSettings?: () => void;
+}
+
+const ACTIVE_DOWNLOAD_STATES = ["queued", "downloading", "verifying"];
+
+export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   const { t } = useTranslation();
-  const { vaultPath, subjectDatabases, setSubjectDatabases } = useAppStore(
+  const { vaultPath, subjectDatabases, setSubjectDatabases, aiRagEmbedderId } = useAppStore(
     useShallow((s) => ({
       vaultPath: s.vaultPath,
       subjectDatabases: s.subjectDatabases,
       setSubjectDatabases: s.setSubjectDatabases,
+      aiRagEmbedderId: s.aiRagEmbedderId,
     })),
   );
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState<"scan" | "lore" | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
@@ -60,7 +86,13 @@ export function SubjectDbManager() {
   const [adding, setAdding] = useState<AddingState | null>(null);
   const [inputValue, setInputValue] = useState("");
   const [progressMsg, setProgressMsg] = useState<string | null>(null);
-  const [embedDownloading, setEmbedDownloading] = useState(false);
+  const [embedderStatuses, setEmbedderStatuses] = useState<EmbedderModelStatusDto[]>([]);
+  const [loreBookDir, setLoreBookDir] = useState<string | null>(null);
+  const [lorePreview, setLorePreview] = useState<LoreBookPreview | null>(null);
+  const [loreSubject, setLoreSubject] = useState("");
+  const [loreGrade, setLoreGrade] = useState("");
+  const [loreTopic, setLoreTopic] = useState("Lore");
+  const [loreFilename, setLoreFilename] = useState("");
   const unlistenRef = useRef<UnlistenFn | null>(null);
 
   const toggleSubject = (name: string) =>
@@ -85,7 +117,6 @@ export function SubjectDbManager() {
   // ── Progress listener ──
   useEffect(() => {
     let disposed = false;
-    let unlistenEmbed: UnlistenFn | null = null;
     const setup = async () => {
       const unlistenProgress = await listen<ProgressEvent>("subject-db-progress", (event) => {
         const p = event.payload;
@@ -102,46 +133,39 @@ export function SubjectDbManager() {
         return;
       }
       unlistenRef.current = unlistenProgress;
-      // First RAG use auto-downloads the Granite ONNX embedding model.
-      const unlistenDownload = await listen<EmbedModelEvent>("embed-model-download", (event) => {
-        const p = event.payload;
-        if (p.state === "downloading") {
-          setEmbedDownloading(true);
-          const pct = p.total > 0 ? ` ${Math.round((p.received / p.total) * 100)}%` : "";
-          setProgressMsg(`⬇️ ${p.file}${pct}`);
-        } else if (p.state === "verifying") {
-          setEmbedDownloading(true);
-          setProgressMsg(`✓ ${p.file}`);
-        } else if (p.state === "completed") {
-          setEmbedDownloading(false);
-          setProgressMsg(null);
-        } else if (p.state === "cancelled") {
-          setEmbedDownloading(false);
-          setProgressMsg(null);
-        } else if (p.state === "failed") {
-          setEmbedDownloading(false);
-          setProgressMsg(`⚠️ ${p.file}${p.error ? `: ${p.error}` : ""}`);
-        }
-      });
-      if (disposed) {
-        unlistenDownload();
-        return;
-      }
-      unlistenEmbed = unlistenDownload;
     };
     void setup();
     return () => {
       disposed = true;
       unlistenRef.current?.();
       unlistenRef.current = null;
-      unlistenEmbed?.();
+    };
+  }, []);
+
+  // Keep the knowledge-base model banner in sync with Settings → AI (where
+  // downloads are started/cancelled); polling only while this tab is open.
+  useEffect(() => {
+    let disposed = false;
+    const refresh = async () => {
+      try {
+        const models = await invoke<EmbedderModelStatusDto[]>("ai_embedder_models_status");
+        if (!disposed) setEmbedderStatuses(models);
+      } catch {
+        /* embedder commands unavailable */
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 1500);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
     };
   }, []);
 
   // ── Scan & Import ──
   const handleScanImport = async () => {
     if (!vaultPath) return;
-    setImporting(true);
+    setImporting("scan");
     setImportResult(null);
     setError(null);
     setProgressMsg(t("subjectDb.importing"));
@@ -150,18 +174,79 @@ export function SubjectDbManager() {
       setImportResult(result);
       await fetchDatabases();
     } catch (e) { setError(String(e)); }
-    finally { setImporting(false); setProgressMsg(null); }
+    finally { setImporting(null); setProgressMsg(null); }
   };
 
-  const handleCancelScanOrDownload = async () => {
+  const handleCancelImport = async () => {
     try {
-      if (importing) {
-        await invoke("subject_db_cancel_scan");
-      } else {
-        await invoke("ai_embed_download_cancel");
-      }
+      await invoke("subject_db_cancel_scan");
     } catch (e) {
-      console.error("Failed to cancel SubjectDB operation:", e);
+      console.error("Failed to cancel SubjectDB import:", e);
+    }
+  };
+
+  // ── Import Lore book output ──
+  const pickLoreBook = async () => {
+    setError(null);
+    setImportResult(null);
+    try {
+      const selected = await openFileDialog({ directory: true, multiple: false });
+      if (!selected || Array.isArray(selected)) return;
+      const preview = await invoke<LoreBookPreview>("subject_db_lore_preview", {
+        bookDir: selected,
+      });
+      setLoreBookDir(selected);
+      setLorePreview(preview);
+      setLoreSubject(preview.subject || preview.title || "");
+      setLoreGrade(preview.grades.join("-") || "");
+      setLoreTopic("Lore");
+      setLoreFilename(`${preview.slug || "lore-book"}.lore`);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const cancelLoreForm = () => {
+    setLoreBookDir(null);
+    setLorePreview(null);
+  };
+
+  const handleImportLore = async () => {
+    if (!vaultPath || !loreBookDir || !lorePreview) return;
+    const subject = loreSubject.trim();
+    const grade = loreGrade.trim();
+    const topic = loreTopic.trim();
+    const filename = loreFilename.trim();
+    if (![subject, grade, topic, filename].every(isValidVaultEntryName)) {
+      setError(t("alerts.invalidFolderName"));
+      return;
+    }
+    setImporting("lore");
+    setImportResult(null);
+    setError(null);
+    setProgressMsg(t("subjectDb.importingLore"));
+    try {
+      const res = await invoke<LoreImportResult>("subject_db_import_lore", {
+        vaultPath,
+        subject,
+        grade,
+        topic,
+        filename,
+        bookDir: loreBookDir,
+      });
+      setImportResult({ total_chunks: res.chunks, processed_files: 1, errors: [] });
+      setLoreBookDir(null);
+      setLorePreview(null);
+      setExpandedSubjects((prev) => ({ ...prev, [subject]: true }));
+      setExpandedGrades((prev) => ({ ...prev, [`${subject}::${grade}`]: true }));
+      setExpandedTopics((prev) => ({ ...prev, [`${subject}::${grade}::${topic}`]: true }));
+      await fetchDatabases();
+    } catch (e) {
+      const msg = String(e);
+      if (!msg.toLowerCase().includes("cancelled")) setError(msg);
+    } finally {
+      setImporting(null);
+      setProgressMsg(null);
     }
   };
 
@@ -321,6 +406,22 @@ export function SubjectDbManager() {
     </div>
   );
 
+  const selectedEmbedderMeta = embedderMeta(aiRagEmbedderId);
+  const selectedEmbedderStatus = embedderStatuses.find((item) => item.id === aiRagEmbedderId);
+  const embedderStatusKnown = embedderStatuses.length > 0;
+  const embedderReady = !!selectedEmbedderStatus?.downloaded;
+  const selectedEmbedderActive =
+    !!selectedEmbedderStatus && ACTIVE_DOWNLOAD_STATES.includes(selectedEmbedderStatus.state);
+  const embedderPct =
+    selectedEmbedderStatus && selectedEmbedderStatus.total > 0
+      ? Math.min(100, Math.round((selectedEmbedderStatus.received / selectedEmbedderStatus.total) * 100))
+      : 0;
+  const loreFormValid =
+    !!lorePreview &&
+    [loreSubject, loreGrade, loreTopic, loreFilename].every((value) =>
+      isValidVaultEntryName(value.trim()),
+    );
+
   if (!vaultPath) {
     return <div className="flex items-center justify-center h-32 text-sm text-[var(--tp-t-3)]">{t("subjectDb.noVault")}</div>;
   }
@@ -338,13 +439,133 @@ export function SubjectDbManager() {
             className="tp-action-btn px-2.5 py-1.5 rounded-md text-[12.5px] font-medium flex items-center gap-1">
             <Plus className="w-3.5 h-3.5" /> {t("common.create")}
           </button>
-          <button onClick={handleScanImport} disabled={importing}
+          <button onClick={() => void pickLoreBook()} disabled={importing !== null}
+            className="tp-action-btn px-2.5 py-1.5 rounded-md text-[12.5px] font-medium flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+            title={t("subjectDb.importLoreHint")}>
+            <BookOpen className="w-3.5 h-3.5" /> {t("subjectDb.importLore")}
+          </button>
+          <button onClick={handleScanImport}
+            disabled={importing !== null || (embedderStatusKnown && !embedderReady)}
+            title={embedderStatusKnown && !embedderReady ? t("subjectDb.modelMissingShort") : undefined}
             className="tp-action-btn px-2.5 py-1.5 rounded-md text-[12.5px] font-medium flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed">
-            {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-            {importing ? t("subjectDb.importing") : t("subjectDb.scanImport")}
+            {importing === "scan" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            {importing === "scan" ? t("subjectDb.importing") : t("subjectDb.scanImport")}
           </button>
         </div>
       </div>
+
+      {/* Knowledge-base embedder status: downloads live in Settings → AI, never in import */}
+      {embedderStatusKnown && !embedderReady && (
+        <div className="mb-3 px-3 py-2 rounded-lg border text-[12px] flex items-center gap-2 flex-wrap"
+          style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}>
+          {selectedEmbedderActive && selectedEmbedderStatus ? (
+            <div className="flex items-center gap-2 flex-1 min-w-[180px]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400 shrink-0" />
+              <span className="text-[var(--tp-t-2)]">
+                {t("subjectDb.modelDownloading", {
+                  name: selectedEmbedderMeta
+                    ? t(`settings.ai.embedder.${selectedEmbedderMeta.key}Name`)
+                    : t("subjectDb.modelGeneric"),
+                })}
+              </span>
+              <div className="w-24 h-1.5 rounded-full overflow-hidden shrink-0" style={{ background: "var(--tp-bg-1)" }}>
+                <div className="h-full rounded-full" style={{ width: `${embedderPct}%`, background: "var(--tp-accent)" }} />
+              </div>
+              <span className="text-[11px] text-[var(--tp-t-3)]">{embedderPct}%</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 flex-1 min-w-[200px] text-amber-300">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {selectedEmbedderMeta
+                  ? t("subjectDb.modelMissingNamed", {
+                      name: t(`settings.ai.embedder.${selectedEmbedderMeta.key}Name`),
+                    })
+                  : t("subjectDb.modelMissing")}
+              </span>
+            </div>
+          )}
+          {onOpenAiSettings && (
+            <button onClick={onOpenAiSettings} className="tp-btn shrink-0">
+              {t("subjectDb.openAiSettings")}
+            </button>
+          )}
+        </div>
+      )}
+      {embedderReady && (
+        <div className="mb-3 flex items-center justify-between gap-2 text-[11.5px]" style={{ color: "var(--tp-t-3)" }}>
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="truncate">
+              {selectedEmbedderMeta
+                ? t("subjectDb.modelReady", {
+                    name: t(`settings.ai.embedder.${selectedEmbedderMeta.key}Name`),
+                  })
+                : t("subjectDb.modelReadyGeneric")}
+            </span>
+          </span>
+          {onOpenAiSettings && (
+            <button
+              onClick={onOpenAiSettings}
+              className="shrink-0 underline underline-offset-2 hover:text-[var(--tp-t-1)] transition-colors"
+            >
+              {t("subjectDb.changeModel")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Lore book import form */}
+      {lorePreview && loreBookDir && !importing && (
+        <div className="mb-3 px-3 py-2.5 rounded-lg border space-y-2"
+          style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[12.5px] font-medium text-[var(--tp-t-1)] truncate">
+                {t("subjectDb.loreTitle")}: {lorePreview.title}
+              </div>
+              <div className="text-[11px] text-[var(--tp-t-3)]">
+                {t("subjectDb.loreMeta", {
+                  units: lorePreview.unitCount,
+                  pages: lorePreview.pageCount ?? "?",
+                })}
+              </div>
+            </div>
+            <button onClick={cancelLoreForm} className="text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] text-[12px]">
+              ✕
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label className="text-[11px] text-[var(--tp-t-3)]">
+              {t("subjectDb.loreSubject")}
+              <input type="text" value={loreSubject} onChange={(e) => setLoreSubject(e.target.value)}
+                className="tp-input mt-1 w-full" />
+            </label>
+            <label className="text-[11px] text-[var(--tp-t-3)]">
+              {t("subjectDb.loreGrade")}
+              <input type="text" value={loreGrade} onChange={(e) => setLoreGrade(e.target.value)}
+                className="tp-input mt-1 w-full" />
+            </label>
+            <label className="text-[11px] text-[var(--tp-t-3)]">
+              {t("subjectDb.loreTopic")}
+              <input type="text" value={loreTopic} onChange={(e) => setLoreTopic(e.target.value)}
+                className="tp-input mt-1 w-full" />
+            </label>
+            <label className="text-[11px] text-[var(--tp-t-3)]">
+              {t("subjectDb.loreFilename")}
+              <input type="text" value={loreFilename} onChange={(e) => setLoreFilename(e.target.value)}
+                className="tp-input mt-1 w-full" />
+            </label>
+          </div>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[11px] text-[var(--tp-t-4)]">{t("subjectDb.loreNote")}</span>
+            <button onClick={() => void handleImportLore()} disabled={!loreFormValid}
+              className="tp-action-btn px-2.5 py-1.5 rounded-md text-[12.5px] font-medium disabled:opacity-40 disabled:cursor-not-allowed">
+              {t("subjectDb.loreImportButton")}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Inline add form for new subject */}
       {adding?.type === "subject" && (
@@ -361,16 +582,16 @@ export function SubjectDbManager() {
       )}
 
       {/* Progress bar */}
-      {(importing || embedDownloading) && (
+      {importing !== null && (
         <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--tp-bg-2)] text-[12.5px] space-y-1">
           <div className="flex items-center gap-2">
             <Loader2 className="w-3 h-3 animate-spin text-[var(--tp-accent)]" />
             <span className="text-[var(--tp-t-3)]">
-              {importing ? t("subjectDb.importing") : t("subjectDb.downloadingModel")}
+              {importing === "lore" ? t("subjectDb.importingLore") : t("subjectDb.importing")}
             </span>
             <div className="flex-1" />
             <button
-              onClick={() => void handleCancelScanOrDownload()}
+              onClick={() => void handleCancelImport()}
               className="px-2 py-0.5 rounded border border-[var(--tp-b-2)] text-[11px] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
             >
               {t("common.cancel")}
@@ -406,7 +627,7 @@ export function SubjectDbManager() {
       )}
 
       {/* Empty state */}
-      {subjectDatabases.length === 0 && !importing && (
+      {subjectDatabases.length === 0 && importing === null && (
         <div className="flex flex-col items-center justify-center h-32 text-[12.5px] text-[var(--tp-t-3)]">
           <Database className="w-6 h-6 mb-2 opacity-40" />
           <p className="text-center max-w-xs leading-relaxed">{t("subjectDb.noDatabases")}</p>

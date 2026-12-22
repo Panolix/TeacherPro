@@ -238,7 +238,8 @@ const en = {
       contextFree: "Free",
       searchingKnowledge: "Searching knowledge database...",
       noKnowledgeMatches: "No matching passages found in {{scope}}.",
-      knowledgeSearchFailed: "Knowledge base search failed.",
+      knowledgeSearchFailed:
+        "Knowledge base search failed. Check that a knowledge-base model is selected and downloaded in Settings → AI.",
       contextReceived: "Context received.",
       contextTooLong: "The lesson plan and conversation are too long for the selected model's context window. Try a model with a larger context or shorten the lesson/chat.",
       sources: "Sources",
@@ -702,7 +703,6 @@ const en = {
       removeLegacyConfirm:
         "Delete the old files for \"{{name}}\"? The current model is not affected.",
       removeLegacyConfirmTitle: "Remove old model files",
-      embedModel: "Embedding model: IBM Granite 311M Multilingual R2 (Apache 2.0)",
       cudaPack: "CUDA acceleration pack",
       cudaPackDesc:
         "Recommended for your NVIDIA GPU — enables GPU inference and MTP speculative decoding ({{size}} GB download).",
@@ -751,6 +751,36 @@ const en = {
       ragRerankerNotDownloaded: "Not downloaded yet (downloads on click or first knowledge-base query)",
       ragRerankerDownload: "Download reranker",
       ragRerankerRemove: "Remove reranker",
+      kbModels: "Knowledge-base Models",
+      kbModelsDesc:
+        "Local embedding models for knowledge-base import and search. Nothing downloads automatically: pick a model, download it once, and the selected model is used for all scans and queries. Switching models or downloading a new one re-indexes on the next Scan & Import.",
+      embedder: {
+        tier_light: "Light · fastest",
+        tier_balanced: "Balanced",
+        tier_quality: "Quality · slowest",
+        meta: "~{{size}} · {{dim}}-dim",
+        graniteName: "IBM Granite Embedding 311M R2",
+        graniteDesc:
+          "Int8 ONNX, 768-dim, fastest on CPU (~2 min for a 260-page book) and the strongest measured on the German history textbook. Recommended default for citations, exercises and everyday searches.",
+        bgeM3Name: "BAAI BGE-M3",
+        bgeM3Desc:
+          "Int8 ONNX, 1024-dim, 8K-token context, ~587 MB. Almost as fast on CPU and strongest measured on English/German exercise sheets and cross-lingual searches; weaker on long German textbook passages.",
+        qwen06bName: "Qwen3-Embedding 0.6B",
+        qwen06bDesc:
+          "Q8 GGUF, 1024-dim, 32K-token context, ~651 MB. Uses the official Qwen3 query instruction. Fast on Apple Silicon via Metal GPU (~Granite speed); CPU-only on Windows/Linux (~7× slower, ~15 min for a 260-page book). Ties BGE-M3 on exercise sheets and cross-lingual searches.",
+        download: "Download",
+        retry: "Retry download",
+        use: "Use model",
+        selected: "Selected",
+        remove: "Remove model files",
+        busy: "Another model is downloading — cancel it first.",
+        selectedMissing:
+          "The selected model is not downloaded yet. Download it before importing or searching the knowledge base.",
+        indexNote:
+          "Used for new imports and searches. Existing indexes are re-embedded on the next Scan & Import (new 1000-character chunks).",
+        reindexNote:
+          "Different models use different vector sizes. Run Scan & Import in Databases to re-index existing PDFs after switching.",
+      },
       modelRouting: "Model Routing",
       chatModel: "Chat Model",
       rewriteTranslateModel: "Rewrite + Translate Model",
@@ -887,8 +917,27 @@ const en = {
   subjectDb: {
     title: "Knowledge Databases",
     noVault: "No vault configured.",
+    importLore: "Import Lore book",
+    importLoreHint: "Import a processed Lore book folder (book.json + chunks.jsonl/units.jsonl) and re-embed its units with the selected knowledge-base model.",
+    importingLore: "Importing Lore book (embedding chunks)...",
+    loreTitle: "Lore book",
+    loreMeta: "{{units}} units · {{pages}} pages",
+    loreSubject: "Subject",
+    loreGrade: "Grade",
+    loreTopic: "Topic",
+    loreFilename: "Source name",
+    loreNote: "Units are split with TeacherPro's 1000-character chunker and re-embedded with the selected model for accurate citations.",
+    loreImportButton: "Import into knowledge base",
+    modelReady: "Knowledge-base model: {{name}}",
+    modelReadyGeneric: "Knowledge-base model ready",
+    modelGeneric: "model",
+    modelDownloading: "Downloading {{name}} in Settings → AI",
+    modelMissing: "No knowledge-base embedding model is installed. Choose and download one in Settings → AI.",
+    modelMissingNamed: "“{{name}}” is not downloaded. Download it in Settings → AI before importing or searching.",
+    modelMissingShort: "Download a knowledge-base model in Settings → AI first",
+    openAiSettings: "AI settings",
+    changeModel: "Change model",
     scanImport: "Scan & Import",
-    downloadingModel: "Downloading embedding model...",
     importing: "Importing...",
     noDatabases: "No knowledge databases yet. Create folders under <Vault>/SubjectDBs/",
     deleteConfirm: "Delete this knowledge database?",

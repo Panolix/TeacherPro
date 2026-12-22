@@ -100,6 +100,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   aiThinkingEnabled: true,
   aiTranslateTargetLanguage: "English",
   aiRagRerankEnabled: false,
+  aiRagEmbedderId: "granite-embedding-311m-multilingual-r2-q8",
   trashAutoClearDays: 30,
   language: "de",
 };
@@ -164,6 +165,12 @@ export function normalizeUiSettings(raw: Partial<UISettings> | null | undefined)
       typeof source.aiRagRerankEnabled === "boolean"
         ? source.aiRagRerankEnabled
         : DEFAULT_UI_SETTINGS.aiRagRerankEnabled,
+    aiRagEmbedderId:
+      source.aiRagEmbedderId === null
+        ? null
+        : typeof source.aiRagEmbedderId === "string" && source.aiRagEmbedderId.trim()
+          ? source.aiRagEmbedderId.trim()
+          : DEFAULT_UI_SETTINGS.aiRagEmbedderId,
     trashAutoClearDays:
       source.trashAutoClearDays === null
         ? null
@@ -206,6 +213,7 @@ export function applyUiSettingsToState(settings: UISettings): Partial<AppState> 
     aiThinkingEnabled: settings.aiThinkingEnabled,
     aiTranslateTargetLanguage: settings.aiTranslateTargetLanguage,
     aiRagRerankEnabled: settings.aiRagRerankEnabled,
+    aiRagEmbedderId: settings.aiRagEmbedderId,
     trashAutoClearDays: settings.trashAutoClearDays,
     language: settings.language,
   };

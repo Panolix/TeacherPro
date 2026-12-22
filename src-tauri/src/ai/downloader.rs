@@ -826,7 +826,10 @@ mod tests {
     #[test]
     fn download_verified_accepts_416_when_part_matches_sha256() {
         let payload = b"already complete part content";
-        let expected_sha = format!("{:x}", Sha256::digest(payload));
+        let expected_sha = Sha256::digest(payload)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind listener");
         let port = listener.local_addr().unwrap().port();
         let url = format!("http://127.0.0.1:{port}/model.gguf");

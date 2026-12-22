@@ -13,6 +13,7 @@ export const createAiSlice: AppSlice<AiSlice> = (set) => ({
   aiThinkingEnabled: DEFAULT_UI_SETTINGS.aiThinkingEnabled,
   aiTranslateTargetLanguage: DEFAULT_UI_SETTINGS.aiTranslateTargetLanguage,
   aiRagRerankEnabled: DEFAULT_UI_SETTINGS.aiRagRerankEnabled,
+  aiRagEmbedderId: DEFAULT_UI_SETTINGS.aiRagEmbedderId,
   subjectDatabases: [],
   aiStatusMessage: null,
   activeChatDb: null,
@@ -68,6 +69,10 @@ export const createAiSlice: AppSlice<AiSlice> = (set) => ({
   setAiRagRerankEnabled: (enabled) => {
     set({ aiRagRerankEnabled: enabled });
     void persistUiSettings({ aiRagRerankEnabled: enabled });
+  },
+  setAiRagEmbedderId: (embedderId) => {
+    set({ aiRagEmbedderId: embedderId });
+    void persistUiSettings({ aiRagEmbedderId: embedderId });
   },
 
   setSubjectDatabases: (dbs) => {

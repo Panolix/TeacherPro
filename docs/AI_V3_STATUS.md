@@ -42,13 +42,49 @@ release history and [HISTORY.md](./HISTORY.md) for the archived project history.
 
 ## Retrieval and generation
 
-- **Embeddings:** in-process CPU **IBM Granite Embedding 311M Multilingual R2**
-  (int8 ONNX via fastembed, 768-dim, CLS pooling). PDF chunks are embedded in
-  batches of 32 so concurrent chat retrieval can interleave.
+- **Knowledge-base embeddings (explicit downloads):** Settings → AI offers three
+  CPU-only embedding models in ascending runtime cost:
+  - **Light — IBM Granite Embedding 311M R2** (int8 ONNX via fastembed, 768-dim,
+    512-token cap, ~348 MB). Fastest and strongest measured on the German
+    history textbook.
+  - **Balanced — BAAI BGE-M3** (int8 ONNX via fastembed, 1024-dim, 8K context,
+    ~587 MB). Almost the same CPU speed; strongest measured on English/German
+    exercise sheets and cross-lingual searches.
+  - **Quality — Qwen3-Embedding 0.6B** (Q8 GGUF via fastembed's candle backend,
+    1024-dim, 32K context, ~651 MB). Queries carry the official Qwen3 retrieval
+    instruction; documents do not. On macOS, fastembed's `metal` feature and
+    custom Metal kernels run Qwen3 on the Apple Silicon GPU (about 6× faster
+    than CPU: 32 textbook chunks in 3.4 s vs 20.8 s, cosine 0.9996 vs CPU);
+    Windows/Linux use CPU and are roughly 7× slower than Granite. The macOS
+    loader self-tests Metal with one probe embedding and falls back to CPU if
+    unavailable. The ONNX models (Granite/BGE-M3) deliberately stay on CPU:
+    ONNX Runtime's automatic CoreML EP stalled at initialization on macOS, and
+    CPU embeddings are already fast (~2 min for 260 pages, query in ms).
+
+  Nothing is downloaded implicitly on import/query: a missing selected model
+  blocks the action with a Settings → AI hint. Downloads use resumable
+  `.part` files, SHA-256 verification, cancellation, removal, and one active
+  job at a time. ONNX models force `AutoDevicePolicy::PreferCPU` (auto device
+  selection registers CoreML on macOS and stalled initialization). The selected
+  embedder id is persisted in device-local UI settings (`aiRagEmbedderId`).
+- **Chunking & index:** 1000-character chunks with 150-character overlap (up
+  from 500/100); a `chunker_version` meta key triggers a one-time re-index on
+  the next Scan & Import. ONNX document indexing tokenizes chunks once and
+  groups them by token length across the document before batching (about 19%
+  faster on the textbook benchmark without changing retrieval quality).
 - **Subject DB:** one SQLite index per vault (`<vault>/SubjectDBs/index.db`)
-  combining dense vector cosine search with FTS5 keyword search; queries use
-  reciprocal-rank fusion. The index records the `embedder_id` and resets when
-  the embedder changes.
+  combining dense vector cosine search with FTS5 keyword search. Queries fuse
+  dense results with **precise AND-only FTS5 matches** (OR-fallback stopword
+  matches are excluded because benchmarks showed they lowered RRF MRR; precise
+  fusion matched dense-only quality and improved exact-term queries). The
+  index records the `embedder_id` and resets when the embedder, chunker version,
+  or model selection changes.
+- **Lore import:** processed Lore book folders (`book.json` + `chunks.jsonl`
+  or `units.jsonl`) can be imported into a SubjectDB topic from Databases.
+  Units are split with TeacherPro's 1000-character chunker, re-embedded with
+  the selected model (Lore's 2560-dim Qwen3-Embedding vectors are ignored),
+  and stored as virtual documents with page metadata; they appear in the tree,
+  survive Scan & Import retention, and can be deleted like PDFs.
 - **Reranker (optional, CPU):** **BAAI BGE Reranker v2 M3**
   (`onnx-community/bge-reranker-v2-m3-ONNX`) with resumable SHA-256 downloads,
   cancellation, removal, and RRF fallback.

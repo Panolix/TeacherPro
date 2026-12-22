@@ -165,6 +165,7 @@ export interface UISettings {
   aiThinkingEnabled: boolean;
   aiTranslateTargetLanguage: string;
   aiRagRerankEnabled: boolean;
+  aiRagEmbedderId: string | null;
   trashAutoClearDays: number | null;
   language: "en" | "de";
 }
@@ -235,6 +236,7 @@ export interface AiSlice {
   aiThinkingEnabled: boolean;
   aiTranslateTargetLanguage: string;
   aiRagRerankEnabled: boolean;
+  aiRagEmbedderId: string | null;
   subjectDatabases: SubjectDbInfo[];
   activeChatDb: string | null;
   activeChatGrade: string | null;
@@ -261,6 +263,7 @@ export interface AiSlice {
   setAiThinkingEnabled: (enabled: boolean) => void;
   setAiTranslateTargetLanguage: (language: string) => void;
   setAiRagRerankEnabled: (enabled: boolean) => void;
+  setAiRagEmbedderId: (embedderId: string | null) => void;
 }
 
 export interface VaultSlice {

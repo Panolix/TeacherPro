@@ -27,6 +27,7 @@ import { Button } from "./ui/Button";
 import { TRANSLATE_LANGUAGES } from "../utils/translateLanguages";
 import { useModalFocusTrap } from "./ui/useModalFocusTrap";
 import { formatModelTier, sortCatalogModels } from "../ai/modelCatalog";
+import { EMBEDDER_MODELS, DEFAULT_EMBEDDER_ID, formatModelSize } from "../utils/embedderModels";
 
 const ACCENT_OPTIONS: Array<{ value: AccentColor; label: string; labelKey: string; color: string }> = [
   { value: "blue", label: "Blue", labelKey: "settings.accentLabels.blue", color: "#2d86a5" },
@@ -124,6 +125,17 @@ interface RerankerStatusDto {
   error: string | null;
 }
 
+interface EmbedderModelStatusDto {
+  id: string;
+  downloaded: boolean;
+  state: string;
+  received: number;
+  total: number;
+  sizeOnDiskBytes: number;
+  dimension: number;
+  error: string | null;
+}
+
 function engineBackendLabel(variant: string | null | undefined): string {
   if (!variant) return "CPU";
   if (variant.includes("metal")) return "Metal";
@@ -173,6 +185,8 @@ export function SettingsModal({ open, onClose }: Props) {
     setAiThinkingEnabled,
     aiRagRerankEnabled,
     setAiRagRerankEnabled,
+    aiRagEmbedderId,
+    setAiRagEmbedderId,
     aiTranslateTargetLanguage,
     setAiTranslateTargetLanguage,
     showActionButtonLabels,
@@ -209,6 +223,8 @@ export function SettingsModal({ open, onClose }: Props) {
       setAiThinkingEnabled: s.setAiThinkingEnabled,
       aiRagRerankEnabled: s.aiRagRerankEnabled,
       setAiRagRerankEnabled: s.setAiRagRerankEnabled,
+      aiRagEmbedderId: s.aiRagEmbedderId,
+      setAiRagEmbedderId: s.setAiRagEmbedderId,
       aiTranslateTargetLanguage: s.aiTranslateTargetLanguage,
       setAiTranslateTargetLanguage: s.setAiTranslateTargetLanguage,
       showActionButtonLabels: s.showActionButtonLabels,
@@ -257,6 +273,8 @@ export function SettingsModal({ open, onClose }: Props) {
   const [hardware, setHardware] = useState<HardwareInfoDto | null>(null);
   const [packProgress, setPackProgress] = useState<DownloadProgressDto | null>(null);
   const [rerankerStatus, setRerankerStatus] = useState<RerankerStatusDto | null>(null);
+  const [embedderStatuses, setEmbedderStatuses] = useState<EmbedderModelStatusDto[]>([]);
+  const [embedderActionError, setEmbedderActionError] = useState<string | null>(null);
   const [deletingModelId, setDeletingModelId] = useState<string | null>(null);
   const [benchmarking, setBenchmarking] = useState(false);
   const [benchmarkResult, setBenchmarkResult] = useState<BenchmarkResultDto | null>(null);
@@ -321,6 +339,12 @@ export function SettingsModal({ open, onClose }: Props) {
         if (alive) setRerankerStatus(r);
       } catch {
         /* reranker commands unavailable */
+      }
+      try {
+        const models = await invoke<EmbedderModelStatusDto[]>("ai_embedder_models_status");
+        if (alive) setEmbedderStatuses(models);
+      } catch {
+        /* embedder model commands unavailable */
       }
       // Chain the next tick only after this one finished so slow disk/IPC
       // calls cannot overlap; the fast 750 ms pack poll covers active installs.
@@ -601,6 +625,52 @@ export function SettingsModal({ open, onClose }: Props) {
       console.error("remove reranker failed:", e);
     }
   };
+
+  const startEmbedderDownload = async (modelId: string) => {
+    setEmbedderActionError(null);
+    try {
+      const models = await invoke<EmbedderModelStatusDto[]>("ai_embedder_download_start", { modelId });
+      setEmbedderStatuses(models);
+    } catch (e) {
+      setEmbedderActionError(String(e));
+    }
+  };
+
+  const cancelEmbedderDownload = async () => {
+    setEmbedderActionError(null);
+    try {
+      await invoke("ai_embedder_download_cancel");
+      setEmbedderStatuses(await invoke<EmbedderModelStatusDto[]>("ai_embedder_models_status"));
+    } catch (e) {
+      setEmbedderActionError(String(e));
+    }
+  };
+
+  const removeEmbedder = async (modelId: string) => {
+    setEmbedderActionError(null);
+    try {
+      const models = await invoke<EmbedderModelStatusDto[]>("ai_embedder_remove", { modelId });
+      setEmbedderStatuses(models);
+      if (aiRagEmbedderId === modelId) {
+        const fallback = EMBEDDER_MODELS.find(
+          (meta) => models.find((item) => item.id === meta.id)?.downloaded,
+        );
+        setAiRagEmbedderId(fallback?.id ?? null);
+      }
+    } catch (e) {
+      setEmbedderActionError(String(e));
+    }
+  };
+
+  // If no model is selected (e.g. the user removed the last selected one and
+  // now downloaded another), adopt the first installed catalog model.
+  useEffect(() => {
+    if (!open || tab !== "ai" || aiRagEmbedderId !== null || embedderStatuses.length === 0) return;
+    const downloaded = EMBEDDER_MODELS.find(
+      (meta) => embedderStatuses.find((item) => item.id === meta.id)?.downloaded,
+    );
+    if (downloaded) setAiRagEmbedderId(downloaded.id);
+  }, [open, tab, aiRagEmbedderId, embedderStatuses, setAiRagEmbedderId]);
 
 
 
@@ -1020,9 +1090,6 @@ export function SettingsModal({ open, onClose }: Props) {
                         {t("settings.aiV3.appleMetalNote")}
                       </div>
                     )}
-                    <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
-                      {t("settings.aiV3.embedModel")}
-                    </div>
                   </div>
 
                   <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -1207,6 +1274,170 @@ export function SettingsModal({ open, onClose }: Props) {
                   )}
                 </Section>
 
+                <Section title={t("settings.ai.kbModels")}>
+                  <p className="mb-3 text-[12.5px]" style={{ color: "var(--tp-t-4)" }}>
+                    {t("settings.ai.kbModelsDesc")}
+                  </p>
+                  <div className="space-y-2">
+                    {EMBEDDER_MODELS.map((meta) => {
+                      const status = embedderStatuses.find((item) => item.id === meta.id);
+                      const downloaded = status?.downloaded ?? false;
+                      const active = isActiveDownloadState(status?.state);
+                      const selected = aiRagEmbedderId === meta.id;
+                      const pct =
+                        status && status.total > 0
+                          ? Math.min(100, Math.round((status.received / status.total) * 100))
+                          : 0;
+                      const otherActive = embedderStatuses.some(
+                        (item) => item.id !== meta.id && isActiveDownloadState(item.state),
+                      );
+                      return (
+                        <div
+                          key={meta.id}
+                          className="rounded-lg border px-3 py-2"
+                          style={{
+                            borderColor: selected ? "var(--tp-accent)" : "var(--tp-b-2)",
+                            background: "var(--tp-bg-2)",
+                          }}
+                        >
+                          <div className="flex items-start gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-[12.5px] font-medium text-[var(--tp-t-1)]">
+                                  {t(`settings.ai.embedder.${meta.key}Name`)}
+                                </span>
+                                <span
+                                  className="text-[11px] px-1.5 py-0.5 rounded-full"
+                                  style={{
+                                    background:
+                                      meta.tier === "quality"
+                                        ? "rgba(245,158,11,0.16)"
+                                        : meta.tier === "balanced"
+                                          ? "rgba(59,130,246,0.16)"
+                                          : "rgba(16,185,129,0.16)",
+                                    color:
+                                      meta.tier === "quality"
+                                        ? "#fbbf24"
+                                        : meta.tier === "balanced"
+                                          ? "#60a5fa"
+                                          : "#34d399",
+                                  }}
+                                >
+                                  {t(`settings.ai.embedder.tier_${meta.tier}`)}
+                                </span>
+                                {status && (
+                                  <span className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+                                    {t("settings.ai.embedder.meta", {
+                                      size: formatModelSize(status.total),
+                                      dim: status.dimension,
+                                    })}
+                                  </span>
+                                )}
+                              </div>
+                              <div
+                                className="mt-0.5 text-[11px] leading-relaxed"
+                                style={{ color: "var(--tp-t-4)" }}
+                              >
+                                {t(`settings.ai.embedder.${meta.key}Desc`)}
+                              </div>
+                              {status?.error && status.state === "failed" && (
+                                <div className="mt-1 text-[11px] text-red-400">{status.error}</div>
+                              )}
+                            </div>
+                            <div className="shrink-0 flex items-center gap-1.5">
+                              {downloaded ? (
+                                <>
+                                  {selected ? (
+                                    <span className="text-[11px] font-medium text-emerald-400 inline-flex items-center gap-1">
+                                      <CheckCircle2 className="w-3.5 h-3.5" />{" "}
+                                      {t("settings.ai.embedder.selected")}
+                                    </span>
+                                  ) : (
+                                    <button
+                                      className="tp-btn"
+                                      onClick={() => setAiRagEmbedderId(meta.id)}
+                                    >
+                                      {t("settings.ai.embedder.use")}
+                                    </button>
+                                  )}
+                                  <button
+                                    className="tp-btn inline-flex items-center"
+                                    title={t("settings.ai.embedder.remove")}
+                                    aria-label={t("settings.ai.embedder.remove")}
+                                    disabled={active}
+                                    onClick={() => void removeEmbedder(meta.id)}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              ) : active && status ? (
+                                <div className="flex items-center gap-2">
+                                  <div
+                                    className="w-24 h-1.5 rounded-full overflow-hidden"
+                                    style={{ background: "var(--tp-bg-1)" }}
+                                  >
+                                    <div
+                                      className="h-full rounded-full"
+                                      style={{ width: `${pct}%`, background: "var(--tp-accent)" }}
+                                    />
+                                  </div>
+                                  <span
+                                    className="text-[11px] min-w-[38px] text-right"
+                                    style={{ color: "var(--tp-t-4)" }}
+                                  >
+                                    {status.state === "verifying"
+                                      ? t("settings.aiV3.verifying")
+                                      : `${pct}%`}
+                                  </span>
+                                  <button
+                                    className="tp-btn"
+                                    onClick={() => void cancelEmbedderDownload()}
+                                  >
+                                    {t("settings.aiV3.cancel")}
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  className="tp-btn inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+                                  disabled={otherActive}
+                                  title={
+                                    otherActive ? t("settings.ai.embedder.busy") : undefined
+                                  }
+                                  onClick={() => void startEmbedderDownload(meta.id)}
+                                >
+                                  <HardDriveDownload className="w-3.5 h-3.5" />
+                                  {status?.state === "failed"
+                                    ? t("settings.ai.embedder.retry")
+                                    : t("settings.ai.embedder.download")}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {embedderActionError && (
+                    <div className="mt-2 text-[11px] text-red-400">{embedderActionError}</div>
+                  )}
+                  {embedderStatuses.length > 0 &&
+                    aiRagEmbedderId !== null &&
+                    !embedderStatuses.find((item) => item.id === aiRagEmbedderId)?.downloaded && (
+                      <div className="mt-2 text-[11px] text-amber-400">
+                        {t("settings.ai.embedder.selectedMissing")}
+                      </div>
+                    )}
+                  {embedderStatuses.some(
+                    (item) => item.id === aiRagEmbedderId && item.downloaded,
+                  ) && (
+                    <div className="mt-2 text-[11px]" style={{ color: "var(--tp-t-3)" }}>
+                      {aiRagEmbedderId === DEFAULT_EMBEDDER_ID
+                        ? t("settings.ai.embedder.indexNote")
+                        : t("settings.ai.embedder.reindexNote")}
+                    </div>
+                  )}
+                </Section>
+
                 <Section title={t("settings.ai.modelRouting")}>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <FormRow label={t("settings.ai.chatModel")}>
@@ -1321,7 +1552,7 @@ export function SettingsModal({ open, onClose }: Props) {
             )}
 
             {tab === "databases" && (
-              <SubjectDbManager />
+              <SubjectDbManager onOpenAiSettings={() => setTab("ai")} />
             )}
 
             {tab === "backup" && (

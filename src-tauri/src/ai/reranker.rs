@@ -11,7 +11,8 @@ use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use fastembed::{
-    RerankInitOptionsUserDefined, TextRerank, TokenizerFiles, UserDefinedRerankingModel,
+    AutoDevicePolicy, RerankInitOptionsUserDefined, TextRerank, TokenizerFiles,
+    UserDefinedRerankingModel,
 };
 use serde::Serialize;
 
@@ -298,6 +299,8 @@ pub fn ensure_reranker(app: &tauri::AppHandle) -> Result<(), String> {
     let model = UserDefinedRerankingModel::new(dir.join("model_int8.onnx"), tokenizer_files);
     let mut options = RerankInitOptionsUserDefined::default();
     options.max_length = MAX_LENGTH;
+    // Keep reranking on CPU (auto selection registers CoreML on macOS).
+    options.auto_device = Some(AutoDevicePolicy::PreferCPU);
     let reranker = TextRerank::try_new_from_user_defined(model, options)
         .map_err(|e| format!("Failed to initialize reranker model: {e}"))?;
 
@@ -366,8 +369,8 @@ pub fn rerank_rows_or_fallback(
 
     let rerank_pairs: Result<Vec<(usize, f32)>, String> = {
         let docs: Vec<&str> = candidates.iter().map(|c| c.row.text.as_str()).collect();
-        let guard = lock_unpoisoned(rerank_model_static());
-        match guard.as_ref() {
+        let mut guard = lock_unpoisoned(rerank_model_static());
+        match guard.as_mut() {
             Some(model) => model
                 .rerank(query, docs, false, Some(RERANK_BATCH_SIZE))
                 .map(|res| res.into_iter().map(|r| (r.index, r.score)).collect())

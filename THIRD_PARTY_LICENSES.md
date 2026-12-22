@@ -14,6 +14,22 @@ third-party components are used at runtime or are downloaded on demand.
 - Distribution: downloaded at runtime (`onnx/model_quint8_avx2.onnx` +
   tokenizer files) into the app data directory; not bundled in this repository.
 
+### BAAI BGE-M3 (optional knowledge-base embedding model)
+- Copyright © BAAI
+- License: MIT — <https://github.com/FlagOpen/FlagEmbedding/blob/master/LICENSE>
+- Model page: <https://huggingface.co/BAAI/bge-m3>
+- ONNX build used: <https://huggingface.co/Xenova/bge-m3> (`onnx/model_int8.onnx`
+  + tokenizer/config files), downloaded at runtime into the app data directory;
+  not bundled in this repository.
+
+### Qwen3-Embedding 0.6B (optional knowledge-base embedding model)
+- Copyright © Alibaba Group
+- License: Apache License 2.0 — <https://www.apache.org/licenses/LICENSE-2.0>
+- Model page: <https://huggingface.co/Qwen/Qwen3-Embedding-0.6B>
+- GGUF build used: <https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF>
+  (`Qwen3-Embedding-0.6B-Q8_0.gguf` + `tokenizer.json`), downloaded at runtime
+  into the app data directory; not bundled in this repository.
+
 ### BAAI BGE Reranker v2 M3 (optional RAG reranker)
 - Copyright © BAAI
 - License: Apache License 2.0 — <https://www.apache.org/licenses/LICENSE-2.0>

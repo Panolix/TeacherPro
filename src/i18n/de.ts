@@ -239,7 +239,8 @@ const de = {
       contextFree: "Frei",
       searchingKnowledge: "Durchsuche Wissensdatenbank...",
       noKnowledgeMatches: "Keine passenden Textstellen in {{scope}} gefunden.",
-      knowledgeSearchFailed: "Suche in der Wissensdatenbank fehlgeschlagen.",
+      knowledgeSearchFailed:
+        "Suche in der Wissensdatenbank fehlgeschlagen. Prüfe, ob in Einstellungen → KI ein Wissensdatenbank-Modell ausgewählt und heruntergeladen ist.",
       contextReceived: "Kontext erhalten.",
       contextTooLong: "Unterrichtsentwurf und Verlauf sind zu lang für das Kontextfenster des gewählten Modells. Nutze ein Modell mit größerem Kontext oder kürze Entwurf/Verlauf.",
       sources: "Quellen",
@@ -703,7 +704,6 @@ const de = {
       removeLegacyConfirm:
         "Die alten Dateien für „{{name}}“ löschen? Das aktuelle Modell bleibt erhalten.",
       removeLegacyConfirmTitle: "Alte Modelldateien entfernen",
-      embedModel: "Embedding-Modell: IBM Granite 311M Multilingual R2 (Apache 2.0)",
       cudaPack: "CUDA-Beschleunigungspaket",
       cudaPackDesc:
         "Empfohlen für deine NVIDIA-GPU — aktiviert GPU-Inferenz und MTP-Speculative-Decoding ({{size}} GB Download).",
@@ -752,6 +752,36 @@ const de = {
       ragRerankerNotDownloaded: "Noch nicht heruntergeladen (Download per Klick oder bei der ersten Suche)",
       ragRerankerDownload: "Reranker laden",
       ragRerankerRemove: "Reranker entfernen",
+      kbModels: "Wissensdatenbank-Modelle",
+      kbModelsDesc:
+        "Lokale Embedding-Modelle für Import und Suche in Wissensdatenbanken. Nichts wird automatisch geladen: Modell auswählen, einmal herunterladen, und das gewählte Modell wird für alle Scans und Abfragen verwendet. Ein Modellwechsel oder neuer Download erfordert beim nächsten „Scannen & Importieren“ eine Neuindizierung.",
+      embedder: {
+        tier_light: "Leicht · schnellste",
+        tier_balanced: "Ausgewogen",
+        tier_quality: "Qualität · langsamste",
+        meta: "~{{size}} · {{dim}} Dimensionen",
+        graniteName: "IBM Granite Embedding 311M R2",
+        graniteDesc:
+          "Int8-ONNX, 768 Dimensionen, am schnellsten auf der CPU (~2 Min. für ein 260-Seiten-Buch) und im Test am stärksten beim deutschen Geschichtsbuch. Empfohlener Standard für Zitate, Aufgaben und die tägliche Suche.",
+        bgeM3Name: "BAAI BGE-M3",
+        bgeM3Desc:
+          "Int8-ONNX, 1024 Dimensionen, 8K-Token-Kontext, ~587 MB. Auf der CPU fast so schnell und im Test am besten bei englisch-deutschen Arbeitsblättern und sprachübergreifenden Suchen; bei langen deutschen Buchtexten schwächer.",
+        qwen06bName: "Qwen3-Embedding 0.6B",
+        qwen06bDesc:
+          "Q8-GGUF, 1024 Dimensionen, 32K-Token-Kontext, ~651 MB. Nutzt die offizielle Qwen3-Suchanweisung. Auf Apple Silicon schnell per Metal-GPU (~Granite-Tempo); unter Windows/Linux nur CPU (~7× langsamer, ~15 Min. für ein 260-Seiten-Buch). Gleichauf mit BGE-M3 bei Arbeitsblättern und sprachübergreifenden Suchen.",
+        download: "Herunterladen",
+        retry: "Download erneut versuchen",
+        use: "Modell verwenden",
+        selected: "Ausgewählt",
+        remove: "Modelldateien entfernen",
+        busy: "Ein anderes Modell wird gerade geladen — zuerst abbrechen.",
+        selectedMissing:
+          "Das ausgewählte Modell ist noch nicht heruntergeladen. Bitte vor Import oder Suche in der Wissensdatenbank laden.",
+        indexNote:
+          "Gilt für neue Importe und Suchen. Bestehende Indizes werden beim nächsten „Scannen & Importieren“ neu eingebettet (neue 1000-Zeichen-Abschnitte).",
+        reindexNote:
+          "Verschiedene Modelle nutzen unterschiedliche Vektorgrößen. Nach dem Wechsel in Datenbanken „Scannen & Importieren“ ausführen, um vorhandene PDFs neu zu indizieren.",
+      },
       modelRouting: "Modell-Routing",
       chatModel: "Chat-Modell",
       rewriteTranslateModel: "Überarbeitungs- + Übersetzungsmodell",
@@ -888,8 +918,27 @@ const de = {
   subjectDb: {
     title: "Wissensdatenbanken",
     noVault: "Kein Vault konfiguriert.",
+    importLore: "Lore-Buch importieren",
+    importLoreHint: "Einen verarbeiteten Lore-Buchordner (book.json + chunks.jsonl/units.jsonl) importieren und die Einheiten mit dem gewählten Wissensdatenbank-Modell neu einbetten.",
+    importingLore: "Lore-Buch wird importiert (Abschnitte werden eingebettet)...",
+    loreTitle: "Lore-Buch",
+    loreMeta: "{{units}} Einheiten · {{pages}} Seiten",
+    loreSubject: "Fach",
+    loreGrade: "Klasse",
+    loreTopic: "Thema",
+    loreFilename: "Quellname",
+    loreNote: "Einheiten werden mit TeacherPros 1000-Zeichen-Chunker geteilt und mit dem gewählten Modell neu eingebettet – für präzise Quellenangaben.",
+    loreImportButton: "In Wissensdatenbank importieren",
+    modelReady: "Wissensdatenbank-Modell: {{name}}",
+    modelReadyGeneric: "Wissensdatenbank-Modell bereit",
+    modelGeneric: "Modell",
+    modelDownloading: "{{name}} wird in Einstellungen → KI heruntergeladen",
+    modelMissing: "Kein Embedding-Modell für Wissensdatenbanken installiert. Bitte in Einstellungen → KI auswählen und herunterladen.",
+    modelMissingNamed: "„{{name}}“ ist nicht heruntergeladen. Bitte vor Import oder Suche in Einstellungen → KI herunterladen.",
+    modelMissingShort: "Zuerst ein Wissensdatenbank-Modell in Einstellungen → KI herunterladen",
+    openAiSettings: "KI-Einstellungen",
+    changeModel: "Modell ändern",
     scanImport: "Scannen & Importieren",
-    downloadingModel: "Embedding-Modell wird heruntergeladen...",
     importing: "Importiere...",
     noDatabases: "Noch keine Wissensdatenbanken. Erstelle Ordner unter <Vault>/SubjectDBs/",
     deleteConfirm: "Diese Wissensdatenbank löschen?",

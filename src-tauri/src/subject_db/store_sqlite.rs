@@ -234,23 +234,30 @@ pub fn retain_documents(
 ) -> Result<(), String> {
     let existing = {
         let mut stmt = conn
-            .prepare("SELECT doc_key FROM documents UNION SELECT DISTINCT doc_key FROM chunks")
+            .prepare(
+                "SELECT keys.doc_key, COALESCE(d.fingerprint, '')
+                 FROM (SELECT doc_key FROM documents UNION SELECT DISTINCT doc_key FROM chunks) keys
+                 LEFT JOIN documents d ON d.doc_key = keys.doc_key",
+            )
             .map_err(|e| e.to_string())?;
         let keys = stmt
-            .query_map([], |r| r.get::<_, String>(0))
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
             .map_err(|e| e.to_string())?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
         keys
     };
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    for key in existing {
-        if !seen.contains(&key) {
-            tx.execute("DELETE FROM chunks WHERE doc_key=?1", [&key])
-                .map_err(|e| e.to_string())?;
-            tx.execute("DELETE FROM documents WHERE doc_key=?1", [&key])
-                .map_err(|e| e.to_string())?;
+    for (key, fingerprint) in existing {
+        // Virtual Lore-imported documents have no PDF on disk; keep them until
+        // the user deletes them or re-imports / the embedder changes.
+        if seen.contains(&key) || fingerprint.starts_with("lore:") {
+            continue;
         }
+        tx.execute("DELETE FROM chunks WHERE doc_key=?1", [&key])
+            .map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM documents WHERE doc_key=?1", [&key])
+            .map_err(|e| e.to_string())?;
     }
     tx.commit().map_err(|e| e.to_string())
 }
@@ -474,14 +481,53 @@ pub fn dense_search(
     Ok(scored)
 }
 
-/// Keyword retrieval: FTS5 BM25.
+/// Escape a query into prefix tokens so partial German words still match.
+fn fts_prefix_tokens(query: &str) -> Vec<String> {
+    let sanitized: String = query
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == ' ' {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    sanitized
+        .split_whitespace()
+        .map(|w| format!("\"{w}\"*"))
+        .collect()
+}
+
+/// Precise keyword retrieval (AND of all prefix tokens, BM25 order).
 ///
-/// FTS5 treats adjacent terms as an implicit AND, so conversational queries
-/// ("was ist die Klasse 9") return nothing whenever any word is missing. Try
-/// the precise AND query first; only when it has no hits fall back to OR. A
-/// broad OR fallback on every query injects stopword noise into RRF (the
-/// caller requests a large candidate pool, so "fewer than top_k" is almost
-/// always true), which can outrank genuinely relevant chunks.
+/// Used alongside dense search in RRF fusion. OR-fallback hits are
+/// deliberately excluded there: benchmarks on the 260-page history textbook
+/// and the English/German exercise sheets showed OR matches inject enough
+/// noise into RRF to lower MRR (0.90 vs 0.95–0.97 for dense + precise FTS).
+pub fn fts_search_precise(
+    conn: &Connection,
+    subject: &str,
+    grade: Option<&str>,
+    topic: Option<&str>,
+    file: Option<&str>,
+    query: &str,
+    top_k: usize,
+) -> Result<Vec<ScoredRow>, String> {
+    if top_k == 0 {
+        return Ok(Vec::new());
+    }
+    let tokens = fts_prefix_tokens(query);
+    if tokens.is_empty() {
+        return Ok(Vec::new());
+    }
+    let and_query = tokens.join(" ");
+    run_fts_match(conn, subject, grade, topic, file, &and_query, top_k)
+}
+
+/// Keyword-only retrieval: FTS5 BM25 with an OR fallback when the precise AND
+/// query has no hits (retained for tests and standalone keyword search).
+#[cfg(test)]
 pub fn fts_search(
     conn: &Connection,
     subject: &str,
@@ -494,32 +540,15 @@ pub fn fts_search(
     if top_k == 0 {
         return Ok(Vec::new());
     }
-
-    // Escape query into prefix terms so partial German words still match.
-    let sanitized: String = query
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c == ' ' {
-                c
-            } else {
-                ' '
-            }
-        })
-        .collect();
-    let tokens: Vec<String> = sanitized
-        .split_whitespace()
-        .map(|w| format!("\"{w}\"*"))
-        .collect();
+    let tokens = fts_prefix_tokens(query);
     if tokens.is_empty() {
         return Ok(Vec::new());
     }
-
     let and_query = tokens.join(" ");
     let results = run_fts_match(conn, subject, grade, topic, file, &and_query, top_k)?;
     if !results.is_empty() || tokens.len() == 1 {
         return Ok(results);
     }
-
     let or_query = tokens.join(" OR ");
     run_fts_match(conn, subject, grade, topic, file, &or_query, top_k)
 }
@@ -612,6 +641,7 @@ pub fn fuse(dense: Vec<ScoredRow>, fts: Vec<ScoredRow>, top_k: usize) -> Vec<Sco
 // ---- embedder identity marker (re-index detection) ----
 
 const META_EMBEDDER_ID: &str = "embedder_id";
+const META_CHUNKER_VERSION: &str = "chunker_version";
 
 pub fn get_meta(conn: &Connection, key: &str) -> Result<Option<String>, String> {
     use rusqlite::OptionalExtension;
@@ -628,9 +658,16 @@ fn chunk_total(conn: &Connection) -> Result<i64, String> {
 }
 
 /// Clear the whole index when it was built with a different embedding model
-/// (vectors from different models are not comparable). Returns true if reset.
-pub fn reset_if_embedder_changed(conn: &Connection, embedder_id: &str) -> Result<bool, String> {
-    if get_meta(conn, META_EMBEDDER_ID)?.as_deref() == Some(embedder_id) {
+/// or chunker version (different model vectors are not comparable; old chunks
+/// should be rebuilt with the current chunking). Returns true if reset.
+pub fn reset_if_index_outdated(
+    conn: &Connection,
+    embedder_id: &str,
+    chunker_version: &str,
+) -> Result<bool, String> {
+    let same_embedder = get_meta(conn, META_EMBEDDER_ID)?.as_deref() == Some(embedder_id);
+    let same_chunker = get_meta(conn, META_CHUNKER_VERSION)?.as_deref() == Some(chunker_version);
+    if same_embedder && same_chunker {
         return Ok(false);
     }
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
@@ -640,12 +677,17 @@ pub fn reset_if_embedder_changed(conn: &Connection, embedder_id: &str) -> Result
         tx.execute("DELETE FROM chunks", [])
             .map_err(|e| e.to_string())?;
     }
-    tx.execute(
-        "INSERT INTO meta(key, value) VALUES(?1, ?2)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![META_EMBEDDER_ID, embedder_id],
-    )
-    .map_err(|e| e.to_string())?;
+    for (key, value) in [
+        (META_EMBEDDER_ID, embedder_id),
+        (META_CHUNKER_VERSION, chunker_version),
+    ] {
+        tx.execute(
+            "INSERT INTO meta(key, value) VALUES(?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )
+        .map_err(|e| e.to_string())?;
+    }
     tx.commit().map_err(|e| e.to_string())?;
     Ok(true)
 }
@@ -896,11 +938,56 @@ mod tests {
     }
 
     #[test]
-    fn embedding_model_changes_clear_fingerprints_too() {
+    fn retain_documents_keeps_foreign_pdf_rows_seen_and_lore_virtual_docs() {
         let (_dir, conn) = fixture();
-        reset_if_embedder_changed(&conn, "model-one").unwrap();
+        insert(&conn, "Grammar", "kept.pdf", "keptvocabulary", "hash-one");
+        // An ordinary on-disk PDF missing from the scan is pruned.
+        insert(&conn, "Grammar", "gone.pdf", "gonevocabulary", "hash-two");
+        // A Lore-imported virtual document (no PDF on disk) survives scan retention.
+        replace_document(
+            &conn,
+            "English",
+            "9",
+            "Grammar",
+            "book.lore",
+            &[("lore text".into(), 1, "de".into(), vec![1.0, 0.0])],
+            "lore:demo:abc123",
+        )
+        .unwrap();
+        let kept = document_key("English", "9", "Grammar", "kept.pdf");
+        retain_documents(&conn, &std::collections::HashSet::from([kept.clone()])).unwrap();
+        assert!(document_unchanged(&conn, &kept, "hash-one").unwrap());
+        assert!(!document_unchanged(
+            &conn,
+            &document_key("English", "9", "Grammar", "gone.pdf"),
+            "hash-two"
+        )
+        .unwrap());
+        let lore_key = document_key("English", "9", "Grammar", "book.lore");
+        assert!(document_unchanged(&conn, &lore_key, "lore:demo:abc123").unwrap());
+        assert_eq!(chunk_total(&conn).unwrap(), 2);
+    }
+
+    #[test]
+    fn embedding_model_or_chunker_changes_clear_fingerprints_too() {
+        let (_dir, conn) = fixture();
+        assert!(reset_if_index_outdated(&conn, "model-one", "chunker-v1").unwrap());
         insert(&conn, "Grammar", "lesson.pdf", "grammar", "hash-one");
-        assert!(reset_if_embedder_changed(&conn, "model-two").unwrap());
+        // Same embedder + chunker keeps the index and fingerprints.
+        assert!(!reset_if_index_outdated(&conn, "model-one", "chunker-v1").unwrap());
+        assert_eq!(chunk_total(&conn).unwrap(), 1);
+        // A new embedder clears everything.
+        assert!(reset_if_index_outdated(&conn, "model-two", "chunker-v1").unwrap());
+        assert_eq!(chunk_total(&conn).unwrap(), 0);
+        assert!(!document_unchanged(
+            &conn,
+            &document_key("English", "9", "Grammar", "lesson.pdf"),
+            "hash-one"
+        )
+        .unwrap());
+        // A new chunker version alone also clears everything.
+        insert(&conn, "Grammar", "lesson.pdf", "grammar", "hash-one");
+        assert!(reset_if_index_outdated(&conn, "model-two", "chunker-v2").unwrap());
         assert_eq!(chunk_total(&conn).unwrap(), 0);
         assert!(!document_unchanged(
             &conn,
@@ -961,6 +1048,25 @@ mod tests {
             10,
         )
         .unwrap();
+        // Fusion uses precise AND-only hits so OR-fallback stopword matches
+        // cannot dilute dense rankings in RRF.
+        assert!(fts_search_precise(
+            &conn,
+            "English",
+            None,
+            None,
+            None,
+            "was ist die Klasse 9",
+            10
+        )
+        .unwrap()
+        .is_empty());
+        assert_eq!(
+            fts_search_precise(&conn, "English", None, None, None, "Klasse 9", 10)
+                .unwrap()
+                .len(),
+            1
+        );
         assert!(!conversational.is_empty());
         assert!(conversational
             .iter()

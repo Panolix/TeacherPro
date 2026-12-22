@@ -164,6 +164,12 @@ describe("aiSlice reducers", () => {
     store.getState().setAiRagRerankEnabled(true);
     expect(store.getState().aiRagRerankEnabled).toBe(true);
 
+    expect(store.getState().aiRagEmbedderId).toBe("granite-embedding-311m-multilingual-r2-q8");
+    store.getState().setAiRagEmbedderId("bge-m3-int8");
+    expect(store.getState().aiRagEmbedderId).toBe("bge-m3-int8");
+    store.getState().setAiRagEmbedderId(null);
+    expect(store.getState().aiRagEmbedderId).toBeNull();
+
     store.getState().setActiveChatDb("History");
     store.getState().setActiveChatGrade("9a");
     store.getState().setActiveChatTopic("Rome");

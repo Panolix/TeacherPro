@@ -1,0 +1,372 @@
+//! Read Lore book output directories for importing into a SubjectDB.
+//!
+//! Expected files in `<book_dir>`:
+//! - `book.json` (metadata: slug/title/subject/grades/language/grades...)
+//! - `chunks.jsonl` (or `units.jsonl` in newer Lore pipelines), one JSON
+//!   object per line with at least `text` and optionally `pages` /
+//!   `printed_pages` / `kind` / `exercise_label`.
+//!
+//! Lore embeddings (Qwen3-Embedding 4B, 2560-dim) are never imported here;
+//! TeacherPro splits oversized units with its own chunker and re-embeds
+//! everything with the currently selected knowledge-base embedding model.
+
+use serde::Serialize;
+use serde_json::Value;
+use std::path::Path;
+
+use super::chunk;
+
+const MAX_BOOK_JSON_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_UNITS_FILE_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_UNITS: usize = 50_000;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoreBookPreview {
+    pub slug: String,
+    pub title: String,
+    pub subject: String,
+    pub language: Option<String>,
+    pub grades: Vec<String>,
+    pub page_count: Option<u64>,
+    pub unit_count: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct LoreUnit {
+    pub text: String,
+    pub page: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct LoreBook {
+    pub preview: LoreBookPreview,
+    pub source_sha256: Option<String>,
+    pub updated_at: Option<String>,
+    pub units: Vec<LoreUnit>,
+}
+
+#[derive(Clone)]
+struct BookJson {
+    slug: Option<String>,
+    title: Option<String>,
+    subject: Option<String>,
+    language: Option<String>,
+    grades: Vec<String>,
+    page_count: Option<u64>,
+    source_sha256: Option<String>,
+    updated_at: Option<String>,
+    counts_chunks: Option<usize>,
+}
+
+fn value_to_string(value: Option<&Value>) -> Option<String> {
+    match value? {
+        Value::String(s) => {
+            let trimmed = s.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        }
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn parse_book_json(book_dir: &Path) -> Result<BookJson, String> {
+    let path = book_dir.join("book.json");
+    let metadata = std::fs::metadata(&path)
+        .map_err(|e| format!("Lore book.json not found: {e}"))?;
+    if metadata.len() > MAX_BOOK_JSON_BYTES {
+        return Err("Lore book.json is too large.".to_string());
+    }
+    let raw = std::fs::read_to_string(&path).map_err(|e| format!("Failed to read book.json: {e}"))?;
+    let value: Value = serde_json::from_str(&raw).map_err(|e| format!("Invalid book.json: {e}"))?;
+    let obj = value
+        .as_object()
+        .ok_or_else(|| "Invalid book.json: expected a JSON object.".to_string())?;
+
+    let mut grades: Vec<String> = Vec::new();
+    if let Some(Value::Array(items)) = obj.get("grades") {
+        for item in items {
+            if let Some(text) = value_to_string(Some(item)) {
+                if !grades.contains(&text) {
+                    grades.push(text);
+                }
+            }
+        }
+    }
+    if grades.is_empty() {
+        if let Some(grade) = value_to_string(obj.get("grade")) {
+            grades.push(grade);
+        }
+    }
+    // Grades like ["9", "10"] are shown as "9-10" in folder suggestions.
+    if grades.len() > 2 {
+        grades.truncate(2);
+    }
+
+    let counts_chunks = obj
+        .get("counts")
+        .and_then(|c| c.get("chunks"))
+        .and_then(|c| c.as_u64())
+        .map(|c| c as usize);
+
+    Ok(BookJson {
+        slug: value_to_string(obj.get("slug")),
+        title: value_to_string(obj.get("title")),
+        subject: value_to_string(obj.get("subject")),
+        language: value_to_string(obj.get("language")),
+        grades,
+        page_count: obj.get("page_count").and_then(|v| v.as_u64()),
+        source_sha256: value_to_string(obj.get("source_sha256")),
+        updated_at: value_to_string(obj.get("updated_at")),
+        counts_chunks,
+    })
+}
+
+fn units_file_path(book_dir: &Path) -> Option<std::path::PathBuf> {
+    for name in ["chunks.jsonl", "units.jsonl"] {
+        let path = book_dir.join(name);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    None
+}
+
+fn count_non_empty_lines(path: &Path) -> Result<usize, String> {
+    let metadata = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    if metadata.len() > MAX_UNITS_FILE_BYTES {
+        return Err("Lore units file is too large (limit 128 MB).".to_string());
+    }
+    let raw = std::fs::read_to_string(path).map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
+    Ok(raw.lines().filter(|line| !line.trim().is_empty()).count())
+}
+
+/// Parse the first positive integer in `pages`, `printed_pages`, or similar
+/// fields ("31-32" → 31, 12 → 12, [3, 4] → 3).
+fn first_page_value(value: &Value) -> Option<u32> {
+    match value {
+        Value::Number(n) => n
+            .as_u64()
+            .filter(|p| *p > 0 && *p <= u32::MAX as u64)
+            .map(|p| p as u32),
+        Value::String(text) => {
+            let digits: String = text
+                .chars()
+                .skip_while(|c| !c.is_ascii_digit())
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            digits.parse::<u32>().ok().filter(|p| *p > 0)
+        }
+        Value::Array(items) => items.iter().find_map(first_page_value),
+        _ => None,
+    }
+}
+
+fn unit_page(obj: &serde_json::Map<String, Value>) -> u32 {
+    obj.get("pages")
+        .and_then(first_page_value)
+        .or_else(|| obj.get("printed_pages").and_then(first_page_value))
+        .or_else(|| obj.get("page").and_then(first_page_value))
+        .unwrap_or(1)
+}
+
+fn load_units_file(path: &Path) -> Result<Vec<LoreUnit>, String> {
+    let metadata = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    if metadata.len() > MAX_UNITS_FILE_BYTES {
+        return Err("Lore units file is too large (limit 128 MB).".to_string());
+    }
+    let raw = std::fs::read_to_string(path).map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
+    let mut units = Vec::new();
+    for (line_no, line) in raw.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if units.len() >= MAX_UNITS {
+            return Err(format!("Lore book has more than {MAX_UNITS} units."));
+        }
+        let value: Value = serde_json::from_str(line)
+            .map_err(|e| format!("Invalid JSON in {} line {}: {e}", path.display(), line_no + 1))?;
+        let Some(obj) = value.as_object() else {
+            continue;
+        };
+        let text = obj
+            .get("text")
+            .and_then(|t| t.as_str())
+            .map(str::trim)
+            .unwrap_or("");
+        if text.is_empty() {
+            continue;
+        }
+        units.push(LoreUnit {
+            text: text.to_string(),
+            page: unit_page(obj),
+        });
+    }
+    Ok(units)
+}
+
+/// Lightweight metadata preview used by the import dialog (does not parse all
+/// unit text beyond counting lines).
+pub fn preview_book(book_dir: &Path) -> Result<LoreBookPreview, String> {
+    if !book_dir.is_dir() {
+        return Err("Lore book folder not found.".to_string());
+    }
+    let book = parse_book_json(book_dir)?;
+    let units_path = units_file_path(book_dir)
+        .ok_or_else(|| "No chunks.jsonl or units.jsonl found in this folder.".to_string())?;
+    let unit_count = book
+        .counts_chunks
+        .unwrap_or(count_non_empty_lines(&units_path)?);
+    Ok(build_preview(book_dir, book, unit_count))
+}
+
+fn build_preview(book_dir: &Path, book: BookJson, unit_count: usize) -> LoreBookPreview {
+    let folder_slug = book_dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("lore-book")
+        .to_string();
+    let slug = book.slug.unwrap_or_else(|| folder_slug.clone());
+    let title = book
+        .title
+        .clone()
+        .or_else(|| book.subject.clone())
+        .unwrap_or_else(|| slug.clone());
+    let subject = book
+        .subject
+        .clone()
+        .unwrap_or_else(|| title.clone());
+    LoreBookPreview {
+        slug,
+        title,
+        subject,
+        language: book.language,
+        grades: book.grades,
+        page_count: book.page_count,
+        unit_count,
+    }
+}
+
+/// Parse book metadata + all units.
+pub fn read_book(book_dir: &Path) -> Result<LoreBook, String> {
+    if !book_dir.is_dir() {
+        return Err("Lore book folder not found.".to_string());
+    }
+    let book = parse_book_json(book_dir)?;
+    let units_path = units_file_path(book_dir)
+        .ok_or_else(|| "No chunks.jsonl or units.jsonl found in this folder.".to_string())?;
+    let units = load_units_file(&units_path)?;
+    let preview = build_preview(book_dir, book.clone(), units.len());
+    Ok(LoreBook {
+        preview,
+        source_sha256: book.source_sha256,
+        updated_at: book.updated_at,
+        units,
+    })
+}
+
+/// Split Lore units with TeacherPro's own chunker (oversized explanation
+/// units get sub-chunks on the same page so embeddings stay within the
+/// model's effective context). Returns `(text, page)` pairs.
+pub fn chunk_units(units: &[LoreUnit]) -> Vec<(String, u32)> {
+    let mut out = Vec::new();
+    for unit in units {
+        for piece in chunk::split_text(&unit.text) {
+            out.push((piece, unit.page));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_fixture(dir: &Path) {
+        std::fs::write(
+            dir.join("book.json"),
+            r#"{
+              "slug": "demo-book",
+              "title": "Demo Book",
+              "subject": "History",
+              "language": "de",
+              "grades": [9, 10],
+              "page_count": 12,
+              "source_sha256": "abc123",
+              "updated_at": "2026-01-01T00:00:00Z",
+              "counts": {"chunks": 3}
+            }"#,
+        )
+        .unwrap();
+        let long_text = "Satz eins. ".repeat(120);
+        let lines = [
+            serde_json::json!({"text": "Kurzer Absatz über die Mauer.", "pages": "31-32", "kind": "explanation"}),
+            serde_json::json!({"text": long_text, "pages": 7, "printed_pages": "5", "kind": "exercise", "exercise_label": "1.2"}),
+            serde_json::json!({"text": "   ", "pages": "9"}),
+            serde_json::json!({"text": "Nur printed pages vorhanden.", "pages": null, "printed_pages": "12"}),
+        ]
+        .iter()
+        .map(|v| v.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+        std::fs::write(dir.join("chunks.jsonl"), lines).unwrap();
+    }
+
+    #[test]
+    fn preview_reads_metadata_and_counts_units() {
+        let dir = tempfile::tempdir().unwrap();
+        write_fixture(dir.path());
+        let preview = preview_book(dir.path()).unwrap();
+        assert_eq!(preview.slug, "demo-book");
+        assert_eq!(preview.title, "Demo Book");
+        assert_eq!(preview.subject, "History");
+        assert_eq!(preview.grades, vec!["9", "10"]);
+        assert_eq!(preview.page_count, Some(12));
+        // book.json counts.chunks takes precedence for the preview.
+        assert_eq!(preview.unit_count, 3);
+    }
+
+    #[test]
+    fn read_book_skips_blank_text_and_parses_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        write_fixture(dir.path());
+        let book = read_book(dir.path()).unwrap();
+        assert_eq!(book.units.len(), 3);
+        assert_eq!(book.units[0].page, 31);
+        assert_eq!(book.units[1].page, 7);
+        assert_eq!(book.units[2].page, 12);
+        assert_eq!(book.source_sha256.as_deref(), Some("abc123"));
+    }
+
+    #[test]
+    fn chunk_units_splits_long_units_and_keeps_page() {
+        let dir = tempfile::tempdir().unwrap();
+        write_fixture(dir.path());
+        let book = read_book(dir.path()).unwrap();
+        let chunks = chunk_units(&book.units);
+        assert!(chunks.len() > book.units.len());
+        let long_chunks: Vec<_> = chunks.iter().filter(|(_, page)| *page == 7).collect();
+        assert!(long_chunks.len() >= 2);
+        assert!(long_chunks.iter().all(|(text, _)| text.len() <= 1100));
+        assert!(chunks.iter().any(|(text, page)| text.contains("Mauer") && *page == 31));
+        assert!(chunks.iter().any(|(text, page)| text.contains("printed pages") && *page == 12));
+    }
+
+    #[test]
+    fn supports_units_jsonl_fallback_and_rejects_missing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("book.json"), r#"{"title": "T"}"#).unwrap();
+        assert!(preview_book(dir.path()).is_err());
+        std::fs::write(
+            dir.path().join("units.jsonl"),
+            "{\"text\":\"Ein Unit-Text aus neuerem Format.\",\"pages\":\"4\"}\n",
+        )
+        .unwrap();
+        let preview = preview_book(dir.path()).unwrap();
+        assert_eq!(preview.unit_count, 1);
+        assert_eq!(preview.title, "T");
+        let book = read_book(dir.path()).unwrap();
+        assert_eq!(book.units[0].page, 4);
+    }
+}

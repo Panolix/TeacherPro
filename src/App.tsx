@@ -51,6 +51,7 @@ function App() {
   const accentColor = useAppStore((state) => state.accentColor);
   const language = useAppStore((state) => state.language);
   const aiV3ChatModelId = useAppStore((state) => state.aiV3ChatModelId);
+  const aiRagEmbedderId = useAppStore((state) => state.aiRagEmbedderId);
   const activeFilePath = useAppStore((state) => state.activeFilePath);
   const documentSaveState = useAppStore((state) => state.documentSaveState);
 
@@ -85,6 +86,16 @@ function App() {
       },
     );
   }, [aiV3ChatModelId]);
+
+  // Keep the backend's selected knowledge-base embedder in sync with the
+  // device-local UI setting. Downloads are explicit and happen in Settings → AI.
+  useEffect(() => {
+    void invoke("ai_set_embedder_model", { embedderId: aiRagEmbedderId ?? null }).catch(
+      (err) => {
+        console.error("Failed to sync selected knowledge-base embedder:", err);
+      },
+    );
+  }, [aiRagEmbedderId]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-tp-theme", "dark");

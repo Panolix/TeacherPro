@@ -31,15 +31,29 @@ export default defineConfig(async () => ({
     },
   },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         // Keep the heavy, independently-versioned vendors out of the entry
         // chunk. The editor/mindmap chunks also pull these in, but a named
         // vendor chunk lets the browser cache them across app releases.
-        manualChunks: {
-          "vendor-flow": ["@xyflow/react"],
-          "vendor-pdf": ["jspdf", "html-to-image"],
-          "vendor-icons": ["lucide-react"],
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-flow",
+              test: /node_modules[\\/]@xyflow[\\/](react|system)/,
+              priority: 20,
+            },
+            {
+              name: "vendor-pdf",
+              test: /node_modules[\\/](jspdf|html-to-image)/,
+              priority: 20,
+            },
+            {
+              name: "vendor-icons",
+              test: /node_modules[\\/]lucide-react/,
+              priority: 20,
+            },
+          ],
         },
       },
     },

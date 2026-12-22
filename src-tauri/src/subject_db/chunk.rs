@@ -2,20 +2,19 @@ use super::pdf::PageText;
 use super::Chunk;
 use super::FolderMeta;
 
-const CHUNK_SIZE: usize = 500; // target characters per chunk
-const CHUNK_OVERLAP: usize = 100; // overlap between consecutive chunks (in chars)
+const CHUNK_SIZE: usize = 1000; // target characters per chunk
+const CHUNK_OVERLAP: usize = 150; // overlap between consecutive chunks (in chars)
+
+/// Stored in the SubjectDB `meta` table; bumping it forces a one-time
+/// re-index on the next Scan & Import (see `reset_if_index_outdated`).
+pub const CHUNKER_VERSION: &str = "chars-1000-150-v1";
 
 /// Split pages into chunks, each tagged with folder metadata.
 pub fn chunk_pages(pages: &[PageText], meta: &FolderMeta, source_file: &str) -> Vec<Chunk> {
     let mut chunks: Vec<Chunk> = Vec::new();
 
     for page in pages {
-        let page_chunks = chunk_text(&page.text, CHUNK_SIZE, CHUNK_OVERLAP);
-        for text in page_chunks {
-            let text = text.trim().to_string();
-            if text.len() < 20 {
-                continue;
-            }
+        for text in split_text(&page.text) {
             let language = detect_language(&text);
             chunks.push(Chunk {
                 id: uuid::Uuid::new_v4().to_string(),
@@ -33,9 +32,19 @@ pub fn chunk_pages(pages: &[PageText], meta: &FolderMeta, source_file: &str) -> 
     chunks
 }
 
+/// Split one text block into trimmed, non-trivial chunks using the shared
+/// knowledge-base chunker (also used when importing Lore units).
+pub fn split_text(text: &str) -> Vec<String> {
+    chunk_text(text, CHUNK_SIZE, CHUNK_OVERLAP)
+        .into_iter()
+        .map(|chunk| chunk.trim().to_string())
+        .filter(|chunk| chunk.len() >= 20)
+        .collect()
+}
+
 /// Detect the chunk language (ISO 639-3 code). Defaults to German when the
 /// text is too short/ambiguous for reliable detection (app default locale).
-fn detect_language(text: &str) -> String {
+pub(crate) fn detect_language(text: &str) -> String {
     whatlang::detect(text)
         .map(|info| info.lang().code().to_string())
         .unwrap_or_else(|| "deu".to_string())
