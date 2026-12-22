@@ -2,9 +2,9 @@
 
 Use this checklist on the Windows machine with the NVIDIA GPU. It covers both the Windows-specific build checks and the regression checks for the v1.1.4 dependency upgrades.
 
-- **Commit:** `614e943` (`main`, tag `v1.1.4`)
-- **Release workflow:** GitHub Actions run `51039212819`
-- **Installer:** `TeacherPro-1.1.4-windows-x64-setup.exe` on the `v1.1.4` GitHub release (unsigned, x64; SmartScreen may warn)
+- **Commit:** `614e943` (`main`, tag `v1.1.4`); handoff doc committed at `4a3d668`
+- **Release workflow:** GitHub Actions run `51039212819` — **all builds succeeded** (Windows NSIS, macOS DMG, Linux `.deb`); release published 2026-12-22
+- **Installer:** `TeacherPro-1.1.4-windows-x64-setup.exe` (~332 MB) at <https://github.com/Panolix/TeacherPro/releases/tag/v1.1.4> (unsigned, x64; SmartScreen may warn)
 - **Source:** `git pull` on `main`, then `npm install`
 - **Data folder on Windows:** `%APPDATA%\com.pano.teacherpro\`
   - `teacherpro-settings.json` (vault path + `uiSettings.aiRagEmbedderId`)
