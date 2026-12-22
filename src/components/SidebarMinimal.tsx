@@ -12,7 +12,6 @@ import {
   Trash2,
   Move,
   Plus,
-  RotateCcw,
 } from "lucide-react";
 import { Eye, ExternalLink, FolderOpen as FolderRevealIcon } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
@@ -24,13 +23,11 @@ import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 import { MiniCalendar } from "./MiniCalendar";
 import { SettingsModal } from "./SettingsModal";
-import { Dialog } from "./ui/Dialog";
 import { Button } from "./ui/Button";
 import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 import { useContextMenu } from "./useContextMenu";
 import { MaterialPreviewModal } from "./MaterialPreviewModal";
 import { VaultItemPreviewModal } from "./VaultItemPreviewModal";
-import { stripTrashEntryName, type TrashSection } from "../utils/trash";
 import { isValidVaultEntryName } from "../utils/lessonFileName";
 import { FolderIcon, LessonIcon, MindmapIcon } from "./sidebar/SidebarIcons";
 import {
@@ -46,6 +43,8 @@ import { SidebarRail } from "./sidebar/SidebarRail";
 import { SidebarSearchPanel } from "./sidebar/SidebarSearchPanel";
 import { SidebarRecentPanel } from "./sidebar/SidebarRecentPanel";
 import { SidebarTrashPanel } from "./sidebar/SidebarTrashPanel";
+import { SidebarTrashNode } from "./sidebar/SidebarTrashNode";
+import { SidebarDialogs } from "./sidebar/SidebarDialogs";
 
 export function SidebarMinimal() {
   const {
@@ -912,188 +911,24 @@ export function SidebarMinimal() {
     );
   };
 
-  // Recursive render of trash entries with inline restore/delete buttons
-  // Note: entry.relativePath already includes the top-level section name
-  // (e.g. "Lesson Plans/file.json"), so we DO NOT prefix it again.
-  const renderTrashNode = (entry: MaterialEntry, depth: number, sectionPrefix: string): ReactNode => {
-    const key = `trash:${entry.relativePath}`;
-    const fullPath = entry.relativePath;
-    const trashSection = sectionPrefix as TrashSection;
-    const displayName = stripTrashEntryName(entry.name, trashSection);
-    // Restore/permanent-delete apply only to top-level trashed entries; nested
-    // children are handled by deleting/restoring their top-level folder.
-    const isTopLevel = depth === 0;
-    if (entry.isDirectory) {
-      const isExpanded = !!expandedTrashSections[key];
-      return (
-        <li key={key}>
-          <div
-            className="tp-tree-row group w-full flex items-center gap-1.5 px-2 py-1.5 cursor-pointer"
-            style={{ paddingLeft: `${8 + depth * 12}px` }}
-            onClick={() =>
-              setExpandedTrashSections((prev) => ({ ...prev, [key]: !prev[key] }))
-            }
-            onContextMenu={(e) => {
-              if (!isTopLevel) return;
-              ctxMenu.open(e, [
-                {
-                  label: t('sidebar.contextMenu.restore'),
-                  icon: <RotateCcw className="w-4 h-4" />,
-                  onClick: () => restoreTrashEntry(fullPath, true),
-                },
-                { type: "divider" },
-                {
-                  label: t('sidebar.contextMenu.deletePermanently'),
-                  icon: <Trash2 className="w-4 h-4" />,
-                  danger: true,
-                  onClick: async () => {
-                    if (await confirmPermanentDelete(fullPath)) {
-                      await permanentlyDeleteTrashEntry(fullPath, true);
-                    }
-                  },
-                },
-              ]);
-            }}
-          >
-            <ChevronRight
-              className={`w-3.5 h-3.5 shrink-0 transition-transform ${isExpanded ? "rotate-90" : ""}`}
-            />
-            <FolderIcon expanded={isExpanded} />
-            <span className="truncate font-medium flex-1">{displayName}</span>
-            {isTopLevel && (
-              <>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    restoreTrashEntry(fullPath, true);
-                  }}
-                  title={t('sidebar.contextMenu.restore')}
-                  className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-emerald-400 hover:bg-emerald-400/10 transition-all"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={async (e) => {
-                    e.stopPropagation();
-                    if (await confirmPermanentDelete(fullPath)) {
-                      await permanentlyDeleteTrashEntry(fullPath, true);
-                    }
-                  }}
-                  title={t('sidebar.contextMenu.deletePermanently')}
-                  className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-400/10 transition-all"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </>
-            )}
-            <span className="text-[11px] text-[var(--tp-t-4)] ml-1">{entry.children.length}</span>
-          </div>
-          {isExpanded && entry.children.length > 0 && (
-            <ul className="space-y-0.5">
-              {entry.children.map((child) => renderTrashNode(child, depth + 1, sectionPrefix))}
-            </ul>
-          )}
-        </li>
-      );
-    }
-    const isTrashLesson = sectionPrefix === "Lesson Plans";
-    const isTrashJson = entry.name.toLowerCase().endsWith(".json");
-    return (
-      <li key={key}>
-        <div
-          className="tp-tree-row group w-full flex items-center gap-1.5 px-2 py-1.5 truncate cursor-pointer"
-          style={{ paddingLeft: `${8 + depth * 12 + 14}px` }}
-          onClick={() => {
-            if (isTrashJson) {
-              setVaultPreview({
-                type: isTrashLesson ? "lesson" : "mindmap",
-                relativePath: fullPath,
-                rootFolder: "Trash",
-                displayName,
-              });
-            } else {
-              openMaterialPreview(fullPath, "Trash", displayName);
-            }
-          }}
-          onContextMenu={(e) => {
-            const entries: ContextMenuEntry[] = [];
-            if (isTopLevel) {
-              entries.push({
-                label: t('sidebar.contextMenu.restore'),
-                icon: <RotateCcw className="w-4 h-4" />,
-                onClick: () => restoreTrashEntry(fullPath, false),
-              });
-            }
-            if (isTrashJson) {
-              entries.push({
-                label: t('sidebar.contextMenu.previewTrash'),
-                icon: <Eye className="w-4 h-4" />,
-                onClick: () => {
-                  setVaultPreview({
-                    type: isTrashLesson ? "lesson" : "mindmap",
-                    relativePath: fullPath,
-                    rootFolder: "Trash",
-                    displayName,
-                  });
-                },
-              });
-            }
-            if (isTopLevel) {
-              entries.push(
-                { type: "divider" },
-                {
-                  label: t('sidebar.contextMenu.deletePermanently'),
-                  icon: <Trash2 className="w-4 h-4" />,
-                  danger: true,
-                  onClick: async () => {
-                    if (await confirmPermanentDelete(fullPath)) {
-                      await permanentlyDeleteTrashEntry(fullPath, false);
-                    }
-                  },
-                },
-              );
-            }
-            if (entries.length > 0) {
-              ctxMenu.open(e, entries);
-            }
-          }}
-        >
-          {entry.name.toLowerCase().endsWith(".json") ? (
-            sectionPrefix === "Mindmaps" ? <MindmapIcon /> : <LessonIcon />
-          ) : (
-            <FileText className="w-4 h-4 shrink-0 text-[var(--tp-t-3)]" />
-          )}
-          <span className="truncate flex-1">{displayName.replace(/\.json$/i, "")}</span>
-          {isTopLevel && (
-            <>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  restoreTrashEntry(fullPath, false);
-                }}
-                title={t('sidebar.contextMenu.restore')}
-                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-emerald-400 hover:bg-emerald-400/10 transition-all"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={async (e) => {
-                  e.stopPropagation();
-                  if (await confirmPermanentDelete(fullPath)) {
-                    await permanentlyDeleteTrashEntry(fullPath, false);
-                  }
-                }}
-                title={t('sidebar.contextMenu.deletePermanently')}
-                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-400/10 transition-all"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </>
-          )}
-        </div>
-      </li>
-    );
-  };
+  const renderTrashNode = (entry: MaterialEntry, depth: number, sectionPrefix: string): ReactNode => (
+    <SidebarTrashNode
+      key={`trash:${entry.relativePath}`}
+      entry={entry}
+      depth={depth}
+      sectionPrefix={sectionPrefix}
+      expandedTrashSections={expandedTrashSections}
+      onToggleExpanded={(key) =>
+        setExpandedTrashSections((prev) => ({ ...prev, [key]: !prev[key] }))
+      }
+      onOpenContextMenu={ctxMenu.open}
+      onRestore={restoreTrashEntry}
+      onConfirmPermanentDelete={confirmPermanentDelete}
+      onPermanentlyDelete={permanentlyDeleteTrashEntry}
+      onOpenVaultPreview={setVaultPreview}
+      onOpenMaterialPreview={openMaterialPreview}
+    />
+  );
 
   const trashTotalCount = useMemo(() => {
     const count = (entries: MaterialEntry[]): number =>
@@ -1379,101 +1214,19 @@ export function SidebarMinimal() {
         />
       )}
 
-      {/* Rename Modal */}
-      <Dialog
-        open={!!renameModal}
-        onClose={() => setRenameModal(null)}
-        title={
-          renameModal
-            ? t(
-                renameModal.isDirectory
-                  ? "sidebar.renameDialog.folderTitle"
-                  : "sidebar.renameDialog.fileTitle",
-              )
-            : ""
-        }
-        description={
-          renameModal
-            ? t("sidebar.renameDialog.currentName", {
-                name: renameModal.currentName,
-              })
-            : undefined
-        }
-        footer={
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setRenameModal(null)}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={submitRename}
-              disabled={!renameInput.trim()}
-            >
-              {t("common.rename")}
-            </Button>
-          </>
-        }
-      >
-        <input
-          data-autofocus
-          type="text"
-          value={renameInput}
-          onChange={(e) => setRenameInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") submitRename();
-          }}
-          placeholder={t("sidebar.renameDialog.newNamePlaceholder")}
-          className="tp-input"
-        />
-      </Dialog>
-
-      {/* New Folder Modal (Tauri webview blocks window.prompt) */}
-      <Dialog
-        open={newFolderModalOpen}
-        onClose={() => setNewFolderModalOpen(false)}
-        title={t("sidebar.createFolderDialog.title")}
-        description={
-          selectedSub
-            ? t("sidebar.createFolderDialog.inside", { name: selectedSub })
-            : t("sidebar.createFolderDialog.atVaultRoot")
-        }
-        footer={
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setNewFolderModalOpen(false)}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={submitNewFolder}
-              disabled={!newFolderName.trim()}
-            >
-              {t("common.create")}
-            </Button>
-          </>
-        }
-      >
-        <input
-          data-autofocus
-          type="text"
-          value={newFolderName}
-          onChange={(e) => setNewFolderName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") submitNewFolder();
-          }}
-          placeholder={t("sidebar.createFolderDialog.folderNamePlaceholder")}
-          className="tp-input"
-        />
-      </Dialog>
+      <SidebarDialogs
+        renameModal={renameModal}
+        renameInput={renameInput}
+        onRenameInputChange={setRenameInput}
+        onCloseRename={() => setRenameModal(null)}
+        onSubmitRename={submitRename}
+        newFolderModalOpen={newFolderModalOpen}
+        selectedSub={selectedSub}
+        newFolderName={newFolderName}
+        onNewFolderNameChange={setNewFolderName}
+        onCloseNewFolder={() => setNewFolderModalOpen(false)}
+        onSubmitNewFolder={submitNewFolder}
+      />
     </>
   );
 }
