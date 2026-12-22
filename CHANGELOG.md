@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.2] - 2026-12-22
+
+### Added
+- **Qwen4 35B A3B (XL):** added `qwen4-35b-a3b`, a compact single-file 23.3 GB IQ2 GGUF (`Qwen4-35B-A3B-AD-IQ2-NoMTP.gguf`) with SHA-256 verification, 64K context, thinking support and a lazy-loaded 20B n-gram table.
+- **Lazy PLE engine flags:** Qwen4 runs with `--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU` so its n-gram table streams from SSD instead of occupying unified memory or Metal VRAM; context budgeting subtracts the lazy bytes.
+
+### Changed
+- **AI model list ordering:** the AI Features list and both routing dropdowns now pin the hardware-recommended model first, then order Lite → Balanced → Pro → XL → Workstation → EU with smaller files first inside each tier; tier labels are capitalised.
+- Updated AI catalog verification date and model status documentation.
+- Bumped application version to 1.1.2.
+
 ## [1.1.1] - 2026-12-22
 
 ### Added

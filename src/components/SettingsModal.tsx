@@ -26,6 +26,7 @@ import { SubjectDbManager } from "./SubjectDbManager";
 import { Button } from "./ui/Button";
 import { TRANSLATE_LANGUAGES } from "../utils/translateLanguages";
 import { useModalFocusTrap } from "./ui/useModalFocusTrap";
+import { formatModelTier, sortCatalogModels } from "../ai/modelCatalog";
 
 const ACCENT_OPTIONS: Array<{ value: AccentColor; label: string; labelKey: string; color: string }> = [
   { value: "blue", label: "Blue", labelKey: "settings.accentLabels.blue", color: "#2d86a5" },
@@ -803,12 +804,7 @@ export function SettingsModal({ open, onClose }: Props) {
                     {t("settings.aiV3.subtitle")}
                   </p>
                   <div className="flex flex-col gap-2">
-                    {[...(catalog?.models ?? [])]
-                      .sort(
-                        (a, b) =>
-                          Number(b.recommendedForHardware) - Number(a.recommendedForHardware),
-                      )
-                      .map((model) => {
+                    {sortCatalogModels(catalog?.models ?? []).map((model) => {
                       const dl = v3Downloads[model.id];
                       const isActive = dl && ["queued", "downloading", "verifying"].includes(dl.state);
                       const pct = dl && dl.total > 0 ? Math.round((dl.received / dl.total) * 100) : 0;
@@ -845,7 +841,7 @@ export function SettingsModal({ open, onClose }: Props) {
                               )}
                             </div>
                             <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
-                              {model.tier} · {(model.sizeBytes / 1e9).toFixed(1)} GB · VRAM{" "}
+                              {formatModelTier(model.tier)} · {(model.sizeBytes / 1e9).toFixed(1)} GB · VRAM{" "}
                               {model.minVramGb}+ GB · RAM {model.minRamGb}+ GB ·{" "}
                               {Math.round(model.numCtx / 1024)}K ctx
                               {model.mtpAvailable && " · MTP"}
@@ -1220,7 +1216,7 @@ export function SettingsModal({ open, onClose }: Props) {
                         onChange={(e) => setAiV3ChatModelId(e.target.value || null)}
                       >
                         <option value="">{t("settings.aiV3.autoModel")}</option>
-                        {catalog?.models
+                        {sortCatalogModels(catalog?.models ?? [])
                           .filter((m) => m.downloaded && m.tier !== "smoke")
                           .map((m) => (
                             <option key={`chat-${m.id}`} value={m.id}>
@@ -1236,7 +1232,7 @@ export function SettingsModal({ open, onClose }: Props) {
                         onChange={(e) => setAiV3RewriteModelId(e.target.value || null)}
                       >
                         <option value="">{t("settings.aiV3.autoModel")}</option>
-                        {catalog?.models
+                        {sortCatalogModels(catalog?.models ?? [])
                           .filter((m) => m.downloaded && m.tier !== "smoke")
                           .map((m) => (
                             <option key={`rw-${m.id}`} value={m.id}>

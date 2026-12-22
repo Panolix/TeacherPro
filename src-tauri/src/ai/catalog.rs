@@ -1,5 +1,5 @@
 //! Engine + model catalog (docs/AI_V3_PLAN.md §3.4).
-//! Verified via HF API on 2026-10-17 (sizes + LFS sha256). Re-verify at pin bumps.
+//! Verified via HF API on 2026-12-22 (sizes + LFS sha256). Re-verify at pin bumps.
 
 use std::path::{Path, PathBuf};
 
@@ -108,6 +108,9 @@ pub struct ModelEntry {
     pub mtp_draft_max: u32,
     /// Old filenames superseded by this entry; used for cleanup UI only.
     pub legacy_filenames: &'static [&'static str],
+    /// Bytes in the main GGUF that llama.cpp lazy-loads from disk instead of
+    /// keeping resident (for example Qwen4's 20B n-gram embedding table).
+    pub lazy_bytes: u64,
 }
 
 pub const MODEL_CATALOG: &[ModelEntry] = &[
@@ -132,6 +135,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: None,
         mtp_backends: &[],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &[],
     },
     ModelEntry {
@@ -155,6 +159,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: None,
         mtp_backends: &[],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &[],
     },
     ModelEntry {
@@ -178,6 +183,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: Some(97_836_352),
         mtp_backends: &["cuda", "metal"],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &["gemma-4-E2B-it-Q4_K_M.gguf"],
     },
     ModelEntry {
@@ -201,6 +207,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: Some(98_671_936),
         mtp_backends: &["cuda", "metal"],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &["gemma-4-E4B-it-Q4_K_M.gguf"],
     },
     ModelEntry {
@@ -224,6 +231,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: None,
         mtp_backends: &[],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &[],
     },
     ModelEntry {
@@ -247,6 +255,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: Some(465_127_936),
         mtp_backends: &["cuda", "metal"],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &["gemma-4-12b-it-Q4_K_M.gguf"],
     },
     ModelEntry {
@@ -270,6 +279,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: Some(1_369_590_656),
         mtp_backends: &["cuda"],
         mtp_draft_max: 3,
+        lazy_bytes: 0,
         legacy_filenames: &[],
     },
     ModelEntry {
@@ -293,6 +303,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: Some(461_785_600),
         mtp_backends: &["cuda", "metal"],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &[
             "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
             "mtp-gemma-4-26B-A4B-it.gguf",
@@ -319,10 +330,35 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: Some(514_705_920),
         mtp_backends: &["cuda", "metal"],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &[
             "gemma-4-31B-it-Q4_K_M.gguf",
             "mtp-gemma-4-31B-it.gguf",
         ],
+    },
+    ModelEntry {
+        id: "qwen4-35b-a3b",
+        name: "Qwen4 35B A3B (XL)",
+        tier: "xl",
+        origin: "cn",
+        filename: "Qwen4-35B-A3B-AD-IQ2-NoMTP.gguf",
+        url: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-AD-IQ2-NoMTP.gguf",
+        sha256: "5b9db4bd7900677a0e62bf96cb5a9f7960dd90c89cb62becf4231a3e9b481ab5",
+        size_bytes: 23_306_966_336,
+        min_ram_gb: 16,
+        min_vram_gb: 12,
+        num_ctx: 65_536,
+        supports_thinking: true,
+        thinking_control: "chat_template_kwargs",
+        recommended: false,
+        mtp_file: None,
+        mtp_url: None,
+        mtp_sha256: None,
+        mtp_size: None,
+        mtp_backends: &[],
+        mtp_draft_max: 2,
+        legacy_filenames: &[],
+        lazy_bytes: 11_520_000_000,
     },
     ModelEntry {
         id: "qwen3.6-35b-a3b",
@@ -345,6 +381,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: None,
         mtp_backends: &[],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &[],
     },
     ModelEntry {
@@ -368,6 +405,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: None,
         mtp_backends: &[],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &[],
     },
     ModelEntry {
@@ -391,6 +429,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: None,
         mtp_backends: &[],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &[],
     },
     ModelEntry {
@@ -414,6 +453,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: None,
         mtp_backends: &[],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &[],
     },
     ModelEntry {
@@ -437,6 +477,7 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
         mtp_size: None,
         mtp_backends: &[],
         mtp_draft_max: 2,
+        lazy_bytes: 0,
         legacy_filenames: &[],
     },
 ];
@@ -463,6 +504,7 @@ pub const SMOKE_MODEL: &ModelEntry = &ModelEntry {
     mtp_size: None,
     mtp_backends: &[],
     mtp_draft_max: 2,
+    lazy_bytes: 0,
     legacy_filenames: &[],
 };
 
@@ -630,8 +672,9 @@ pub fn effective_ctx(model: &ModelEntry, hw: &HardwareInfo) -> u32 {
         // Unified memory is shared with the OS and apps; leave a reserve.
         _ => (f64::from(hw.total_ram_gb), 4.0),
     };
-    let weights_gb =
-        (model.size_bytes + model.mtp_size.unwrap_or(0)) as f64 / (1024.0 * 1024.0 * 1024.0);
+    let weights_gb = (model.size_bytes.saturating_sub(model.lazy_bytes)
+        + model.mtp_size.unwrap_or(0)) as f64
+        / (1024.0 * 1024.0 * 1024.0);
     let headroom_gb = (available_gb - reserve_gb - weights_gb).max(0.0);
 
     let cap = if headroom_gb >= 4.0 {
@@ -655,7 +698,7 @@ pub fn effective_ctx(model: &ModelEntry, hw: &HardwareInfo) -> u32 {
 pub fn translation_quality(id: &str) -> &'static str {
     match id {
         "qwen3.5-9b" | "gemma4-12b" | "gemma4-26b-a4b" | "gemma4-31b" | "qwen3.8-27b"
-        | "qwen3.6-35b-a3b" | "ministral3-14b" => "excellent",
+        | "qwen3.6-35b-a3b" | "qwen4-35b-a3b" | "ministral3-14b" => "excellent",
         "qwen3.5-4b" | "gemma4-e4b" | "ministral3-8b" | "ministral3-3b" => "good",
         "qwen3.5-2b" | "gemma4-e2b" => "basic",
         "gpt-oss-20b" => "limited",
@@ -1064,6 +1107,7 @@ mod tests {
         assert_eq!(translation_quality("gemma4-12b"), "excellent");
         assert_eq!(translation_quality("qwen3.5-9b"), "excellent");
         assert_eq!(translation_quality("ministral3-14b"), "excellent");
+        assert_eq!(translation_quality("qwen4-35b-a3b"), "excellent");
         assert_eq!(translation_quality("gemma4-e4b"), "good");
         assert_eq!(translation_quality("ministral3-3b"), "good");
         assert_eq!(translation_quality("gemma4-e2b"), "basic");
@@ -1081,6 +1125,14 @@ mod tests {
 
         let mid = find_model("qwen3.5-9b").unwrap();
         assert_eq!(effective_ctx(mid, &hw(Some(8), 16)), 32_768);
+    }
+
+    #[test]
+    fn qwen4_lazy_table_is_not_counted_as_resident() {
+        let model = find_model("qwen4-35b-a3b").unwrap();
+        assert!(model.lazy_bytes > 0 && model.lazy_bytes < model.size_bytes);
+        assert_eq!(effective_ctx(model, &hw_with(Some(24), 24, "apple", true)), 65_536);
+        assert_eq!(effective_ctx(model, &hw(None, 16)), 16_384);
     }
 
     #[test]

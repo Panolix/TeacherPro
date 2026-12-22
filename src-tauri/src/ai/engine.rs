@@ -422,7 +422,22 @@ fn spawn_engine(
         .arg("-ctk")
         .arg("q8_0")
         .arg("-ctv")
-        .arg("q8_0")
+        .arg("q8_0");
+
+    // Models with a huge lazy tensor (Qwen4's 20B n-gram table) stream it from
+    // disk via mmap and keep that tensor on the CPU side so it does not consume
+    // Metal/CUDA VRAM or unified memory on startup.
+    if model.lazy_bytes > 0 {
+        command
+            .arg("--load-mode")
+            .arg("mmap")
+            .arg("--lazy-mode")
+            .arg("on")
+            .arg("-ot")
+            .arg("per_layer_token_embd=CPU");
+    }
+
+    command
         .arg("--host")
         .arg("127.0.0.1")
         .arg("--port")

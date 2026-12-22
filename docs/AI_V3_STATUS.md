@@ -17,7 +17,10 @@ release history and [HISTORY.md](./HISTORY.md) for the archived project history.
   orphans racing shutdown, and a crashed child transitions READY to FAILED so
   the next request restarts it.
 - **Spawn flags:** `--jinja --no-webui -m <gguf> -c <ctx> -np 1 -fa on -ctk q8_0
-  -ctv q8_0 --host 127.0.0.1 --port <p> --api-key <uuid>`. Supported draft
+  -ctv q8_0`. Models with a lazy tensor (Qwen4's 20B n-gram table) also pass
+  `--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU` so the table
+  streams from disk instead of occupying Metal/CUDA VRAM or unified memory.
+  Then `--host 127.0.0.1 --port <p> --api-key <uuid>`. Supported draft
   models use `--spec-draft-model <file> --spec-type draft-mtp` (with
   `--spec-draft-n-max` / `--spec-draft-p-min`), otherwise the engine falls back
   to `--spec-type ngram-simple`. Do not add `-ngl`; llama.cpp's fit logic stays
@@ -25,10 +28,14 @@ release history and [HISTORY.md](./HISTORY.md) for the archived project history.
 - **CUDA pack (optional):** installed from Settings and selected only when the
   detected GPU vendor is NVIDIA. Other vendors fall through to the bundled
   engine.
-- **Model catalog:** 14 main GGUF entries (Qwen 3.5/3.6/3.8, Gemma 4 QAT,
-  Ministral 3, GPT-OSS 20B) plus the separate SmolLM2 smoke model. Downloads are
-  resumable and SHA-256 verified. Model selection is hardware-aware and the
-  selected model is persisted in settings.
+- **Model catalog:** 15 main GGUF entries (Qwen 3.5/3.6/3.8/4, Gemma 4 QAT,
+  Ministral 3, GPT-OSS 20B) plus the separate SmolLM2 smoke model. Qwen4 35B
+  A3B uses a single-file 23.3 GB IQ2 GGUF with a lazy 20B n-gram table.
+  Downloads are resumable and SHA-256 verified; all 15 entries and MTP sidecars
+  were re-verified against Hugging Face on 2026-12-22. Model selection is
+  hardware-aware and the selected model is persisted in settings. The UI orders
+  models by recommended-for-this-machine, then Lite → Balanced → Pro → XL →
+  Workstation → EU and size ascending.
 - **Downloads and deletes:** cancellation is preserved through the MTP phase;
   deleting models, legacy files, or engine packs runs on the blocking pool and
   waits for download worker threads before removing files.
