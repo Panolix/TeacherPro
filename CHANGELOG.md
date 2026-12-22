@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.2] - 2026-12-22
+
+### Changed
+- **Code structure & modularity:** split `src-tauri/src/lib.rs`, `src/index.css`, `src/components/SettingsModal.tsx`, `src/components/MindmapView.tsx`, `src/components/settings/AiTab.tsx`, and parts of `src/components/SidebarMinimal.tsx` into focused modules with no behavior or output changes.
+- **Shared helpers & CI hygiene:** deduplicated accent-color and embedder-download-state helpers (`src/utils/colors.ts`, `src/utils/embedderModels.ts`; emerald/amber swatches now match applied `#059669`/`#d97706`), folded cross-platform builds into `.github/workflows/release.yml`, added `--locked` to cargo CI/release commands, removed unused mobile icons and stale docs, and refreshed `README.md` and history notes.
+
 ## [1.2.1] - 2026-12-22
 
 ### Fixed
