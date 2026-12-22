@@ -609,6 +609,29 @@ fn run_fts_match(
     Ok(scored)
 }
 
+/// Apply the dense-only confidence floor. Keyword hits are authoritative: keep
+/// the full dense candidate list when FTS matched. With no FTS hits, abstain
+/// when even the best dense score is below the floor, otherwise drop the weak
+/// semantic tail. `dense` is expected in descending cosine order.
+pub fn filter_dense_by_floor(
+    mut dense: Vec<ScoredRow>,
+    fts_empty: bool,
+    floor: f32,
+) -> Vec<ScoredRow> {
+    if floor <= 0.0 || !fts_empty || dense.is_empty() {
+        return dense;
+    }
+    let best = dense
+        .iter()
+        .map(|row| row.score)
+        .fold(f32::NEG_INFINITY, f32::max);
+    if best < floor {
+        return Vec::new();
+    }
+    dense.retain(|row| row.score >= floor);
+    dense
+}
+
 /// Reciprocal-rank fusion of two ranked lists.
 pub fn fuse(dense: Vec<ScoredRow>, fts: Vec<ScoredRow>, top_k: usize) -> Vec<ScoredRow> {
     const K: f32 = 60.0;
@@ -1003,6 +1026,38 @@ mod tests {
         std::fs::create_dir_all(vault.path().join("SubjectDBs")).unwrap();
         // Parent components are forbidden independently of whether the file exists.
         assert!(checked_db_path(vault.path().join("../other").to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn dense_floor_abstains_when_best_is_weak_and_drops_weak_tail_without_keyword_hits() {
+        let scored = |id: i64, score: f32| ScoredRow {
+            row: StoredChunkRow {
+                chunk_id: id,
+                subject: "English".into(),
+                grade: "9".into(),
+                topic: "Grammar".into(),
+                source_file: format!("file-{id}.pdf"),
+                page: 1,
+                lang: "en".into(),
+                text: format!("chunk {id}"),
+            },
+            score,
+        };
+        let dense = || vec![scored(1, 0.61), scored(2, 0.40), scored(3, 0.20)];
+        // Keyword hits keep the full dense list untouched.
+        assert_eq!(filter_dense_by_floor(dense(), false, 0.45).len(), 3);
+        // Dense-only: weak tail is dropped, strong hits remain.
+        let kept = filter_dense_by_floor(dense(), true, 0.45);
+        assert_eq!(
+            kept.iter().map(|r| r.row.chunk_id).collect::<Vec<_>>(),
+            vec![1]
+        );
+        // Dense-only with no candidate above the floor abstains.
+        assert!(
+            filter_dense_by_floor(vec![scored(4, 0.30), scored(5, 0.10)], true, 0.45).is_empty()
+        );
+        // A disabled floor (0.0) leaves results unchanged.
+        assert_eq!(filter_dense_by_floor(dense(), true, 0.0).len(), 3);
     }
 
     #[test]

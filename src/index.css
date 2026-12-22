@@ -2196,32 +2196,6 @@ button.tp-color-option:active {
   padding: 5px 10px;
   font-size: 12.5px;
 }
-.tp-context-menu--legacy button.tp-cm-shape-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  width: 100%;
-  padding: 6px 4px;
-  text-align: center;
-  background: transparent;
-  border: 1px solid #3e3e3e;
-  border-radius: 7px;
-  font-size: 11px;
-  line-height: 1.1;
-  color: #a1a1aa;
-}
-.tp-context-menu--legacy button.tp-cm-shape-btn:hover:not(:disabled) {
-  background: var(--tp-bg-4);
-  border-color: #52525b;
-  color: #e4e4e7;
-}
-.tp-context-menu--legacy button.tp-cm-shape-btn.is-active {
-  border-color: var(--tp-accent);
-  background: var(--tp-accent-tint-soft);
-  color: #f4f4f5;
-}
 /* Dividers used in legacy menus */
 .tp-context-menu--legacy .h-px {
   background: #2a2a2a !important;

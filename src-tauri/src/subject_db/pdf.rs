@@ -10,11 +10,15 @@ pub struct PageText {
 /// Extract text from a PDF file.
 ///
 /// Strategy:
-/// 1. Try `pdf-extract` for digital PDFs (pure Rust, works everywhere).
-/// 2. If pdf-extract yields very little text (< 50 chars) and Tesseract CLI
+/// 1. Try `pdf_oxide` for digital PDFs (pure Rust, works everywhere).
+/// 2. If extraction yields very little text (< 50 chars) and Tesseract CLI
 ///    is available, render pages via `pdftoppm` + OCR via `tesseract`.
 /// 3. Otherwise, return what we got (or an error).
-const MAX_PDF_BYTES: u64 = 250 * 1024 * 1024;
+///
+/// The cap is a guard against pathological inputs, not a typical-textbook
+/// limit: large scanned/image-heavy textbook PDFs are common. Text extraction
+/// itself is fast and memory-light, so 1 GiB leaves room for real textbooks.
+const MAX_PDF_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_OCR_PAGES: usize = 300;
 const MIN_EXTRACTED_TEXT_CHARS: usize = 50;
 const OCR_INSTALL_GUIDE: &str = "Install Tesseract + poppler for OCR support.\n\
@@ -52,24 +56,46 @@ pub fn extract_text_from_pdf(
         }
     }
 
-    // Strategy 1: pdf-extract (handles digital PDFs)
-    match pdf_extract::extract_text_by_pages(path) {
-        Ok(pages) => {
-            let extracted: Vec<PageText> = pages
-                .iter()
-                .enumerate()
-                .filter(|(_, text)| !text.trim().is_empty())
-                .map(|(i, text)| PageText {
-                    text: text.trim().to_string(),
-                    page_num: (i + 1) as u32,
-                })
-                .collect();
-            if extracted_text_is_sufficient(&pages) {
+    // Strategy 1: pdf_oxide (handles digital PDFs, including multi-column
+    // tables; pdf-extract silently lost right-hand table columns).
+    let extracted_pages: Result<Vec<PageText>, String> = (|| {
+        let doc = pdf_oxide::PdfDocument::open(path)
+            .map_err(|e| format!("pdf_oxide open failed: {e}"))?;
+        let page_count = doc
+            .page_count()
+            .map_err(|e| format!("pdf_oxide page count failed: {e}"))?;
+        let mut extracted: Vec<PageText> = Vec::new();
+        for index in 0..page_count {
+            if is_cancelled() {
+                return Err("cancelled".to_string());
+            }
+            match doc.extract_text(index) {
+                Ok(text) => {
+                    let text = text.trim();
+                    if !text.is_empty() {
+                        extracted.push(PageText {
+                            text: text.to_string(),
+                            page_num: (index + 1) as u32,
+                        });
+                    }
+                }
+                Err(e) => {
+                    eprintln!("[pdf] page {} extraction skipped: {e}", index + 1);
+                }
+            }
+        }
+        Ok(extracted)
+    })();
+
+    match extracted_pages {
+        Ok(extracted) => {
+            let page_texts: Vec<String> = extracted.iter().map(|page| page.text.clone()).collect();
+            if extracted_text_is_sufficient(&page_texts) {
                 if is_cancelled() {
                     return Err("cancelled".to_string());
                 }
                 if extracted.is_empty() {
-                    return Err("pdf-extract produced empty pages".to_string());
+                    return Err("PDF text extraction produced empty pages".to_string());
                 }
                 Ok(extracted)
             } else {
@@ -97,11 +123,12 @@ pub fn extract_text_from_pdf(
                 }
             }
         }
+        Err(e) if e == "cancelled" => Err(e),
         Err(e) => {
             if is_cancelled() {
                 return Err("cancelled".to_string());
             }
-            // pdf-extract failed entirely. Try OCR fallback for scanned PDFs.
+            // Digital extraction failed entirely. Try OCR fallback for scanned PDFs.
             match ocr_fallback(path, on_ocr_page, is_cancelled) {
                 Ok(pages) if !pages.is_empty() => Ok(pages),
                 Ok(_) => Err(format!(
@@ -110,7 +137,7 @@ pub fn extract_text_from_pdf(
                 )),
                 Err(ocr_err) if ocr_err == "cancelled" => Err(ocr_err),
                 Err(ocr_err) => Err(format!(
-                    "{filename}: pdf-extract error: {e}; OCR fallback error: {ocr_err}",
+                    "{filename}: PDF text extraction error: {e}; OCR fallback error: {ocr_err}",
                 )),
             }
         }

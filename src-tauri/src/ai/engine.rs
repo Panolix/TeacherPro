@@ -26,6 +26,17 @@ pub const STATUS_STOPPED: &str = "stopped";
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(120);
 const HEALTH_POLL_INTERVAL: Duration = Duration::from_millis(300);
 
+/// llama.cpp b13368 `draft-mtp` with more than one speculative draft token
+/// (`--spec-draft-n-max` >= 2) triggers a CUDA illegal memory access on long
+/// generations (~4.5k+ tokens) and aborts llama-server with 0xc0000409.
+/// One draft token is stable through the full 8192-token output budget and
+/// measured as fast or faster in our reproduction, so clamp the depth here.
+const MAX_SAFE_MTP_DRAFT_MAX: u32 = 1;
+
+fn safe_mtp_draft_max(model: &ModelEntry) -> u32 {
+    model.mtp_draft_max.clamp(1, MAX_SAFE_MTP_DRAFT_MAX)
+}
+
 static WARMUP_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::AgentBuilder::new()
         .redirects(0)
@@ -456,7 +467,7 @@ fn spawn_engine(
                     .arg("--spec-type")
                     .arg("draft-mtp")
                     .arg("--spec-draft-n-max")
-                    .arg(model.mtp_draft_max.to_string())
+                    .arg(safe_mtp_draft_max(model).to_string())
                     .arg("--spec-draft-p-min")
                     .arg("0.75");
                 mtp_applied = true;
@@ -961,6 +972,13 @@ mod tests {
         let mut state = EngineState::new();
         state.generation = 2;
         assert!(!owns_engine(&state, "qwen3.5-4b", 2));
+    }
+
+    #[test]
+    fn mtp_draft_depth_is_capped_to_one_for_engine_stability() {
+        for model in catalog::all_models() {
+            assert_eq!(safe_mtp_draft_max(model), 1, "{}", model.id);
+        }
     }
 
     #[test]

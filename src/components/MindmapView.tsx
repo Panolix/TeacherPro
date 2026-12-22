@@ -2026,7 +2026,7 @@ export function MindmapView() {
                             aria-label={t("mindmap.contextMenu.nodeShapes." + preset.id)}
                             aria-pressed={isActive}
                             onClick={() => handleApplyNodeShape(preset.id)}
-                            className={`tp-cm-shape-btn${isActive ? " is-active" : ""}`}
+                            className={`tp-cm-icon-btn${isActive ? " is-active" : ""}`}
                           >
                             <span
                               className="block border border-current"
@@ -2043,7 +2043,6 @@ export function MindmapView() {
                                 height: preset.id === "oval" ? "14px" : "16px",
                               }}
                             />
-                            {t("mindmap.contextMenu.nodeShapes." + preset.id)}
                           </button>
                         );
                       })}

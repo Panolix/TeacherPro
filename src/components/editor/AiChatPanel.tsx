@@ -12,6 +12,7 @@ import { useTranslation } from "../../i18n/useTranslation";
 import type { SubjectDbInfo } from "../../store";
 import { ChatContextBar } from "../ChatContextBar";
 import { AiMarkdown } from "./AiMarkdown";
+import { filterCitedSources } from "./aiChatHelpers";
 import { SubjectDbPicker, type SubjectDbScope } from "./SubjectDbPicker";
 
 export interface AiChatMessage {
@@ -33,6 +34,7 @@ interface Props {
   onSend: (prompt?: string) => void;
   busy: boolean;
   modelId: string;
+  modelTitle?: string;
   thinkingEnabled: boolean;
   onToggleThinking: () => void;
   modelSupportsThinking: boolean;
@@ -60,6 +62,7 @@ export function AiChatPanel({
   onSend,
   busy,
   modelId,
+  modelTitle,
   thinkingEnabled,
   onToggleThinking,
   modelSupportsThinking,
@@ -105,7 +108,10 @@ export function AiChatPanel({
               <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--tp-t-1)]">
                 {t("editor.panels.aiChat")}
               </span>
-              <span className="inline-flex max-w-[112px] shrink items-center truncate rounded-full bg-[var(--tp-bg-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--tp-t-3)]">
+              <span
+                title={modelTitle ?? modelId}
+                className="inline-flex max-w-[140px] shrink items-center truncate rounded-full bg-[var(--tp-bg-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--tp-t-3)]"
+              >
                 {modelId}
               </span>
               <div className="flex items-center gap-0.5">
@@ -234,7 +240,7 @@ export function AiChatPanel({
                           <span className="text-[11px] font-medium text-[var(--tp-t-3)]">
                             {t("editor.chat.sources")}:
                           </span>
-                          {message.citations.map((c, i) => (
+                          {filterCitedSources(message.text, message.citations).map((c, i) => (
                             <span
                               key={`${c.source}-${c.page}-${i}`}
                               title={c.source}

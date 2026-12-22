@@ -80,6 +80,10 @@ fn entry_exists(dir: &Path, entry: &str) -> bool {
 pub struct ModelEntry {
     pub id: &'static str,
     pub name: &'static str,
+    /// User-facing model family used to group the settings list.
+    pub family: &'static str,
+    /// Parameter count in billions, used to order models within a family.
+    pub params_b: f32,
     /// lite | balanced | pro | xl | workstation | eu | smoke
     pub tier: &'static str,
     /// eu | us | cn
@@ -117,6 +121,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "qwen3.5-4b",
         name: "Qwen3.5 4B (Balanced)",
+        family: "Qwen",
+        params_b: 4.0,
         tier: "balanced",
         origin: "cn",
         filename: "Qwen3.5-4B-Q4_K_M.gguf",
@@ -141,6 +147,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "qwen3.5-2b",
         name: "Qwen3.5 2B (Lite)",
+        family: "Qwen",
+        params_b: 2.0,
         tier: "lite",
         origin: "cn",
         filename: "Qwen3.5-2B-Q4_K_M.gguf",
@@ -165,6 +173,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "gemma4-e2b",
         name: "Gemma 4 E2B QAT (Lite)",
+        family: "Gemma",
+        params_b: 2.0,
         tier: "lite",
         origin: "us",
         filename: "gemma-4-E2B_q4_0-it.gguf",
@@ -189,6 +199,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "gemma4-e4b",
         name: "Gemma 4 E4B QAT (Balanced)",
+        family: "Gemma",
+        params_b: 4.0,
         tier: "balanced",
         origin: "us",
         filename: "gemma-4-E4B_q4_0-it.gguf",
@@ -213,6 +225,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "qwen3.5-9b",
         name: "Qwen3.5 9B (Pro)",
+        family: "Qwen",
+        params_b: 9.0,
         tier: "pro",
         origin: "cn",
         filename: "Qwen3.5-9B-Q4_K_M.gguf",
@@ -237,6 +251,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "gemma4-12b",
         name: "Gemma 4 12B QAT (Pro)",
+        family: "Gemma",
+        params_b: 12.0,
         tier: "pro",
         origin: "us",
         filename: "gemma-4-12b-it-qat-q4_0.gguf",
@@ -261,6 +277,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "qwen3.8-27b",
         name: "Qwen3.8 27B (Workstation)",
+        family: "Qwen",
+        params_b: 27.0,
         tier: "workstation",
         origin: "cn",
         filename: "Qwen3.8-27B-UD-Q4_K_M.gguf",
@@ -285,6 +303,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "gemma4-26b-a4b",
         name: "Gemma 4 26B A4B QAT (Workstation)",
+        family: "Gemma",
+        params_b: 26.0,
         tier: "workstation",
         origin: "us",
         filename: "gemma-4-26B_q4_0-it.gguf",
@@ -312,6 +332,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "gemma4-31b",
         name: "Gemma 4 31B QAT (Workstation)",
+        family: "Gemma",
+        params_b: 31.0,
         tier: "workstation",
         origin: "us",
         filename: "gemma-4-31B_q4_0-it.gguf",
@@ -339,6 +361,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "qwen4-35b-a3b",
         name: "Qwen4 35B A3B (XL)",
+        family: "Qwen",
+        params_b: 35.0,
         tier: "xl",
         origin: "cn",
         filename: "Qwen4-35B-A3B-AD-IQ2-NoMTP.gguf",
@@ -363,6 +387,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "ministral3-3b",
         name: "Ministral 3 3B (EU)",
+        family: "Ministral",
+        params_b: 3.0,
         tier: "eu",
         origin: "eu",
         filename: "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
@@ -387,6 +413,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "ministral3-8b",
         name: "Ministral 3 8B (EU)",
+        family: "Ministral",
+        params_b: 8.0,
         tier: "eu",
         origin: "eu",
         filename: "Ministral-3-8B-Instruct-2512-Q4_K_M.gguf",
@@ -411,6 +439,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "ministral3-14b",
         name: "Ministral 3 14B (EU)",
+        family: "Ministral",
+        params_b: 14.0,
         tier: "eu",
         origin: "eu",
         filename: "Ministral-3-14B-Instruct-2512-Q4_K_M.gguf",
@@ -435,6 +465,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
     ModelEntry {
         id: "gpt-oss-20b",
         name: "GPT-OSS 20B (XL)",
+        family: "GPT-OSS",
+        params_b: 20.0,
         tier: "xl",
         origin: "us",
         filename: "gpt-oss-20b-MXFP4.gguf",
@@ -462,6 +494,8 @@ pub const MODEL_CATALOG: &[ModelEntry] = &[
 pub const SMOKE_MODEL: &ModelEntry = &ModelEntry {
     id: "smollm2-135m-instruct",
     name: "Smoke test model",
+    family: "SmolLM",
+    params_b: 0.135,
     tier: "smoke",
     origin: "us",
     filename: "SmolLM2-135M-Instruct-Q8_0.gguf",
@@ -758,6 +792,8 @@ pub fn model_file_path(app: &tauri::AppHandle, model: &ModelEntry) -> Result<Pat
 pub struct CatalogModelDto {
     pub id: &'static str,
     pub name: &'static str,
+    pub family: &'static str,
+    pub params_b: f32,
     pub tier: &'static str,
     pub origin: &'static str,
     pub size_bytes: u64,
@@ -886,6 +922,8 @@ pub fn ai_catalog_info(app: tauri::AppHandle) -> Result<CatalogInfo, String> {
             CatalogModelDto {
                 id: m.id,
                 name: m.name,
+                family: m.family,
+                params_b: m.params_b,
                 tier: m.tier,
                 origin: m.origin,
                 size_bytes: m.size_bytes,
@@ -1080,6 +1118,22 @@ mod tests {
     }
 
     #[test]
+    fn model_family_and_param_metadata_is_populated() {
+        for model in all_models() {
+            assert!(
+                !model.family.trim().is_empty(),
+                "{} is missing a family",
+                model.id
+            );
+            assert!(
+                model.params_b > 0.0,
+                "{} is missing a parameter size",
+                model.id
+            );
+        }
+    }
+
+    #[test]
     fn translation_quality_matches_model_cards() {
         assert_eq!(translation_quality("gemma4-12b"), "excellent");
         assert_eq!(translation_quality("qwen3.5-9b"), "excellent");
@@ -1108,7 +1162,10 @@ mod tests {
     fn qwen4_lazy_table_is_not_counted_as_resident() {
         let model = find_model("qwen4-35b-a3b").unwrap();
         assert!(model.lazy_bytes > 0 && model.lazy_bytes < model.size_bytes);
-        assert_eq!(effective_ctx(model, &hw_with(Some(24), 24, "apple", true)), 65_536);
+        assert_eq!(
+            effective_ctx(model, &hw_with(Some(24), 24, "apple", true)),
+            65_536
+        );
         assert_eq!(effective_ctx(model, &hw(None, 16)), 16_384);
     }
 

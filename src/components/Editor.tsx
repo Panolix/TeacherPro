@@ -1252,6 +1252,7 @@ export function Editor() {
     chatMessages,
     setChatMessages,
     stopAiStreaming,
+    effectiveChatModelName,
     selectDb,
     runAiSelectionAction,
     handleSubmitChat,
@@ -1292,6 +1293,10 @@ export function Editor() {
     setChatContextBudget,
     logDebug,
   });
+
+  const chatModelBadge = effectiveChatModelName
+    ? effectiveChatModelName.replace(/\s*\([^)]*\)\s*$/, "")
+    : null;
 
   const {
     methodBankItems,
@@ -1591,7 +1596,8 @@ export function Editor() {
         onInputChange={setChatInput}
         onSend={handleSubmitChat}
         busy={isChatBusy}
-        modelId={aiV3ChatModelId ?? "Auto (v3)"}
+        modelId={chatModelBadge ?? aiV3ChatModelId ?? "Auto (v3)"}
+        modelTitle={effectiveChatModelName ?? undefined}
         thinkingEnabled={aiThinkingEnabled}
         onToggleThinking={() => setAiThinkingEnabled(!aiThinkingEnabled)}
         modelSupportsThinking={modelSupportsThinking}

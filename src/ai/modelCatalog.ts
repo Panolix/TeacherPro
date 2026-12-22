@@ -9,17 +9,6 @@ export function doesV3ModelSupportThinking(modelId: string | null | undefined): 
   return !V3_NO_THINKING_PREFIXES.some((p) => modelId.startsWith(p));
 }
 
-/** Display order matches the catalog's tier progression, smallest first. */
-export const MODEL_TIER_ORDER: Record<string, number> = {
-  lite: 0,
-  balanced: 1,
-  pro: 2,
-  xl: 3,
-  workstation: 4,
-  eu: 5,
-  smoke: 6,
-};
-
 const MODEL_TIER_LABELS: Record<string, string> = {
   lite: "Lite",
   balanced: "Balanced",
@@ -32,27 +21,29 @@ const MODEL_TIER_LABELS: Record<string, string> = {
 
 export interface CatalogSortableModel {
   name: string;
-  tier: string;
+  family: string;
+  paramsB: number;
   sizeBytes: number;
-  recommendedForHardware: boolean;
+  recommendedForHardware?: boolean;
 }
 
 /**
- * Orders model selectors deterministically: the hardware-recommended model
- * first, then tiers from Lite through Workstation/EU, and smallest first within
- * each tier. The input array is never mutated.
+ * Orders model selectors deterministically: alphabetically by model family
+ * (Gemma, GPT-OSS, Ministral, Qwen, ...), then by parameter count and download
+ * size within each family. The hardware-recommended model keeps its badge but
+ * is sorted like every other model instead of being pinned first. The input
+ * array is never mutated.
  */
 export function sortCatalogModels<T extends CatalogSortableModel>(
   models: readonly T[],
 ): T[] {
   return [...models].sort((a, b) => {
-    const recommendedDelta =
-      Number(b.recommendedForHardware) - Number(a.recommendedForHardware);
-    if (recommendedDelta !== 0) return recommendedDelta;
+    const familyDelta = a.family
+      .toLowerCase()
+      .localeCompare(b.family.toLowerCase());
+    if (familyDelta !== 0) return familyDelta;
 
-    const rankA = MODEL_TIER_ORDER[a.tier] ?? Number.MAX_SAFE_INTEGER;
-    const rankB = MODEL_TIER_ORDER[b.tier] ?? Number.MAX_SAFE_INTEGER;
-    if (rankA !== rankB) return rankA - rankB;
+    if (a.paramsB !== b.paramsB) return a.paramsB - b.paramsB;
     if (a.sizeBytes !== b.sizeBytes) return a.sizeBytes - b.sizeBytes;
     return a.name.localeCompare(b.name);
   });

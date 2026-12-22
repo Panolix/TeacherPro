@@ -7,7 +7,9 @@ const CHUNK_OVERLAP: usize = 150; // overlap between consecutive chunks (in char
 
 /// Stored in the SubjectDB `meta` table; bumping it forces a one-time
 /// re-index on the next Scan & Import (see `reset_if_index_outdated`).
-pub const CHUNKER_VERSION: &str = "chars-1000-150-v1";
+/// v2: pdf_oxide extraction preserves right-hand/multi-column table text that
+/// pdf-extract dropped, so existing indexes need rebuilding.
+pub const CHUNKER_VERSION: &str = "chars-1000-150-v2";
 
 /// Split pages into chunks, each tagged with folder metadata.
 pub fn chunk_pages(pages: &[PageText], meta: &FolderMeta, source_file: &str) -> Vec<Chunk> {

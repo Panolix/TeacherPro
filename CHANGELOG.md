@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.2.0] - 2026-12-22
+
+### Added
+- **Bundled third-party notices:** `THIRD_PARTY_NOTICES.txt` now collects license metadata and texts for all Rust crates and production npm packages and is bundled in installer resources; the full SIL OFL 1.1 text with per-family copyright notices is included for the bundled fonts.
+- **Dense retrieval confidence floors:** per-embedding-model cosine floors (Granite 0.83, BGE-M3 0.45, Qwen3-Embedding 0.6B 0.45) drop weak dense-only tails and let knowledge-base queries abstain instead of returning unrelated chunks. Keyword hits bypass the floor.
+- **AI Chat model badge:** the chat header now shows the resolved model actually in use (for example `Qwen3.8 27B`) with the full catalog name as tooltip instead of `Auto (v3)`.
+- **Third-party notices generator:** `scripts/generate_third_party_notices.py` regenerates the bundled notices after dependency updates.
+
+### Changed
+- **PDF extraction:** replaced `pdf-extract` with `pdf_oxide` (pure Rust, MIT/Apache-2.0). The old extractor silently dropped right-hand columns and table cells on multi-column worksheets; the new extractor preserves them. Chunker version bumped to `chars-1000-150-v2` so existing databases rebuild once on the next Scan & Import.
+- **PDF size limit:** raised the PDF cap from 250 MB to 1 GiB and removed the separate 250 MB check from file fingerprinting. The real 260-page / 772 MB German history textbook now scans successfully (1,154-chunk mixed index in ~110 s with Granite, ~79 s with BGE-M3).
+- **Citations in AI Chat:** source chips now show only sources actually cited inline in the answer (falling back to all retrieved sources when no inline citation is present). Default English/German chat prompts ask for inline citations only and no duplicate trailing "Sources"/"Quellen" list.
+- **MTP engine stability:** llama.cpp b13368 `draft-mtp` with more than one speculative draft token caused a CUDA illegal memory access after roughly 4.5k generated tokens and aborted `llama-server.exe` with `0xc0000409`. MTP is now capped at one draft token, which is stable through the full 8,192-token budget and measured as fast or faster (~91 tok/s on Qwen3.8 27B).
+- **AI model ordering:** the AI Features list and routing dropdowns are grouped alphabetically by model family (Gemma, GPT-OSS, Ministral, Qwen) and then by parameter count/size within each family; the hardware-recommended model keeps its badge but is no longer pinned to the top.
+- **Mind map context menus:** node shape buttons are icon-only with tooltips/ARIA labels, matching the already icon-only line style, stroke, and arrow controls.
+- **Dependency refresh:** added `pdf_oxide` 0.3.78 and regenerated `THIRD_PARTY_NOTICES.txt`; removed `pdf-extract`.
+- Bumped application version to 1.2.0.
+
+### Fixed
+- Multi-column worksheet text loss in knowledge-base imports (for example, the Metöken rights/duties column in `Arbeitsblatt3.2.pdf` was previously missing from the indexed chunk).
+- `llama-server.exe` crash (`0xc0000409`) during long thinking generations with MTP on CUDA.
+- Chat sources panel listing every retrieved chunk instead of the sources the answer actually cited.
+
 ## [1.1.4] - 2026-12-22
 
 ### Added

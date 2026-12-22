@@ -61,6 +61,8 @@ interface DownloadProgressDto {
 interface CatalogModelDto {
   id: string;
   name: string;
+  family: string;
+  paramsB: number;
   tier: string;
   origin: string;
   sizeBytes: number;

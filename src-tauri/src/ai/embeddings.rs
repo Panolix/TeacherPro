@@ -62,6 +62,11 @@ pub struct EmbedderSpec {
     pub assets: &'static [EmbedderAsset],
     /// Instruction prepended to search queries only (never to indexed chunks).
     pub query_prefix: Option<&'static str>,
+    /// Minimum cosine similarity for dense-only retrieval candidates. When
+    /// keyword hits exist the dense list is left untouched; when there are no
+    /// keyword hits this drops weak semantic noise and lets the caller abstain
+    /// instead of returning unrelated chunks.
+    pub dense_similarity_floor: f32,
 }
 
 pub const DEFAULT_EMBEDDER_ID: &str = "granite-embedding-311m-multilingual-r2-q8";
@@ -209,6 +214,7 @@ pub static EMBEDDERS: &[EmbedderSpec] = &[
         total_bytes: 313_421_909 + 33_384_821 + 1_155_500 + 694 + 1_191,
         assets: GRANITE_ASSETS,
         query_prefix: None,
+        dense_similarity_floor: 0.83,
     },
     EmbedderSpec {
         id: BGE_M3_ID,
@@ -223,6 +229,7 @@ pub static EMBEDDERS: &[EmbedderSpec] = &[
         total_bytes: 568_456_694 + 17_082_821 + 1_173 + 964 + 770,
         assets: BGE_M3_ASSETS,
         query_prefix: None,
+        dense_similarity_floor: 0.45,
     },
     EmbedderSpec {
         id: QWEN3_06B_ID,
@@ -236,11 +243,17 @@ pub static EMBEDDERS: &[EmbedderSpec] = &[
         total_bytes: 639_150_592 + 11_423_705,
         assets: QWEN3_06B_ASSETS,
         query_prefix: Some(QWEN3_QUERY_PREFIX),
+        dense_similarity_floor: 0.45,
     },
 ];
 
 pub fn find_embedder(id: &str) -> Option<&'static EmbedderSpec> {
     EMBEDDERS.iter().find(|spec| spec.id == id)
+}
+
+/// Cosine floor for dense-only retrieval, or 0.0 if disabled/unknown.
+pub fn dense_floor_for(id: &str) -> f32 {
+    find_embedder(id).map(|spec| spec.dense_similarity_floor).unwrap_or(0.0)
 }
 
 #[derive(Clone, Serialize)]
@@ -990,6 +1003,24 @@ fn ai_embedder_remove_blocking(app: &tauri::AppHandle, model_id: &str) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn query_prefix_is_only_set_for_qwen3() {
+        assert_eq!(find_embedder(DEFAULT_EMBEDDER_ID).unwrap().query_prefix, None);
+        assert_eq!(find_embedder(BGE_M3_ID).unwrap().query_prefix, None);
+        assert!(find_embedder(QWEN3_06B_ID).unwrap().query_prefix.is_some());
+    }
+
+    #[test]
+    fn dense_similarity_floors_are_plausible() {
+        for spec in EMBEDDERS {
+            assert!(
+                spec.dense_similarity_floor > 0.0 && spec.dense_similarity_floor < 1.0,
+                "invalid dense floor for {}",
+                spec.id
+            );
+        }
+    }
 
     #[test]
     fn catalog_entries_have_valid_assets_and_totals() {

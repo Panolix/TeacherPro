@@ -48,6 +48,9 @@ pub struct ScoredChunk {
     pub grade: String,
     pub topic: String,
     pub score: f32,
+    /// Raw cosine similarity from dense retrieval (before RRF/rerank).
+    /// Exposed so callers can apply confidence floors or debug rankings.
+    pub dense_score: Option<f32>,
 }
 
 /// A single PDF file visible in the tree (at any folder level).
@@ -948,6 +951,14 @@ pub async fn subject_db_query(
     })
     .await?;
 
+    let fts_empty = fts.is_empty();
+    let dense = store_sqlite::filter_dense_by_floor(
+        dense,
+        fts_empty,
+        embeddings::dense_floor_for(&embedder_id),
+    );
+    let dense_scores: std::collections::HashMap<i64, f32> =
+        dense.iter().map(|row| (row.row.chunk_id, row.score)).collect();
     let final_rows = if rerank_enabled {
         let candidates = store_sqlite::fuse(dense, fts, candidate_k);
         if candidates.is_empty() {
@@ -973,6 +984,7 @@ pub async fn subject_db_query(
             grade: s.row.grade,
             topic: s.row.topic,
             score: s.score,
+            dense_score: dense_scores.get(&s.row.chunk_id).copied(),
         })
         .collect())
 }

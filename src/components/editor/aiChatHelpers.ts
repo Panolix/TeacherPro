@@ -203,6 +203,31 @@ export function buildRetrievalBlock(
   return "";
 }
 
+/** Escape literal text for use inside a RegExp. */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Prefer the citations the answer actually references inline (e.g.
+ * `[Arbeitsblatt3.2.pdf, p.2]`). Falls back to every retrieved source when the
+ * model did not cite inline, so sources are never hidden entirely.
+ */
+export function filterCitedSources(
+  answerText: string,
+  citations: Array<{ source: string; page: number }>,
+): Array<{ source: string; page: number }> {
+  if (!answerText || citations.length === 0) return citations;
+  const cited = citations.filter((c) => {
+    const pattern = new RegExp(
+      `\\[\\s*${escapeRegExp(c.source)}\\s*,\\s*p\\.?\\s*${c.page}\\b`,
+      "i",
+    );
+    return pattern.test(answerText);
+  });
+  return cited.length > 0 ? cited : citations;
+}
+
 /** Dedupe retrieved chunks into unique `{ source, page }` citation chips. */
 export function dedupeRagCitations(
   ragResults: ScoredChunk[],

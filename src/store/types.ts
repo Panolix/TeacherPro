@@ -112,6 +112,7 @@ export interface ScoredChunk {
   grade: string;
   topic: string;
   score: number;
+  dense_score?: number;
 }
 
 export interface ChatContextBudget {

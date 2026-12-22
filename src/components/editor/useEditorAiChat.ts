@@ -112,6 +112,7 @@ export function useEditorAiChat({
   const { t } = useTranslation();
   const [isAiBusy, setIsAiBusy] = useState(false);
   const [expandedThinking, setExpandedThinking] = useState<Set<string>>(new Set());
+  const [effectiveChatModelName, setEffectiveChatModelName] = useState<string | null>(null);
   const modelSupportsThinking = doesV3ModelSupportThinking(aiV3ChatModelId);
   const [chatInput, setChatInput] = useState("");
   const [isChatBusy, setIsChatBusy] = useState(false);
@@ -795,6 +796,27 @@ export function useEditorAiChat({
   ]);
 
   useEffect(() => {
+    if (!aiEnabled) {
+      setEffectiveChatModelName(null);
+      return;
+    }
+    let cancelled = false;
+    void tauriInvoke<{ name: string | null }>("ai_effective_model", {
+      modelId: aiV3ChatModelId ?? null,
+      numCtx: aiV3ContextSize,
+    })
+      .then((info) => {
+        if (!cancelled) setEffectiveChatModelName(info.name ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setEffectiveChatModelName(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [aiEnabled, aiV3ChatModelId, aiV3ContextSize, chatOpen, draftDialogOpen]);
+
+  useEffect(() => {
     if ((!chatOpen && !draftDialogOpen) || !vaultPath) return;
     tauriInvoke<SubjectDbInfo[]>("subject_db_list", { vaultPath })
       .then((dbs) => setSubjectDatabases(dbs))
@@ -803,6 +825,7 @@ export function useEditorAiChat({
 
   return {
     isAiBusy,
+    effectiveChatModelName,
     modelSupportsThinking,
     expandedThinking,
     setExpandedThinking,
