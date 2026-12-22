@@ -202,33 +202,41 @@ fn list_pdf_files(
     }
     // Lore-imported books live only in SQLite (no PDF copy on disk). Include
     // them for this exact topic hierarchy so they stay visible and deletable.
+    // Index files written by older releases predate the `documents` table;
+    // scanning migrates them on open, but read-only listings must still work
+    // before the next scan.
     if let Some(conn) = conn {
-        let mut stmt = conn
-            .prepare(
-                "SELECT c.source_file, COUNT(*)
-                 FROM chunks c
-                 JOIN documents d ON d.doc_key = c.doc_key
-                 WHERE c.subject = ?1 AND c.grade = ?2 AND c.topic = ?3
-                   AND d.fingerprint LIKE 'lore:%'
-                 GROUP BY c.source_file",
-            )
+        let has_documents = store_sqlite::table_exists(conn, "documents")
             .map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
-        let rows = stmt
-            .query_map(params![subject, grade, topic], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
-            })
-            .map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
-        for row in rows {
-            let (name, chunk_count) = row.map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
-            if files.iter().any(|file| file.name == name) {
-                continue;
+        if has_documents {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT c.source_file, COUNT(*)
+                     FROM chunks c
+                     JOIN documents d ON d.doc_key = c.doc_key
+                     WHERE c.subject = ?1 AND c.grade = ?2 AND c.topic = ?3
+                       AND d.fingerprint LIKE 'lore:%'
+                     GROUP BY c.source_file",
+                )
+                .map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
+            let rows = stmt
+                .query_map(params![subject, grade, topic], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+                })
+                .map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
+            for row in rows {
+                let (name, chunk_count) =
+                    row.map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
+                if files.iter().any(|file| file.name == name) {
+                    continue;
+                }
+                let count = chunk_count.max(0) as usize;
+                files.push(SubjectDbFile {
+                    name,
+                    is_embedded: count > 0,
+                    chunk_count: count,
+                });
             }
-            let count = chunk_count.max(0) as usize;
-            files.push(SubjectDbFile {
-                name,
-                is_embedded: count > 0,
-                chunk_count: count,
-            });
         }
     }
     files.sort_by(|a, b| a.name.cmp(&b.name));
@@ -1193,5 +1201,52 @@ mod tests {
         let lore = files.iter().find(|f| f.name == "book.lore").expect("lore doc listed");
         assert!(lore.is_embedded);
         assert_eq!(lore.chunk_count, 1);
+    }
+
+    #[test]
+    fn old_index_without_documents_table_still_lists() {
+        let vault = tempfile::tempdir().unwrap();
+        let vault_path = vault.path().to_str().unwrap();
+        let topic_dir = vault
+            .path()
+            .join("SubjectDBs")
+            .join("Englisch")
+            .join("Klasse 8")
+            .join("Passiv");
+        std::fs::create_dir_all(&topic_dir).unwrap();
+        std::fs::write(topic_dir.join("passiv.pdf"), b"%PDF-1.4").unwrap();
+        // Schema from releases before the `documents` table existed.
+        let conn =
+            rusqlite::Connection::open(vault.path().join("SubjectDBs").join("index.db")).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+             CREATE TABLE chunks (
+                 chunk_id INTEGER PRIMARY KEY,
+                 doc_key TEXT NOT NULL,
+                 subject TEXT NOT NULL,
+                 grade TEXT NOT NULL,
+                 topic TEXT NOT NULL,
+                 source_file TEXT NOT NULL,
+                 page INTEGER NOT NULL,
+                 lang TEXT NOT NULL,
+                 text TEXT NOT NULL
+             );
+             CREATE TABLE vecs (
+                 chunk_id INTEGER PRIMARY KEY,
+                 vec BLOB NOT NULL
+             );
+             INSERT INTO meta(key, value) VALUES('embedder_id', 'legacy-model');
+             INSERT INTO chunks(chunk_id, doc_key, subject, grade, topic, source_file, page, lang, text)
+             VALUES(1, 'legacy-key', 'Englisch', 'Klasse 8', 'Passiv', 'passiv.pdf', 1, 'de', 'Passiv');",
+        )
+        .unwrap();
+        drop(conn);
+
+        let listed = super::subject_db_list_sync(vault_path).unwrap();
+        let files = &listed[0].grades[0].topics[0].files;
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].name, "passiv.pdf");
+        assert!(files[0].is_embedded);
+        assert_eq!(files[0].chunk_count, 1);
     }
 }

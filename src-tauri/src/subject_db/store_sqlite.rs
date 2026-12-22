@@ -85,6 +85,19 @@ pub fn open_read_only(vault_path: &str) -> Result<Connection, String> {
     Ok(conn)
 }
 
+/// Whether an ordinary table exists in the database schema. Read-only
+/// listings use this to stay compatible with index files created before a
+/// newer table (for example `documents`) was added.
+pub fn table_exists(conn: &Connection, table: &str) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+        params![table],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|exists| exists != 0)
+    .map_err(|e| e.to_string())
+}
+
 /// Actual chunk count for one PDF source under its hierarchy.
 pub fn source_chunk_count(
     conn: &Connection,

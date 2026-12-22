@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.1] - 2026-12-22
+
+### Fixed
+- **Settings → Knowledge bases with older index files:** listing databases no longer fails with `Failed to list imported Lore books: no such table: documents` when `SubjectDBs/index.db` was created by an older release whose schema predates the `documents` table. Read-only listings skip the Lore-book query until the next Scan & Import (or Lore import) opens the database read-write and adds the missing table automatically.
+
 ## [1.2.0] - 2026-12-22
 
 ### Added
