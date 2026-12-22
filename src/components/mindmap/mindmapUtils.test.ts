@@ -1,10 +1,25 @@
 import { describe, expect, it } from "vitest";
+import type { Edge } from "@xyflow/react";
 import {
+  applyMindmapEdgeArrows,
+  applyMindmapEdgeColor,
+  applyMindmapEdgeDash,
+  applyNodeShapeStyle,
   createMindmapClipboard,
+  DEFAULT_EDGE_COLOR,
+  EDGE_COLOR_PRESETS,
+  edgeTypeForPathStyle,
+  NODE_COLOR_PRESETS,
+  getEdgeArrowMode,
+  getEdgeColor,
+  getEdgeColorTargetIds,
+  getEdgeDashStyleId,
   getMaterialDropPayload,
   hasMaterialDropData,
   instantiateMindmapClipboard,
   isDuplicateMindmapConnection,
+  normalizeEdgePathStyleId,
+  normalizeNodeShape,
 } from "./mindmapUtils";
 
 function transfer(data: Record<string, string>): DataTransfer {
@@ -161,5 +176,131 @@ describe("mindmap node clipboard", () => {
     // Original clipboard is untouched by paste instantiation.
     expect(clipboard.nodes[0].position).toEqual({ x: 10, y: 20 });
     expect(clipboard.nodes[0].selected).toBe(false);
+  });
+});
+
+describe("mindmap edge styling", () => {
+  const edge = (id: string, source: string, target: string, sourceHandle = "right"): Edge => ({
+    id,
+    source,
+    sourceHandle,
+    target,
+    targetHandle: "left",
+    type: "smoothstep",
+    style: { stroke: "#666", strokeWidth: 1.5 },
+  });
+
+  it("uses the normal grey as the default line colour", () => {
+    expect(getEdgeColor(edge("e1", "a", "b"))).toBe(DEFAULT_EDGE_COLOR);
+    expect(getEdgeColor(undefined)).toBe(DEFAULT_EDGE_COLOR);
+    expect(DEFAULT_EDGE_COLOR).toBe("#666666");
+  });
+
+  it("offers the same swatches as the node colour selector, with grey as the neutral slot", () => {
+    expect(EDGE_COLOR_PRESETS.map((preset) => preset.id)).toEqual(
+      NODE_COLOR_PRESETS.map((preset) => preset.id),
+    );
+    for (const nodePreset of NODE_COLOR_PRESETS) {
+      const edgePreset = EDGE_COLOR_PRESETS.find((preset) => preset.id === nodePreset.id);
+      expect(edgePreset).toBeDefined();
+      if (nodePreset.id === "slate") {
+        expect(edgePreset?.color).toBe(DEFAULT_EDGE_COLOR);
+      } else {
+        expect(edgePreset?.color).toBe(nodePreset.style.background.toLowerCase());
+      }
+    }
+  });
+
+  it("recolours a line and keeps marker arrow colours in sync", () => {
+    const withArrow = applyMindmapEdgeArrows(edge("e1", "a", "b"), "end");
+    const recoloured = applyMindmapEdgeColor(withArrow, "#059669");
+    expect(recoloured.style?.stroke).toBe("#059669");
+    expect(recoloured.style?.strokeWidth).toBe(1.5);
+    expect(recoloured.markerEnd).toMatchObject({ color: "#059669" });
+  });
+
+  it("scopes a colour change to one line or all outgoing lines from the same node", () => {
+    const edges = [
+      edge("a-right-b", "a", "b", "right"),
+      edge("a-bottom-c", "a", "c", "bottom"),
+      edge("d-right-a", "d", "a", "right"),
+    ];
+    expect(getEdgeColorTargetIds(edges, "a-right-b", "line")).toEqual(["a-right-b"]);
+    expect(getEdgeColorTargetIds(edges, "a-right-b", "fromNode")).toEqual([
+      "a-right-b",
+      "a-bottom-c",
+    ]);
+    expect(getEdgeColorTargetIds(edges, "missing", "fromNode")).toEqual([]);
+  });
+
+  it("normalises and switches line path styles", () => {
+    expect(normalizeEdgePathStyleId(undefined)).toBe("curved");
+    expect(normalizeEdgePathStyleId("default")).toBe("curved");
+    expect(normalizeEdgePathStyleId("smoothstep")).toBe("smooth");
+    expect(normalizeEdgePathStyleId("step")).toBe("step");
+    expect(normalizeEdgePathStyleId("straight")).toBe("straight");
+    expect(edgeTypeForPathStyle("smooth")).toBe("smoothstep");
+    expect(edgeTypeForPathStyle("curved")).toBe("default");
+    expect(edgeTypeForPathStyle("step")).toBe("step");
+    expect(edgeTypeForPathStyle("straight")).toBe("straight");
+  });
+
+  it("applies solid, dashed and dotted line strokes", () => {
+    const dashed = applyMindmapEdgeDash(edge("e1", "a", "b"), "dashed");
+    expect(dashed.style?.strokeDasharray).toBe("7 5");
+    expect(getEdgeDashStyleId(dashed)).toBe("dashed");
+
+    const dotted = applyMindmapEdgeDash(dashed, "dotted");
+    expect(dotted.style?.strokeDasharray).toBe("1.5 4");
+    expect(dotted.style?.strokeLinecap).toBe("round");
+    expect(getEdgeDashStyleId(dotted)).toBe("dotted");
+
+    const solid = applyMindmapEdgeDash(dotted, "solid");
+    expect(solid.style?.strokeDasharray).toBeUndefined();
+    expect(solid.style?.strokeLinecap).toBeUndefined();
+    expect(getEdgeDashStyleId(solid)).toBe("solid");
+  });
+
+  it("sets and clears arrow markers using the current line colour", () => {
+    const coloured = applyMindmapEdgeColor(edge("e1", "a", "b"), "#d97706");
+    const both = applyMindmapEdgeArrows(coloured, "both");
+    expect(both.markerStart).toMatchObject({ type: "arrowclosed", color: "#d97706" });
+    expect(both.markerEnd).toMatchObject({ type: "arrowclosed", color: "#d97706" });
+    expect(getEdgeArrowMode(both)).toBe("both");
+
+    const end = applyMindmapEdgeArrows(both, "end");
+    expect(end.markerStart).toBeUndefined();
+    expect(end.markerEnd).toBeDefined();
+    expect(getEdgeArrowMode(end)).toBe("end");
+
+    const none = applyMindmapEdgeArrows(end, "none");
+    expect(none.markerStart).toBeUndefined();
+    expect(none.markerEnd).toBeUndefined();
+    expect(getEdgeArrowMode(none)).toBe("none");
+  });
+});
+
+describe("mindmap node shapes", () => {
+  it("falls back to rounded for unknown or missing shapes", () => {
+    expect(normalizeNodeShape(undefined)).toBe("rounded");
+    expect(normalizeNodeShape("hexagon")).toBe("rounded");
+    expect(normalizeNodeShape("oval")).toBe("oval");
+  });
+
+  it("applies shape geometry without losing colour styles", () => {
+    const base = { background: "#2d86a5", color: "#ffffff", border: "1px solid #1e6a83" };
+    const oval = applyNodeShapeStyle(base, "oval");
+    expect(oval).toMatchObject({
+      background: "#2d86a5",
+      color: "#ffffff",
+      borderRadius: "50%",
+      minWidth: "150px",
+      display: "flex",
+    });
+
+    const backToRounded = applyNodeShapeStyle(oval, "rounded");
+    expect(backToRounded).toMatchObject({ background: "#2d86a5", borderRadius: "8px", padding: "10px 20px" });
+    expect(backToRounded.minWidth).toBeUndefined();
+    expect(backToRounded.display).toBeUndefined();
   });
 });

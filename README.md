@@ -19,50 +19,62 @@ Built with Tauri (Rust) and React. I made it for my own teaching work and use it
 <table align="center">
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/screenshot1.webp" alt="Weekly planner" width="100%"><br>
+      <img src="docs/screenshots/01-weekly-planner.webp" alt="TeacherPro weekly planner with English and History folders expanded in the sidebar and lessons colour-coded by subject" width="100%"><br>
       <b>Weekly planner</b><br>
-      <sub>Lessons grouped by day and colour-coded by subject, with drag-to-reschedule, quick add and bulk trash.</sub>
+      <sub>Lessons grouped by day and colour-coded by subject, with drag-to-reschedule, quick add and bulk trash. The explorer shows lesson folders and materials.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/screenshot3.webp" alt="Lesson plan editor" width="100%"><br>
+      <img src="docs/screenshots/02-lesson-editor.webp" alt="TeacherPro lesson plan editor with expanded sidebar folders and a pedagogy table" width="100%"><br>
       <b>Lesson plan editor</b><br>
-      <sub>Print-matched lesson sheet with Class, Period, Room, Planned For and Subject metadata plus an editable Topic title.</sub>
+      <sub>Print-matched lesson sheet with Class, Period, Room, Planned For and Subject metadata plus an editable Topic title and pedagogy tables.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/screenshot4.webp" alt="Pedagogy table and slash menu" width="100%"><br>
+      <img src="docs/screenshots/03-method-picker.webp" alt="Method suggestions popup opened by typing a slash in a lesson table cell" width="100%"><br>
       <b>Method picker &amp; pedagogy table</b><br>
       <sub>Type <code>/</code> in a lesson-table body cell for column-aware suggestions across 101 bilingual phases, social forms and methods.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/screenshot2.webp" alt="Mindmap" width="100%"><br>
+      <img src="docs/screenshots/04-mindmap.webp" alt="Mind map with oval, pill, square and rounded nodes, coloured lines, arrowheads and a dashed cross-connection" width="100%"><br>
       <b>Mind maps</b><br>
-      <sub>Infinite canvas for curriculum maps, with multiple connections between nodes, custom colours, undo/redo and linked material files from the sidebar.</sub>
+      <sub>Infinite canvas with node shapes, coloured nodes and lines, curved or orthogonal connections, arrowheads, undo/redo and linked material files.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/screenshot6.webp" alt="Method bank side panel" width="200"><br>
-      <b>Method bank panel</b><br>
-      <sub>Filter across phases, social forms and methods, read full descriptions, and insert directly into your lesson table.</sub>
+      <img src="docs/screenshots/05-mindmap-line-menu.webp" alt="Line context menu showing line style, stroke, arrow and colour controls" width="100%"><br>
+      <b>Line styling menu</b><br>
+      <sub>Right-click any connection to change its colour, path style, stroke or arrows, or apply the colour to all lines leaving a node.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/screenshot7.webp" alt="AI Chat side panel" width="200"><br>
+      <img src="docs/screenshots/06-mindmap-node-menu.webp" alt="Node context menu with shape and colour choices" width="100%"><br>
+      <b>Node shapes and colours</b><br>
+      <sub>Switch nodes between rounded, pill, square and oval shapes and pick from the node colour palette or a custom colour.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/07-ai-chat.webp" alt="TeacherPro lesson plan editor with the local AI Chat side panel open" width="100%"><br>
       <b>AI Chat panel</b><br>
       <sub>Switch knowledge bases, toggle reasoning, launch the lesson generator, or start from one-click prompts.</sub>
     </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/08-method-bank.webp" alt="TeacherPro method bank side panel listing teaching phases" width="100%"><br>
+      <b>Method bank panel</b><br>
+      <sub>Filter across phases, social forms and methods, read full descriptions, and insert directly into your lesson table.</sub>
+    </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/screenshot8.webp" alt="AI Lesson Draft generator window" width="100%"><br>
-      <b>AI lesson generator</b><br>
-      <sub>Generate a structured lesson draft from a topic, target class, duration, focus notes and an attached subject knowledge base.</sub>
+      <img src="docs/screenshots/09-material-menu.webp" alt="Material file context menu in the sidebar with Preview, Open, Reveal, Insert at Cursor, Rename and Move to Trash" width="100%"><br>
+      <b>Material context menu</b><br>
+      <sub>Right-click a material for preview, opening it in the default app, revealing it in the file manager, inserting it at the cursor, renaming or moving it to trash.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/screenshot5.webp" alt="Local AI settings and model catalog" width="100%"><br>
-      <b>Local AI catalog in Settings</b><br>
-      <sub>Download GGUF models directly, check VRAM fit and translation quality badges, and switch models without leaving the app.</sub>
+      <img src="docs/screenshots/10-material-in-table.webp" alt="Lesson table cell containing an inserted material link pill" width="100%"><br>
+      <b>Materials in lesson tables</b><br>
+      <sub>Insert a material with <i>Insert at Cursor</i>, double-click it, or drag it into the lesson table; it becomes a clickable material link right in the cell.</sub>
     </td>
   </tr>
 </table>
@@ -73,8 +85,8 @@ Built with Tauri (Rust) and React. I made it for my own teaching work and use it
 - **Lesson plans.** Rich-text editor on a print-matched A4 landscape sheet with headings, lists, checklists, tables and pedagogy columns (time, phase, activity, social form, media), metadata (Class, Period, Room, Planned For, Subject, Topic), autosave with rolling backups and 50–200% zoom.
 - **Method bank and `/` picker.** 101 bilingual entries (23 phases, 13 social forms, 65 methods) in English and German, searchable in the side panel and insertable into lesson tables with column-aware suggestions.
 - **Planning and notes.** Weekly calendar with colour-coded subjects, drag-to-reschedule, quick lesson creation and bulk trash; every lesson has a notes drawer that saves with it and is excluded from PDF exports unless added to the lesson.
-- **Mind maps.** Node canvas with eight connection handles per node, multiple connections, custom colours with contrast-aware text, undo/redo, multi-select copy/paste and material files dragged from the sidebar as linked preview nodes.
-- **Materials, search and previews.** Unified vault explorer and search, recents, in-app preview for PDFs, images and text/code files, and a restorable trash with configurable auto-clear.
+- **Mind maps.** Node canvas with eight connection handles per node, multiple connections and draggable endpoint reconnection; node shapes (rounded, pill, square, oval) and custom colours with contrast-aware text; per-line colours, path styles (smooth, curved, step, straight), solid/dashed/dotted strokes and optional arrowheads, with an option to colour all lines leaving a node at once; undo/redo, multi-select copy/paste and material files dragged from the sidebar as linked preview nodes.
+- **Materials, search and previews.** Unified vault explorer and search, recents, in-app preview for PDFs, images and text/code files, context menus to insert materials at the cursor in lessons or as linked preview nodes in mind maps, and a restorable trash with configurable auto-clear.
 - **Print and PDF.** Native print dialog or preview modal, with PDF export into the vault's `Exports` folder.
 - **Optional local AI.** Downloads GGUF chat and rewrite/translate models after SHA-256 verification, manages its own llama-server runtime, and supports per-subject knowledge bases with cited answers, selected-text rewrite/translate, lesson-draft generation and a speed benchmark. Nothing AI-related is enabled by default.
 

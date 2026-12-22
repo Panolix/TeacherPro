@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Connection, Edge, Node, NodeTypes } from "@xyflow/react";
 import { MindmapNodeCard } from "./MindmapNodeCard";
 
@@ -113,7 +114,8 @@ export function instantiateMindmapClipboard(
 
 export type ContextTarget =
   | { kind: "pane"; position: { x: number; y: number } }
-  | { kind: "node"; nodeId: string; position: { x: number; y: number } };
+  | { kind: "node"; nodeId: string; position: { x: number; y: number } }
+  | { kind: "edge"; edgeId: string };
 
 export interface ContextMenuState {
   x: number;
@@ -231,6 +233,234 @@ export const NODE_COLOR_PRESETS: NodeColorPreset[] = [
   { id: "coral", label: "Coral", style: buildNodeColorStyle("#f97316") },
   { id: "light", label: "Light", style: buildNodeColorStyle("#f8fafc") },
 ];
+
+export type NodeShapeId = "rounded" | "pill" | "square" | "oval";
+
+export interface NodeShapePreset {
+  id: NodeShapeId;
+  style: CSSProperties;
+}
+
+const NODE_SHAPE_STYLE_KEYS = [
+  "borderRadius",
+  "padding",
+  "minWidth",
+  "minHeight",
+  "display",
+  "alignItems",
+  "justifyContent",
+] as const;
+
+export const NODE_SHAPE_PRESETS: NodeShapePreset[] = [
+  { id: "rounded", style: { borderRadius: "8px", padding: "10px 20px" } },
+  { id: "pill", style: { borderRadius: "999px", padding: "10px 24px" } },
+  { id: "square", style: { borderRadius: "2px", padding: "10px 20px" } },
+  {
+    id: "oval",
+    style: {
+      borderRadius: "50%",
+      padding: "22px 34px",
+      minWidth: "150px",
+      minHeight: "84px",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+  },
+];
+
+export function normalizeNodeShape(value: unknown): NodeShapeId {
+  return NODE_SHAPE_PRESETS.some((preset) => preset.id === value)
+    ? (value as NodeShapeId)
+    : "rounded";
+}
+
+export function buildNodeShapeStyle(shape: unknown): CSSProperties {
+  const id = normalizeNodeShape(shape);
+  return { ...(NODE_SHAPE_PRESETS.find((preset) => preset.id === id)?.style ?? {}) };
+}
+
+/** Apply a node shape while keeping colour/border properties intact. */
+export function applyNodeShapeStyle(
+  style: CSSProperties | undefined,
+  shape: unknown,
+): CSSProperties {
+  const next: CSSProperties = { ...(style ?? {}) };
+  for (const key of NODE_SHAPE_STYLE_KEYS) {
+    delete next[key];
+  }
+  return { ...next, ...buildNodeShapeStyle(shape) };
+}
+
+export const DEFAULT_EDGE_COLOR = "#666666";
+export const DEFAULT_EDGE_STROKE_WIDTH = 1.5;
+
+export interface EdgeColorPreset {
+  id: string;
+  color: string;
+}
+
+/**
+ * Mirrors the node colour selector exactly (same swatches, order and labels).
+ * The neutral "slate" slot maps to the normal grey default for lines.
+ */
+export const EDGE_COLOR_PRESETS: EdgeColorPreset[] = NODE_COLOR_PRESETS.map((preset) => ({
+  id: preset.id,
+  color: preset.id === "slate" ? DEFAULT_EDGE_COLOR : preset.style.background.toLowerCase(),
+}));
+
+export type EdgeColorScope = "line" | "fromNode";
+
+export function getEdgeColor(edge: Edge | undefined | null): string {
+  if (!edge) {
+    return DEFAULT_EDGE_COLOR;
+  }
+  return normalizeHexColor(edge.style?.stroke, DEFAULT_EDGE_COLOR);
+}
+
+function recolorEdgeMarker(marker: Edge["markerEnd"], color: string): Edge["markerEnd"] {
+  if (!marker || typeof marker === "string") {
+    return marker;
+  }
+  return { ...marker, color };
+}
+
+export function applyMindmapEdgeColor(edge: Edge, color: string): Edge {
+  const normalized = normalizeHexColor(color, DEFAULT_EDGE_COLOR);
+  return {
+    ...edge,
+    style: {
+      ...(edge.style ?? {}),
+      stroke: normalized,
+      strokeWidth: edge.style?.strokeWidth ?? DEFAULT_EDGE_STROKE_WIDTH,
+    },
+    ...(edge.markerStart !== undefined
+      ? { markerStart: recolorEdgeMarker(edge.markerStart, normalized) }
+      : {}),
+    ...(edge.markerEnd !== undefined
+      ? { markerEnd: recolorEdgeMarker(edge.markerEnd, normalized) }
+      : {}),
+  };
+}
+
+/**
+ * Resolve which edges a colour action affects. "line" touches only the
+ * right-clicked edge; "fromNode" applies to every outgoing line of the same
+ * source node so a whole branch can share one colour.
+ */
+export function getEdgeColorTargetIds(
+  edges: Edge[],
+  edgeId: string,
+  scope: EdgeColorScope,
+): string[] {
+  const target = edges.find((edge) => edge.id === edgeId);
+  if (!target) {
+    return [];
+  }
+  if (scope === "fromNode") {
+    return edges.filter((edge) => edge.source === target.source).map((edge) => edge.id);
+  }
+  return [edgeId];
+}
+
+export type EdgePathStyleId = "smooth" | "curved" | "step" | "straight";
+
+export interface EdgePathStylePreset {
+  id: EdgePathStyleId;
+  edgeType: "smoothstep" | "default" | "step" | "straight";
+}
+
+export const EDGE_PATH_STYLE_PRESETS: EdgePathStylePreset[] = [
+  { id: "smooth", edgeType: "smoothstep" },
+  { id: "curved", edgeType: "default" },
+  { id: "step", edgeType: "step" },
+  { id: "straight", edgeType: "straight" },
+];
+
+export function normalizeEdgePathStyleId(edgeType: string | undefined): EdgePathStyleId {
+  switch ((edgeType ?? "").toLowerCase()) {
+    case "smoothstep":
+      return "smooth";
+    case "step":
+      return "step";
+    case "straight":
+      return "straight";
+    default:
+      return "curved";
+  }
+}
+
+export function edgeTypeForPathStyle(id: EdgePathStyleId): EdgePathStylePreset["edgeType"] {
+  return EDGE_PATH_STYLE_PRESETS.find((preset) => preset.id === id)?.edgeType ?? "smoothstep";
+}
+
+export type EdgeDashStyleId = "solid" | "dashed" | "dotted";
+
+export const EDGE_DASH_PRESETS: { id: EdgeDashStyleId; dasharray?: string }[] = [
+  { id: "solid" },
+  { id: "dashed", dasharray: "7 5" },
+  { id: "dotted", dasharray: "1.5 4" },
+];
+
+export function getEdgeDashStyleId(edge: Edge | undefined | null): EdgeDashStyleId {
+  const dash = edge?.style?.strokeDasharray;
+  if (!dash || dash === "none") {
+    return "solid";
+  }
+  const normalized = String(dash).replace(/\s+/g, " ").trim();
+  if (normalized === "1.5 4" || normalized === "1 4") {
+    return "dotted";
+  }
+  return "dashed";
+}
+
+export function applyMindmapEdgeDash(edge: Edge, dashId: EdgeDashStyleId): Edge {
+  const nextStyle: CSSProperties = { ...(edge.style ?? {}) };
+  delete nextStyle.strokeDasharray;
+  delete nextStyle.strokeLinecap;
+  if (dashId === "dashed") {
+    nextStyle.strokeDasharray = "7 5";
+  } else if (dashId === "dotted") {
+    nextStyle.strokeDasharray = "1.5 4";
+    nextStyle.strokeLinecap = "round";
+  }
+  return { ...edge, style: nextStyle };
+}
+
+export type EdgeArrowMode = "none" | "end" | "both";
+
+export function getEdgeArrowMode(edge: Edge | undefined | null): EdgeArrowMode {
+  if (!edge) {
+    return "none";
+  }
+  if (edge.markerStart && edge.markerEnd) {
+    return "both";
+  }
+  return edge.markerEnd ? "end" : "none";
+}
+
+function buildArrowMarker(color: string): NonNullable<Edge["markerEnd"]> {
+  return {
+    type: "arrowclosed",
+    color,
+    width: 16,
+    height: 16,
+  };
+}
+
+export function applyMindmapEdgeArrows(edge: Edge, mode: EdgeArrowMode): Edge {
+  const color = getEdgeColor(edge);
+  const next: Edge = { ...edge };
+  delete next.markerStart;
+  delete next.markerEnd;
+  if (mode === "end" || mode === "both") {
+    next.markerEnd = buildArrowMarker(color);
+  }
+  if (mode === "both") {
+    next.markerStart = buildArrowMarker(color);
+  }
+  return next;
+}
 
 export function getNodeLabel(node: Node, fallbackLabel = "New Idea"): string {
   const label = node.data?.label;

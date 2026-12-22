@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import {
   ReactFlow,
   Controls,
@@ -9,6 +9,7 @@ import {
   Node,
   Edge,
   Connection,
+  ConnectionLineType,
   ConnectionMode,
   ReactFlowInstance,
   getNodesBounds,
@@ -50,9 +51,23 @@ import { buildContextMenuClassName, clampContextMenuPosition } from "../utils/co
 import { registerCloseFlusher } from "../utils/closeFlush";
 import { type as osType } from "@tauri-apps/plugin-os";
 import {
+  applyMindmapEdgeArrows,
+  applyMindmapEdgeColor,
+  applyMindmapEdgeDash,
+  applyNodeShapeStyle,
   buildNodeColorStyle,
   createMindmapClipboard,
+  DEFAULT_EDGE_COLOR,
+  DEFAULT_EDGE_STROKE_WIDTH,
+  EDGE_COLOR_PRESETS,
+  EDGE_DASH_PRESETS,
+  EDGE_PATH_STYLE_PRESETS,
+  edgeTypeForPathStyle,
   findAvailablePosition,
+  getEdgeArrowMode,
+  getEdgeColor,
+  getEdgeColorTargetIds,
+  getEdgeDashStyleId,
   getMaterialDropPayload,
   getMaterialMetaFromNode,
   getNodeLabel,
@@ -63,19 +78,83 @@ import {
   MATERIAL_NODE_STYLE,
   mindmapNodeTypes,
   NODE_COLOR_PRESETS,
+  NODE_SHAPE_PRESETS,
   NODE_STYLE,
+  normalizeEdgePathStyleId,
   normalizeHexColor,
+  normalizeNodeShape,
   type ContextMenuState,
+  type EdgeArrowMode,
+  type EdgeColorScope,
+  type EdgeDashStyleId,
+  type EdgePathStyleId,
   type MaterialDropPayload,
   type MaterialPreviewState,
   type MindmapClipboard,
   type NodeColorPreset,
+  type NodeShapeId,
 } from "./mindmap/mindmapUtils";
 
 // Session-scoped node clipboard so copied nodes can be pasted into this
 // mindmap or after switching to another mindmap.
 let sharedMindmapClipboard: MindmapClipboard | null = null;
 let sharedMindmapPasteCount = 0;
+
+const EDGE_PATH_PREVIEW_PATHS: Record<EdgePathStyleId, string> = {
+  smooth: "M4 18 H23 Q27 18 27 14 V8 Q27 4 31 4 H54",
+  curved: "M4 18 C23 18 30 4 54 4",
+  step: "M4 18 H29 V4 H54",
+  straight: "M4 18 L54 4",
+};
+
+/** Miniature line previews used by the line context menu. */
+function EdgePathGlyph({ id, color }: { id: EdgePathStyleId; color: string }) {
+  return (
+    <svg viewBox="0 0 58 22" className="h-[18px] w-full" fill="none" aria-hidden="true">
+      <path
+        d={EDGE_PATH_PREVIEW_PATHS[id]}
+        stroke={color}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function EdgeDashGlyph({ id, color }: { id: EdgeDashStyleId; color: string }) {
+  return (
+    <svg viewBox="0 0 58 22" className="h-[18px] w-full" fill="none" aria-hidden="true">
+      <path
+        d="M4 17 C22 17 28 5 54 5"
+        stroke={color}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeDasharray={id === "dashed" ? "7 5" : id === "dotted" ? "1.5 4" : undefined}
+      />
+    </svg>
+  );
+}
+
+function EdgeArrowGlyph({ mode, color }: { mode: EdgeArrowMode; color: string }) {
+  const hasStart = mode === "both";
+  const hasEnd = mode === "end" || mode === "both";
+  return (
+    <svg viewBox="0 0 58 22" className="h-[18px] w-full" fill="none" aria-hidden="true">
+      <line
+        x1={hasStart ? 11 : 4}
+        y1="11"
+        x2={hasEnd ? 47 : 54}
+        y2="11"
+        stroke={color}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      {hasEnd && <polygon points="55,11 45,6.5 47.6,11 45,15.5" fill={color} />}
+      {hasStart && <polygon points="3,11 13,6.5 10.4,11 13,15.5" fill={color} />}
+    </svg>
+  );
+}
 
 export function MindmapView() {
   const {
@@ -115,6 +194,9 @@ export function MindmapView() {
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [customNodeColor, setCustomNodeColor] = useState("#2d2d2d");
+  const [customEdgeColor, setCustomEdgeColor] = useState(DEFAULT_EDGE_COLOR);
+  const [edgeColorScope, setEdgeColorScope] = useState<EdgeColorScope>("line");
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const [materialPreview, setMaterialPreview] = useState<MaterialPreviewState | null>(null);
   const mindmapSurfaceRef = useRef<HTMLDivElement | null>(null);
   const activeFilePathRef = useRef(activeFilePath);
@@ -557,6 +639,47 @@ export function MindmapView() {
     setCustomNodeColor(nodeBackground);
   }, [contextMenu, nodes]);
 
+  useEffect(() => {
+    if (!contextMenu || contextMenu.target.kind !== "edge") {
+      return;
+    }
+
+    const { edgeId } = contextMenu.target;
+    const edge = edges.find((item) => item.id === edgeId);
+    if (!edge) {
+      return;
+    }
+
+    setCustomEdgeColor(getEdgeColor(edge));
+  }, [contextMenu, edges]);
+
+  // Measure the rendered menu and pull it back inside the viewport if the
+  // estimated clamp above was too optimistic (menus vary a lot in height).
+  useLayoutEffect(() => {
+    if (!contextMenu) {
+      return;
+    }
+    const menu = contextMenuRef.current;
+    if (!menu) {
+      return;
+    }
+    const rect = menu.getBoundingClientRect();
+    const padding = 8;
+    const nextX = Math.max(
+      padding,
+      Math.min(contextMenu.x, window.innerWidth - rect.width - padding),
+    );
+    const nextY = Math.max(
+      padding,
+      Math.min(contextMenu.y, window.innerHeight - rect.height - padding),
+    );
+    if (Math.abs(nextX - contextMenu.x) > 0.5 || Math.abs(nextY - contextMenu.y) > 0.5) {
+      setContextMenu((previous) =>
+        previous ? { ...previous, x: nextX, y: nextY } : previous,
+      );
+    }
+  }, [contextMenu]);
+
   const onNodesChange = useCallback(
     (changes: NodeChange<Node>[]) => {
       if (changes.some((change) => change.type === "remove")) {
@@ -598,12 +721,44 @@ export function MindmapView() {
         {
           ...params,
           type: "smoothstep",
-          style: { stroke: "#666", strokeWidth: 1.5 },
+          style: { stroke: DEFAULT_EDGE_COLOR, strokeWidth: DEFAULT_EDGE_STROKE_WIDTH },
         },
         existing,
       );
     });
   }, [edges, pushHistory]);
+
+  const onReconnect = useCallback(
+    (oldEdge: Edge, connection: Connection) => {
+      const { source, target } = connection;
+      if (!source || !target || source === target) {
+        return;
+      }
+      if (
+        isDuplicateMindmapConnection(
+          edges.filter((edge) => edge.id !== oldEdge.id),
+          connection,
+        )
+      ) {
+        return;
+      }
+      pushHistory();
+      setEdges((existing) =>
+        existing.map((edge) =>
+          edge.id === oldEdge.id
+            ? {
+                ...edge,
+                source,
+                target,
+                sourceHandle: connection.sourceHandle ?? null,
+                targetHandle: connection.targetHandle ?? null,
+              }
+            : edge,
+        ),
+      );
+    },
+    [edges, pushHistory],
+  );
 
   const handleSave = () => {
     if (!activeFilePath) {
@@ -839,7 +994,7 @@ export function MindmapView() {
               source: sourceNodeId,
               target: nodeId,
               type: "smoothstep",
-              style: { stroke: "#666", strokeWidth: 1.5 },
+              style: { stroke: DEFAULT_EDGE_COLOR, strokeWidth: DEFAULT_EDGE_STROKE_WIDTH },
             },
             existing,
           ),
@@ -1140,7 +1295,7 @@ export function MindmapView() {
     event.stopPropagation();
 
     const isMaterialNode = Boolean(getMaterialMetaFromNode(node));
-    const estimatedHeight = isMaterialNode ? 230 : 390;
+    const estimatedHeight = isMaterialNode ? 230 : 500;
     const { x, y } = clampContextMenuPosition(event.clientX + 6, event.clientY + 6, {
       estimatedWidth: 280,
       estimatedHeight,
@@ -1153,6 +1308,19 @@ export function MindmapView() {
     });
   }, []);
 
+  const handleEdgeContextMenu = useCallback((event: React.MouseEvent, edge: Edge) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const { x, y } = clampContextMenuPosition(event.clientX + 6, event.clientY + 6, {
+      estimatedWidth: 280,
+      estimatedHeight: 420,
+    });
+
+    setEdgeColorScope("line");
+    setContextMenu({ x, y, target: { kind: "edge", edgeId: edge.id } });
+  }, []);
+
   const handleAddFromContextMenu = () => {
     if (!contextMenu) {
       return;
@@ -1163,6 +1331,10 @@ export function MindmapView() {
     if (target.kind === "pane") {
       addNodeAt(target.position);
       setContextMenu(null);
+      return;
+    }
+
+    if (target.kind !== "node") {
       return;
     }
 
@@ -1187,7 +1359,7 @@ export function MindmapView() {
           source: target.nodeId,
           target: newNode.id,
           type: "smoothstep",
-          style: { stroke: "#666", strokeWidth: 1.5 },
+          style: { stroke: DEFAULT_EDGE_COLOR, strokeWidth: DEFAULT_EDGE_STROKE_WIDTH },
         },
         existing,
       ),
@@ -1274,14 +1446,13 @@ export function MindmapView() {
           return node;
         }
 
+        const shape = normalizeNodeShape(node.data?.shape);
         return {
           ...node,
-          style: {
-            ...(node.style || {}),
-            ...preset.style,
-            borderRadius: "8px",
-            padding: "10px 20px",
-          },
+          style: applyNodeShapeStyle(
+            { ...(node.style || {}), ...preset.style },
+            shape,
+          ),
         };
       }),
     );
@@ -1296,12 +1467,123 @@ export function MindmapView() {
     });
   };
 
+  const handleApplyNodeShape = (shape: NodeShapeId) => {
+    if (!contextMenu || contextMenu.target.kind !== "node") {
+      return;
+    }
+
+    const { nodeId } = contextMenu.target;
+    pushHistory();
+    setNodes((existing) =>
+      existing.map((node) => {
+        if (node.id !== nodeId || getMaterialMetaFromNode(node)) {
+          return node;
+        }
+
+        return {
+          ...node,
+          data: { ...node.data, shape },
+          style: applyNodeShapeStyle(node.style, shape),
+        };
+      }),
+    );
+    setContextMenu(null);
+  };
+
+  const handleApplyEdgeColor = (color: string) => {
+    if (!contextMenu || contextMenu.target.kind !== "edge") {
+      return;
+    }
+
+    const { edgeId } = contextMenu.target;
+    pushHistory();
+    setEdges((existing) => {
+      const targetIds = new Set(getEdgeColorTargetIds(existing, edgeId, edgeColorScope));
+      if (targetIds.size === 0) {
+        return existing;
+      }
+      return existing.map((edge) =>
+        targetIds.has(edge.id) ? applyMindmapEdgeColor(edge, color) : edge,
+      );
+    });
+    setContextMenu(null);
+  };
+
+  const handleApplyCustomEdgeColor = () => {
+    handleApplyEdgeColor(customEdgeColor);
+  };
+
+  const handleApplyEdgePathStyle = (id: EdgePathStyleId) => {
+    if (!contextMenu || contextMenu.target.kind !== "edge") {
+      return;
+    }
+
+    const { edgeId } = contextMenu.target;
+    pushHistory();
+    setEdges((existing) =>
+      existing.map((edge) =>
+        edge.id === edgeId ? { ...edge, type: edgeTypeForPathStyle(id) } : edge,
+      ),
+    );
+    setContextMenu(null);
+  };
+
+  const handleApplyEdgeDashStyle = (dashId: EdgeDashStyleId) => {
+    if (!contextMenu || contextMenu.target.kind !== "edge") {
+      return;
+    }
+
+    const { edgeId } = contextMenu.target;
+    pushHistory();
+    setEdges((existing) =>
+      existing.map((edge) =>
+        edge.id === edgeId ? applyMindmapEdgeDash(edge, dashId) : edge,
+      ),
+    );
+    setContextMenu(null);
+  };
+
+  const handleApplyEdgeArrows = (mode: EdgeArrowMode) => {
+    if (!contextMenu || contextMenu.target.kind !== "edge") {
+      return;
+    }
+
+    const { edgeId } = contextMenu.target;
+    pushHistory();
+    setEdges((existing) =>
+      existing.map((edge) =>
+        edge.id === edgeId ? applyMindmapEdgeArrows(edge, mode) : edge,
+      ),
+    );
+    setContextMenu(null);
+  };
+
+  const handleDeleteEdgeFromContextMenu = () => {
+    if (!contextMenu || contextMenu.target.kind !== "edge") {
+      return;
+    }
+
+    const { edgeId } = contextMenu.target;
+    pushHistory();
+    setEdges((existing) => existing.filter((edge) => edge.id !== edgeId));
+    setContextMenu(null);
+  };
+
   let contextNode: Node | undefined;
   if (contextMenu && contextMenu.target.kind === "node") {
     const { nodeId } = contextMenu.target;
     contextNode = nodes.find((node) => node.id === nodeId);
   }
   const contextMaterialMeta = getMaterialMetaFromNode(contextNode);
+  const contextEdgeId =
+    contextMenu?.target.kind === "edge" ? contextMenu.target.edgeId : null;
+  const contextEdge = contextEdgeId
+    ? edges.find((edge) => edge.id === contextEdgeId)
+    : undefined;
+  const contextEdgeSourceOutgoingCount = contextEdge
+    ? edges.filter((edge) => edge.source === contextEdge.source).length
+    : 0;
+  const contextEdgeColor = getEdgeColor(contextEdge);
 
   const handlePreviewMaterialFromContextMenu = async () => {
     if (!contextMaterialMeta) {
@@ -1642,16 +1924,23 @@ export function MindmapView() {
 
       {contextMenu && (
         <div
+          ref={contextMenuRef}
           className={buildContextMenuClassName("z-50 min-w-[180px]")}
-          style={{ top: contextMenu.y, left: contextMenu.x }}
+          style={{
+            top: contextMenu.y,
+            left: contextMenu.x,
+            ...(contextMenu.target.kind === "pane" ? {} : { width: 272 }),
+          }}
           onClick={(event) => event.stopPropagation()}
         >
-          <button
-            onClick={handleAddFromContextMenu}
-            className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
-          >
-            {contextMenu.target.kind === "pane" ? t("mindmap.contextMenu.addNodeHere") : t("mindmap.contextMenu.addLinkedNode")}
-          </button>
+          {contextMenu.target.kind !== "edge" && (
+            <button
+              onClick={handleAddFromContextMenu}
+              className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
+            >
+              {contextMenu.target.kind === "pane" ? t("mindmap.contextMenu.addNodeHere") : t("mindmap.contextMenu.addLinkedNode")}
+            </button>
+          )}
 
           {contextMenu.target.kind === "node" && (
             <>
@@ -1670,7 +1959,7 @@ export function MindmapView() {
             </>
           )}
 
-          {sharedMindmapClipboard && (
+          {contextMenu.target.kind !== "edge" && sharedMindmapClipboard && (
             <button
               onClick={handlePasteFromContextMenu}
               className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
@@ -1726,24 +2015,60 @@ export function MindmapView() {
                     {t("mindmap.contextMenu.renameNode")}
                   </button>
 
+                  <div className="px-2 py-1.5">
+                    <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-2">{t("mindmap.contextMenu.nodeShape")}</div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {NODE_SHAPE_PRESETS.map((preset) => {
+                        const isActive = normalizeNodeShape(contextNode?.data?.shape) === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            title={t("mindmap.contextMenu.nodeShapes." + preset.id)}
+                            aria-label={t("mindmap.contextMenu.nodeShapes." + preset.id)}
+                            aria-pressed={isActive}
+                            onClick={() => handleApplyNodeShape(preset.id)}
+                            className={`tp-cm-shape-btn${isActive ? " is-active" : ""}`}
+                          >
+                            <span
+                              className="block border border-current"
+                              style={{
+                                borderRadius:
+                                  preset.id === "rounded"
+                                    ? "4px"
+                                    : preset.id === "pill"
+                                      ? "999px"
+                                      : preset.id === "square"
+                                        ? "0px"
+                                        : "50%",
+                                width: preset.id === "oval" ? "20px" : "28px",
+                                height: preset.id === "oval" ? "14px" : "16px",
+                              }}
+                            />
+                            {t("mindmap.contextMenu.nodeShapes." + preset.id)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="px-2 py-2">
                     <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-2">{t("mindmap.contextMenu.nodeColor")}</div>
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-6 gap-2 justify-items-center">
                       {NODE_COLOR_PRESETS.map((preset) => {
                         const isActive =
                           String(contextNode?.style?.background ?? "").toLowerCase() ===
                           preset.style.background.toLowerCase();
+                        const label = t("mindmap.nodeColors." + preset.id);
                         return (
                           <button
                             key={preset.id}
-                            title={t("mindmap.nodeColors." + preset.id)}
+                            type="button"
+                            title={label}
+                            aria-label={label}
                             aria-pressed={isActive}
                             onClick={() => handleApplyNodeColor(preset)}
-                            className={`inline-flex h-6 items-center justify-center rounded border transition-transform hover:scale-[1.06] ${
-                              isActive
-                                ? "border-white ring-2 ring-white ring-offset-1 ring-offset-[var(--tp-bg-2)]"
-                                : "border-[#444]"
-                            }`}
+                            className={`tp-cm-swatch${isActive ? " is-active" : ""}`}
                             style={{ backgroundColor: preset.style.background }}
                           >
                             {isActive && (
@@ -1770,8 +2095,9 @@ export function MindmapView() {
                         title={t("mindmap.contextMenu.customNodeColor")}
                       />
                       <button
+                        type="button"
                         onClick={handleApplyCustomNodeColor}
-                        className="px-2 py-1 text-[12.5px] rounded border border-[#3e3e3e] text-gray-200 hover:bg-[var(--tp-bg-4)]"
+                        className="tp-cm-btn tp-cm-btn--auto"
                       >
                         {t("mindmap.contextMenu.applyCustom")}
                       </button>
@@ -1788,9 +2114,173 @@ export function MindmapView() {
               </button>
             </>
           )}
+
+          {contextMenu.target.kind === "edge" && (
+            <>
+              <div className="px-2 py-1.5">
+                <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-1.5">
+                  {t("mindmap.contextMenu.lineStyle")}
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {EDGE_PATH_STYLE_PRESETS.map((preset) => {
+                    const isActive = normalizeEdgePathStyleId(contextEdge?.type) === preset.id;
+                    const label = t("mindmap.contextMenu.linePaths." + preset.id);
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={label}
+                        aria-label={label}
+                        aria-pressed={isActive}
+                        onClick={() => handleApplyEdgePathStyle(preset.id)}
+                        className={`tp-cm-icon-btn${isActive ? " is-active" : ""}`}
+                      >
+                        <EdgePathGlyph id={preset.id} color={contextEdgeColor} />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="px-2 py-1.5">
+                <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-1.5">
+                  {t("mindmap.contextMenu.lineDash")}
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {EDGE_DASH_PRESETS.map((preset) => {
+                    const isActive = getEdgeDashStyleId(contextEdge) === preset.id;
+                    const label = t("mindmap.contextMenu.lineDashes." + preset.id);
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={label}
+                        aria-label={label}
+                        aria-pressed={isActive}
+                        onClick={() => handleApplyEdgeDashStyle(preset.id)}
+                        className={`tp-cm-icon-btn${isActive ? " is-active" : ""}`}
+                      >
+                        <EdgeDashGlyph id={preset.id} color={contextEdgeColor} />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="px-2 py-1.5">
+                <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-1.5">
+                  {t("mindmap.contextMenu.lineArrows")}
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(["none", "end", "both"] as EdgeArrowMode[]).map((mode) => {
+                    const isActive = getEdgeArrowMode(contextEdge) === mode;
+                    const label = t("mindmap.contextMenu.lineArrowModes." + mode);
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        title={label}
+                        aria-label={label}
+                        aria-pressed={isActive}
+                        onClick={() => handleApplyEdgeArrows(mode)}
+                        className={`tp-cm-icon-btn${isActive ? " is-active" : ""}`}
+                      >
+                        <EdgeArrowGlyph mode={mode} color={contextEdgeColor} />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="px-2 py-2">
+                <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-2">
+                  {t("mindmap.contextMenu.lineColor")}
+                </div>
+                <div className="grid grid-cols-6 gap-2 justify-items-center">
+                  {EDGE_COLOR_PRESETS.map((preset) => {
+                    const isActive = contextEdgeColor === preset.color.toLowerCase();
+                    const label = t("mindmap.nodeColors." + preset.id);
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={label}
+                        aria-label={label}
+                        aria-pressed={isActive}
+                        onClick={() => handleApplyEdgeColor(preset.color)}
+                        className={`tp-cm-swatch${isActive ? " is-active" : ""}`}
+                        style={{ backgroundColor: preset.color }}
+                      >
+                        {isActive && (
+                          <Check
+                            className="pointer-events-none h-3 w-3"
+                            strokeWidth={3}
+                            style={{
+                              color: getReadableTextColor(preset.color),
+                              filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.45))",
+                            }}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {contextEdgeSourceOutgoingCount > 1 && (
+                  <div className="mt-3">
+                    <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-1.5">
+                      {t("mindmap.contextMenu.applyColorTo")}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEdgeColorScope("line")}
+                        aria-pressed={edgeColorScope === "line"}
+                        className={`tp-cm-btn${edgeColorScope === "line" ? " is-active" : ""}`}
+                      >
+                        {t("mindmap.contextMenu.thisLine")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEdgeColorScope("fromNode")}
+                        aria-pressed={edgeColorScope === "fromNode"}
+                        className={`tp-cm-btn${edgeColorScope === "fromNode" ? " is-active" : ""}`}
+                      >
+                        {t("mindmap.contextMenu.allFromNode")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-3 flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={customEdgeColor}
+                    onChange={(event) => setCustomEdgeColor(event.target.value)}
+                    className="h-7 w-10 rounded border border-[#444] bg-transparent cursor-pointer"
+                    title={t("mindmap.contextMenu.customEdgeColor")}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyCustomEdgeColor}
+                    className="tp-cm-btn tp-cm-btn--auto"
+                  >
+                    {t("mindmap.contextMenu.applyCustom")}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleDeleteEdgeFromContextMenu}
+                className="w-full text-left px-3 py-2 text-sm text-red-300 hover:bg-[var(--tp-bg-4)] rounded"
+              >
+                {t("mindmap.contextMenu.deleteEdge")}
+              </button>
+            </>
+          )}
         </div>
       )}
-
       <PreviewDialog
         open={Boolean(materialPreview)}
         onClose={() => setMaterialPreviewState(null)}
@@ -1861,6 +2351,15 @@ export function MindmapView() {
           onNodeDoubleClick={onNodeDoubleClick}
           onPaneContextMenu={handlePaneContextMenu}
           onNodeContextMenu={handleNodeContextMenu}
+          onEdgeContextMenu={handleEdgeContextMenu}
+          onReconnect={onReconnect}
+          edgesReconnectable
+          reconnectRadius={16}
+          connectionLineType={ConnectionLineType.SmoothStep}
+          connectionLineStyle={{
+            stroke: DEFAULT_EDGE_COLOR,
+            strokeWidth: DEFAULT_EDGE_STROKE_WIDTH,
+          }}
           onPaneClick={() => setContextMenu(null)}
           panOnDrag={[0, 1]}
           fitView
