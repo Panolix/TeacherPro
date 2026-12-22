@@ -1,4 +1,4 @@
-//! Engine + model catalog (docs/AI_V3_PLAN.md §3.4).
+//! Engine + model catalog.
 //! Verified via HF API on 2026-12-22 (sizes + LFS sha256). Re-verify at pin bumps.
 
 use std::path::{Path, PathBuf};
@@ -536,9 +536,8 @@ enum HardwareClass {
     Workstation,
 }
 
-/// Coarse hardware buckets used for model selection. The mapping intentionally
-/// follows docs/AI_V3_PLAN.md §Appendix F (VRAM class -> model tier), with a
-/// conservative fallback for machines whose GPU cannot be probed.
+/// Coarse hardware buckets used for model selection (VRAM class -> model tier),
+/// with a conservative fallback for machines whose GPU cannot be probed.
 fn hardware_class(hw: &HardwareInfo) -> HardwareClass {
     if let Some(gpu) = &hw.gpu {
         if gpu.unified_memory {

@@ -9,42 +9,7 @@ import { runCloseFlushers } from "./utils/closeFlush";
 import { finishDocumentClose } from "./utils/closeFlow";
 import { useAppStore } from "./store";
 import { t as translate } from "./i18n/translations";
-
-const ACCENT_COLORS: Record<string, string> = {
-  blue: "#2d86a5",
-  emerald: "#059669",
-  indigo: "#3b82f6",
-  violet: "#a855f7",
-  rose: "#e11d48",
-  amber: "#d97706",
-};
-
-function isHexColor(value: string): boolean {
-  return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(value);
-}
-
-function normalizeHexColor(value: string): string {
-  const trimmed = value.trim();
-  const shortHex = trimmed.match(/^#([0-9a-fA-F]{3})$/);
-  if (!shortHex) {
-    return trimmed.toLowerCase();
-  }
-
-  const [r, g, b] = shortHex[1].split("");
-  return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
-}
-
-function resolveAccentColor(accentValue: string): string {
-  if (ACCENT_COLORS[accentValue]) {
-    return ACCENT_COLORS[accentValue];
-  }
-
-  if (isHexColor(accentValue)) {
-    return normalizeHexColor(accentValue);
-  }
-
-  return ACCENT_COLORS.blue;
-}
+import { resolveAccentColor } from "./utils/colors";
 
 function App() {
   const initVault = useAppStore((state) => state.initVault);

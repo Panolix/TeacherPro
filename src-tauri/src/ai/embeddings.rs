@@ -1,4 +1,4 @@
-//! In-process embeddings (CPU-only, docs/AI_V3_PLAN.md §3.5).
+//! In-process embeddings (CPU-only for ONNX; Metal GPU option for Qwen3 on macOS).
 //!
 //! Weights are explicit downloads managed from Settings → AI
 //! ("Knowledge-base models"); nothing is bundled and nothing is downloaded

@@ -1,4 +1,6 @@
-# Audit Follow-Ups and Risk Register (v2.16.2)
+# Audit Follow-Ups and Risk Register
+
+> **Note:** Written after the pre-reset `v2.16.0–v2.16.2` deep audit (public releases later reset from `v2.16.6` to `v1.0.0` on 2026-12-18). The rationale below remains relevant unless noted otherwise.
 
 **Updated:** 2026-12-16  
 **Context:** Post-fix notes for the v2.16.0 deep audit (see

@@ -52,7 +52,7 @@ jobs:
       - name: Rust clippy
         run: |
           set -o pipefail
-          cargo clippy --all-targets -- -D warnings 2>&1 | tee clippy.log
+          cargo clippy --locked --all-targets -- -D warnings 2>&1 | tee clippy.log
         working-directory: src-tauri
 
       - name: Rust clippy failure details
@@ -77,12 +77,12 @@ jobs:
         run: npm test
 
       - name: Rust unit tests
-        run: cargo test
+        run: cargo test --locked
         working-directory: src-tauri
 
       - name: Build frontend
         run: npm run build
 
       - name: Build Rust (check only)
-        run: cargo check
+        run: cargo check --locked
         working-directory: src-tauri

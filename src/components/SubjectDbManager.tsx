@@ -13,7 +13,11 @@ import { useAppStore, type SubjectDbInfo, type SubjectDbFile } from "../store";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 import { isValidVaultEntryName } from "../utils/lessonFileName";
-import { embedderMeta } from "../utils/embedderModels";
+import {
+  embedderMeta,
+  isActiveDownloadState,
+  type EmbedderModelStatusDto,
+} from "../utils/embedderModels";
 
 interface ImportResult {
   total_chunks: number;
@@ -35,17 +39,6 @@ interface ProgressEvent {
   totalPages?: number;
 }
 
-interface EmbedderModelStatusDto {
-  id: string;
-  downloaded: boolean;
-  state: string;
-  received: number;
-  total: number;
-  sizeOnDiskBytes: number;
-  dimension: number;
-  error: string | null;
-}
-
 interface LoreBookPreview {
   slug: string;
   title: string;
@@ -64,8 +57,6 @@ interface LoreImportResult {
 interface SubjectDbManagerProps {
   onOpenAiSettings?: () => void;
 }
-
-const ACTIVE_DOWNLOAD_STATES = ["queued", "downloading", "verifying"];
 
 export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   const { t } = useTranslation();
@@ -410,8 +401,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   const selectedEmbedderStatus = embedderStatuses.find((item) => item.id === aiRagEmbedderId);
   const embedderStatusKnown = embedderStatuses.length > 0;
   const embedderReady = !!selectedEmbedderStatus?.downloaded;
-  const selectedEmbedderActive =
-    !!selectedEmbedderStatus && ACTIVE_DOWNLOAD_STATES.includes(selectedEmbedderStatus.state);
+  const selectedEmbedderActive = isActiveDownloadState(selectedEmbedderStatus?.state);
   const embedderPct =
     selectedEmbedderStatus && selectedEmbedderStatus.total > 0
       ? Math.min(100, Math.round((selectedEmbedderStatus.received / selectedEmbedderStatus.total) * 100))

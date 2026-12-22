@@ -1,6 +1,9 @@
 import type { CSSProperties } from "react";
 import type { Connection, Edge, Node, NodeTypes } from "@xyflow/react";
+import { normalizeHexColor } from "../../utils/colors";
 import { MindmapNodeCard } from "./MindmapNodeCard";
+
+export { normalizeHexColor };
 
 export const mindmapNodeTypes = { default: MindmapNodeCard } satisfies NodeTypes;
 
@@ -143,25 +146,6 @@ export interface MaterialPreviewState {
   text?: string;
   message?: string;
   blobUrl?: string;
-}
-
-export function normalizeHexColor(value: unknown, fallback: string): string {
-  if (typeof value !== "string") {
-    return fallback;
-  }
-
-  const trimmed = value.trim();
-  const shortHex = trimmed.match(/^#([0-9a-fA-F]{3})$/);
-  if (shortHex) {
-    const [r, g, b] = shortHex[1].split("");
-    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
-  }
-
-  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
-    return trimmed.toLowerCase();
-  }
-
-  return fallback;
 }
 
 function clampColorChannel(value: number): number {

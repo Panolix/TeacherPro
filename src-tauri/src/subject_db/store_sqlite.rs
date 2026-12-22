@@ -1,4 +1,4 @@
-//! SQLite vector+FTS store for SubjectDBs (docs/AI_V3_PLAN.md §3.5).
+//! SQLite vector+FTS store for SubjectDBs.
 //!
 //! One database per vault: `<vault>/SubjectDBs/index.db`.
 //! - `chunks`: metadata + text (hierarchical: subject/grade/topic)
@@ -6,7 +6,7 @@
 //! - `fts`: FTS5 keyword index for hybrid retrieval
 //!
 //! Replaces the per-topic chunks.json stores. Existing chunk folders are NOT
-//! migrated (accepted in plan §2); re-run "Scan & Import" to rebuild.
+//! migrated; re-run "Scan & Import" to rebuild.
 
 use rusqlite::{params, Connection, OpenFlags};
 use serde::Serialize;

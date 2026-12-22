@@ -1,5 +1,4 @@
-//! Resumable GGUF downloader with SHA-256 verification
-//! (docs/AI_V3_PLAN.md §3.4 / P0.5). Progress is polled via
+//! Resumable GGUF downloader with SHA-256 verification. Progress is polled via
 //! `ai_download_model_progress`; cancellation via `ai_download_model_cancel`.
 
 use std::path::{Path, PathBuf};

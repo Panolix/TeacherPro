@@ -14,7 +14,8 @@
 - [ ] This is my own work, and I have permission from my employer if it owns my
       work output.
 - [ ] I have not added code under a license that conflicts with CC BY-NC-SA 4.0.
-- [ ] `npm run build` passes.
+- [ ] `npx tsc --noEmit`, `npm run lint`, `npm test`, and `npm run build` pass (plus `npm run verify:*` if touching UI, i18n, CSS, or capabilities).
+- [ ] If touching `src-tauri/`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked` pass.
 
 ## Notes for the reviewer
 

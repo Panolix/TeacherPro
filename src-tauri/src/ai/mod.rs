@@ -1,6 +1,6 @@
 //! AI v3 stack: bundled llama-server sidecar engine, GGUF downloader.
 //!
-//! Design doc: docs/AI_V3_PLAN.md (engine lifecycle §3.3, phases §8).
+//! See `docs/AI_V3_STATUS.md` for current architecture and lifecycle notes.
 
 pub mod catalog;
 pub mod client;

@@ -120,6 +120,12 @@ sudo apt install ./TeacherPro_<version>_amd64.deb
 
 > **Unsigned builds.** Windows SmartScreen may warn about an unknown publisher; choose **More info → Run anyway** if you downloaded the installer from this repository. On macOS, if Gatekeeper reports the app as damaged, move `TeacherPro.app` to `/Applications` and run `xattr -cr /Applications/TeacherPro.app`, then open it normally.
 
+### System requirements and local data
+
+- **Core app:** Windows 10/11 (x64), macOS on **Apple Silicon** (arm64 only; Intel Macs are not supported), or Debian/Ubuntu Linux (x64). Lightweight — runs fine on any modern machine.
+- **Optional local AI:** disabled by default. Chat/draft GGUF models range from ~2 GB to ~23 GB on disk; allow 8–32+ GB RAM/unified memory depending on the model tier you pick (Settings → AI recommends models for your hardware).
+- **Local data:** lessons, mind maps, exports and trash live in the vault folder you choose. App settings and downloaded AI/embedding models live in the standard OS app-data folder (`com.pano.teacherpro`).
+
 ## Build from source
 
 Requires Node.js 20.19+, a recent stable Rust toolchain and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
@@ -136,9 +142,23 @@ npm run tauri build     # platform bundles in src-tauri/target/release/bundle/
 
 The canonical Windows installer can be packaged locally with `npm run release:windows`.
 
+## Contributing
+
+Bug reports and pull requests are welcome. Please review [NOTICE](NOTICE) and [CLA.md](CLA.md) before opening a PR (outside contributions require agreeing to the CLA so commercial licensing remains possible).
+
+Before submitting changes, run the same checks CI enforces:
+
+```bash
+npx tsc --noEmit
+npm run lint
+npm run verify:scrollbars && npm run verify:i18n && npm run verify:typography && npm run verify:capabilities
+npm test
+(cd src-tauri && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
+```
+
 ## Documentation
 
-- [Changelog](CHANGELOG.md) · [Release notes for v1.0.0](release-notes/RELEASE_NOTES_v1.0.0.md) · [all releases](https://github.com/Panolix/TeacherPro/releases)
+- [Changelog](CHANGELOG.md) · [Latest release](https://github.com/Panolix/TeacherPro/releases/latest) · [All releases](https://github.com/Panolix/TeacherPro/releases)
 - [AI implementation status](docs/AI_V3_STATUS.md) · [Historical notes](docs/HISTORY.md)
 - [Third-party models and licenses](THIRD_PARTY_LICENSES.md)
 
@@ -147,7 +167,7 @@ The canonical Windows installer can be packaged locally with `npm run release:wi
 Model weights are not bundled with the app. They are downloaded at runtime from their official Hugging Face repositories under their respective licenses:
 
 - Chat and draft models: GGUF builds (Qwen, Gemma, Ministral, …); each model's license is listed in the app's model catalog.
-- Knowledge-base embedding models (all downloaded on demand, CPU-only):
+- Knowledge-base embedding models (all downloaded on demand; CPU-only for ONNX models, Apple Silicon Metal GPU for Qwen3-Embedding 0.6B):
   - **IBM Granite Embedding 311M Multilingual R2** (Apache 2.0); its tokenizer derives from the Gemma 3 tokenizer and is subject to the [Gemma Terms of Use](https://ai.google.dev/gemma/terms).
   - **BAAI BGE-M3** (`Xenova/bge-m3` ONNX conversion, MIT).
   - **Qwen3-Embedding 0.6B** (Apache 2.0, Q8_0 GGUF by Qwen).

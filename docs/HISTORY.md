@@ -70,6 +70,10 @@ were removed once their content became superseded by the current code,
 
 - **v2.16.3 (December 2026):** rebuilt `icon.icns` with the complete 10-size (16–1024 px)
   macOS icon family so Finder, Dock and the DMG render the refreshed TeacherPro icon sharply.
+- **Version reset (`v2.16.6` → `v1.0.0`, 2026-12-18):** public GitHub releases
+  were reset to `v1.0.0` for the first public release line. Pre-reset entries
+  (`v2.16.x`) remain in [CHANGELOG.md](../CHANGELOG.md) and `release-notes/`
+  for historical reference.
 
 ## Where to look instead
 

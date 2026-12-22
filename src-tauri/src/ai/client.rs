@@ -1,6 +1,5 @@
-//! OpenAI-compatible client for the llama-server sidecar
-//! (docs/AI_V3_PLAN.md §3.3): streaming chat relay, one-shot generation,
-//! reasoning_content routing, ureq v2 timeout semantics, cancellation.
+//! OpenAI-compatible client for the llama-server sidecar: streaming chat relay,
+//! one-shot generation, reasoning_content routing, ureq v2 timeout semantics, cancellation.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};

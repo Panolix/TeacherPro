@@ -1,4 +1,4 @@
-//! llama-server sidecar lifecycle (docs/AI_V3_PLAN.md §3.3).
+//! llama-server sidecar lifecycle.
 //!
 //! State machine: idle → starting → loading-model → ready → (failed | stopped).
 //! Loopback-only, ephemeral port, per-spawn API key, killed on app exit.

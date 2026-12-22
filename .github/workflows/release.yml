@@ -4,6 +4,17 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (example: 1.2.2)"
+        required: true
+        type: string
+      publish:
+        description: "Publish release as latest after all installers upload"
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   create-release:
@@ -12,19 +23,30 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       release_id: ${{ steps.create-release.outputs.id }}
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
-      - name: setup node
-        uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-      - name: get version
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_ENV
-      - name: load release body
+      - name: Resolve version and tag
+        id: resolve
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${INPUT_VERSION#v}"
+            TAG="v${VERSION}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+      - name: Load release body
         shell: bash
         run: |
           NOTES_FILE="release-notes/RELEASE_NOTES_v${VERSION}.md"
-          LEGACY_NOTES_FILE="RELEASE_NOTES_v${VERSION}.md"
           DELIM="RELEASE_BODY_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_${RANDOM}"
 
           if [ -f "$NOTES_FILE" ]; then
@@ -32,13 +54,6 @@ jobs:
             {
               echo "RELEASE_BODY<<${DELIM}"
               cat "$NOTES_FILE"
-              echo "${DELIM}"
-            } >> "$GITHUB_ENV"
-          elif [ -f "$LEGACY_NOTES_FILE" ]; then
-            echo "Using release notes from $LEGACY_NOTES_FILE"
-            {
-              echo "RELEASE_BODY<<${DELIM}"
-              cat "$LEGACY_NOTES_FILE"
               echo "${DELIM}"
             } >> "$GITHUB_ENV"
           else
@@ -49,9 +64,9 @@ jobs:
         id: create-release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ steps.resolve.outputs.tag }}
           draft: true
-          name: TeacherPro v${{ env.VERSION }}
+          name: TeacherPro v${{ steps.resolve.outputs.version }}
           body: ${{ env.RELEASE_BODY }}
 
   publish-tauri:
@@ -96,6 +111,14 @@ jobs:
       - name: install frontend dependencies
         run: npm ci
 
+      - name: Validate and sync versions
+        shell: bash
+        env:
+          VERSION: ${{ needs.create-release.outputs.version }}
+        run: |
+          echo "Setting version to $VERSION"
+          node scripts/sync-version.mjs "$VERSION"
+
       - name: Cache engine artifacts
         uses: actions/cache@v6
         with:
@@ -119,25 +142,18 @@ jobs:
       - name: Frontend unit tests
         run: npm test
       - name: Rust unit tests
-        run: cargo test
+        run: cargo test --locked
         working-directory: src-tauri
       - name: Rust clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: src-tauri
-
-      - name: Validate and sync versions from tag
-        shell: bash
-        run: |
-          VERSION=${GITHUB_REF_NAME#v}
-          echo "Setting version to $VERSION"
-          node scripts/sync-version.mjs "$VERSION"
 
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          tagName: ${{ github.ref_name }}
+          tagName: ${{ needs.create-release.outputs.tag }}
           releaseDraft: true
           prerelease: false
           retryAttempts: 2
@@ -148,7 +164,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.create-release.outputs.tag }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -169,8 +185,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | while IFS= read -r name; do
             case "$name" in
               TeacherPro_*_x64-setup.exe|TeacherPro_*_x64_en-US.msi)
@@ -183,26 +199,27 @@ jobs:
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: teacherpro-${{ matrix.platform }}-${{ github.ref_name }}
+          name: teacherpro-${{ matrix.platform }}-${{ needs.create-release.outputs.tag }}
           path: |
             src-tauri/target/release/bundle/
             src-tauri/target/aarch64-apple-darwin/release/bundle/
           if-no-files-found: error
 
   publish-release:
+    if: github.event_name == 'push' || github.event.inputs.publish == 'true'
     permissions:
       contents: write
-    needs: publish-tauri
+    needs: [create-release, publish-tauri]
     runs-on: ubuntu-24.04
     steps:
       - name: Keep only installers and publish release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+          VERSION: ${{ needs.create-release.outputs.version }}
         run: |
           set -euo pipefail
-          VERSION="${TAG#v}"
           expected=(
             "TeacherPro-${VERSION}-windows-x64-setup.exe"
             "TeacherPro_${VERSION}_aarch64.dmg"

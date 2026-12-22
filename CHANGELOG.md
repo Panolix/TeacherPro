@@ -83,6 +83,8 @@
 - Swatches in both node and line colour grids are fixed square controls matching the node selector.
 - Bumped application version to 1.1.1.
 
+> **Version reset note:** Public GitHub releases reset to `v1.0.0` on 2026-12-18 (after `v2.16.6`). Entries below are kept for pre-reset history.
+
 ## [2.16.3] - 2026-12-16
 
 ### Fixed

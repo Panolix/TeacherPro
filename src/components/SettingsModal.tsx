@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { AI_CONTEXT_SIZES, useAppStore, type AccentColor } from "../store";
+import { AI_CONTEXT_SIZES, useAppStore } from "../store";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 import { SubjectDbManager } from "./SubjectDbManager";
@@ -27,16 +27,14 @@ import { Button } from "./ui/Button";
 import { TRANSLATE_LANGUAGES } from "../utils/translateLanguages";
 import { useModalFocusTrap } from "./ui/useModalFocusTrap";
 import { formatModelTier, sortCatalogModels } from "../ai/modelCatalog";
-import { EMBEDDER_MODELS, DEFAULT_EMBEDDER_ID, formatModelSize } from "../utils/embedderModels";
-
-const ACCENT_OPTIONS: Array<{ value: AccentColor; label: string; labelKey: string; color: string }> = [
-  { value: "blue", label: "Blue", labelKey: "settings.accentLabels.blue", color: "#2d86a5" },
-  { value: "emerald", label: "Emerald", labelKey: "settings.accentLabels.emerald", color: "#22c55e" },
-  { value: "indigo", label: "Indigo", labelKey: "settings.accentLabels.indigo", color: "#3b82f6" },
-  { value: "violet", label: "Violet", labelKey: "settings.accentLabels.violet", color: "#a855f7" },
-  { value: "amber", label: "Amber", labelKey: "settings.accentLabels.amber", color: "#f59e0b" },
-  { value: "rose", label: "Rose", labelKey: "settings.accentLabels.rose", color: "#e11d48" },
-];
+import {
+  EMBEDDER_MODELS,
+  DEFAULT_EMBEDDER_ID,
+  formatModelSize,
+  isActiveDownloadState,
+  type EmbedderModelStatusDto,
+} from "../utils/embedderModels";
+import { ACCENT_OPTIONS } from "../utils/colors";
 
 interface EngineStatusDto {
   state: string;
@@ -127,29 +125,12 @@ interface RerankerStatusDto {
   error: string | null;
 }
 
-interface EmbedderModelStatusDto {
-  id: string;
-  downloaded: boolean;
-  state: string;
-  received: number;
-  total: number;
-  sizeOnDiskBytes: number;
-  dimension: number;
-  error: string | null;
-}
-
 function engineBackendLabel(variant: string | null | undefined): string {
   if (!variant) return "CPU";
   if (variant.includes("metal")) return "Metal";
   if (variant.includes("cuda")) return "CUDA";
   if (variant.includes("vulkan")) return "Vulkan";
   return "CPU";
-}
-
-const ACTIVE_DOWNLOAD_STATES = ["queued", "downloading", "verifying"];
-
-function isActiveDownloadState(state: string | undefined): boolean {
-  return state !== undefined && ACTIVE_DOWNLOAD_STATES.includes(state);
 }
 
 type SettingsTab = "appearance" | "lessons" | "ai" | "databases" | "backup" | "advanced";

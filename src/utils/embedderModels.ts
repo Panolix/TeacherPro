@@ -27,6 +27,26 @@ export function embedderMeta(id: string | null | undefined): EmbedderModelMeta |
   return EMBEDDER_MODELS.find((model) => model.id === id);
 }
 
+export interface EmbedderModelStatusDto {
+  id: string;
+  downloaded: boolean;
+  state: string;
+  received: number;
+  total: number;
+  sizeOnDiskBytes: number;
+  dimension: number;
+  error: string | null;
+}
+
+export const ACTIVE_DOWNLOAD_STATES = ["queued", "downloading", "verifying"] as const;
+
+export function isActiveDownloadState(state: string | undefined): boolean {
+  return (
+    state !== undefined &&
+    (ACTIVE_DOWNLOAD_STATES as readonly string[]).includes(state)
+  );
+}
+
 export function formatModelSize(bytes: number): string {
   if (bytes >= 1_000_000_000) {
     return `${(bytes / 1_000_000_000).toFixed(1)} GB`;
