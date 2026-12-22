@@ -188,6 +188,6 @@ mod tests {
         let root = dir.path().ancestors().last().unwrap();
         let link = dir.path().join("root-alias");
         link_directory(root, &link);
-        assert!(crate::register_vault_root(link.to_string_lossy().into_owned()).is_err());
+        assert!(crate::fs_scopes::register_vault_root(link.to_string_lossy().into_owned()).is_err());
     }
 }
