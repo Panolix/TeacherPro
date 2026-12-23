@@ -131,6 +131,12 @@ jobs:
 
       - name: Fetch bundled llama-server engine
         run: npm run fetch:engines
+      - name: Compile native Preview print script
+        if: matrix.platform == 'macos-latest'
+        run: osacompile -o "$RUNNER_TEMP/teacherpro-print.scpt" src-tauri/scripts/print-preview.applescript
+      - name: Verify exact print document targeting
+        if: matrix.platform == 'macos-latest'
+        run: osascript src-tauri/scripts/print-preview.applescript --self-test
       - name: Verify scrollbar style invariants
         run: npm run verify:scrollbars
       - name: Verify i18n key parity
