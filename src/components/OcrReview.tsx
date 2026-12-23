@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "../i18n/useTranslation";
+import { OcrEngineSelect, type OcrMode, type OcrStatus } from "./OcrEngineSelect";
 
 export interface PdfSource {
   subject: string;
@@ -22,14 +23,17 @@ interface Preview {
 }
 
 interface Props {
+  status: OcrStatus | null;
+  initialMode: OcrMode;
   vaultPath: string;
   source: PdfSource;
   progress: string | null;
   onClose: (updated: boolean) => void;
 }
 
-export function OcrReview({ vaultPath, source, progress, onClose }: Props) {
+export function OcrReview({ vaultPath, source, progress, onClose, status, initialMode }: Props) {
   const { t } = useTranslation();
+  const [ocrMode, setOcrMode] = useState(initialMode);
   const [first, setFirst] = useState("1");
   const [last, setLast] = useState("1");
   const [busy, setBusy] = useState<"preview" | "apply" | null>(null);
@@ -45,7 +49,7 @@ export function OcrReview({ vaultPath, source, progress, onClose }: Props) {
     try {
       if (action === "preview") {
         const result = await invoke<Preview>("subject_db_ocr_preview", {
-          vaultPath, source, first: Number(first), last: last ? Number(last) : null,
+          vaultPath, source, first: Number(first), last: last ? Number(last) : null, ocrMode,
         });
         setPreview(result);
         setIndex(0);
@@ -68,6 +72,12 @@ export function OcrReview({ vaultPath, source, progress, onClose }: Props) {
     <section className="space-y-3 text-[12.5px]">
       <h3 className="font-semibold break-words">{t("subjectDb.reviewOcr")} · {[source.subject, source.grade, source.topic, source.filename].filter(Boolean).join(" / ")}</h3>
       <p>{t("subjectDb.reviewHint")}</p>
+      <OcrEngineSelect status={status} value={ocrMode} disabled={!!busy} onChange={mode => {
+        setOcrMode(mode);
+        setPreview(null);
+        setSelected([]);
+        setError("");
+      }} />
       {!preview && (
         <form className="flex items-end flex-wrap gap-2" onSubmit={e => { e.preventDefault(); void run("preview"); }}>
           <label>{t("subjectDb.fromPage")} <input className={`${input} w-20`} type="number" min={1} required disabled={!!busy} value={first} onChange={e => setFirst(e.target.value)} /></label>

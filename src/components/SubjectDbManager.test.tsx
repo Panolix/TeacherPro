@@ -18,7 +18,7 @@ it("previews OCR without writing, then applies only selected pages from the righ
   const initial = useAppStore.getState();
   const text = "Schülerinnen und Schüler üben das Gelernte.";
   mocks.invoke.mockReset().mockImplementation(async (command) => {
-    if (command === "subject_db_ocr_status") return { renderer: true, poppler: false, tesseract: false, vision: true, languages: "de-DE + en-US" };
+    if (command === "subject_db_ocr_status") return { rapid: true, renderer: true, poppler: false, tesseract: false, vision: true, languages: "de-DE + en-US" };
     if (command === "subject_db_list") return [{ subject: "History", grades: [], files: [
       { name: "A.pdf", chunk_count: 3, is_embedded: true },
       { name: "B.lore", chunk_count: 2, is_embedded: true },
@@ -38,8 +38,24 @@ it("previews OCR without writing, then applies only selected pages from the righ
     await act(async () => container.querySelector<HTMLButtonElement>('button[title="Expand/collapse"]')!.click());
     expect(buttons("Review OCR")).toHaveLength(1);
     await act(async () => buttons("Review OCR")[0].click());
+    const picker = container.querySelector("select")!;
+    await act(async () => {
+      picker.value = "rapid";
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     await act(async () => buttons("Preview")[0].click());
+    expect(mocks.invoke).toHaveBeenCalledWith("subject_db_ocr_preview", expect.objectContaining({ ocrMode: "rapid" }));
     expect(Array.from(container.querySelectorAll("textarea")).map(el => el.value)).toEqual(["Schulerinnen", text]);
+    expect(buttons("Update index")[0].disabled).toBe(true);
+    await act(async () => buttons("Select high-confidence")[0].click());
+    // A new engine must never apply the selection from an earlier preview.
+    await act(async () => {
+      picker.value = "system";
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(buttons("Update index")).toHaveLength(0);
+    await act(async () => buttons("Preview")[0].click());
+    expect(mocks.invoke).toHaveBeenCalledWith("subject_db_ocr_preview", expect.objectContaining({ ocrMode: "system" }));
     expect(buttons("Update index")[0].disabled).toBe(true);
     await act(async () => buttons("Select high-confidence")[0].click());
     expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === "subject_db_apply_ocr")).toBe(false);
@@ -67,7 +83,7 @@ it("stops on failed or declined previews and only sends explicitly approved book
     .mockResolvedValue({ needsReset: true, loreBooks: books });
   mocks.ask.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   mocks.invoke.mockImplementation(async (command) => {
-    if (command === "subject_db_ocr_status") return { renderer: false, tesseract: true, languages: "deu+eng" };
+    if (command === "subject_db_ocr_status") return { rapid: true, renderer: false, tesseract: true, languages: "deu+eng" };
     if (command === "subject_db_reset_preview") return preview();
     if (command === "subject_db_scan_import") return { total_chunks: 0, processed_files: 0, errors: [],
       coverage: [["History/A.pdf", { physical_pages: 12, digital_text_pages: 8, extraction_failed_pages: 1, ocr_text_pages: 3, ocr_failed_pages: 1, no_text_pages: 0 }]] };
@@ -76,7 +92,7 @@ it("stops on failed or declined previews and only sends explicitly approved book
   try {
     useAppStore.setState({ vaultPath: "/vault", language: "en" });
     await act(async () => root.render(<SubjectDbManager />));
-    expect(container.textContent).toContain("Optional OCR unavailable: Poppler");
+    expect(container.textContent).toContain("Install Poppler");
     const scan = () => act(async () => {
       const button = Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("Scan"));
       expect(button).toBeDefined();
@@ -84,8 +100,15 @@ it("stops on failed or declined previews and only sends explicitly approved book
     });
     await scan();
     expect(container.textContent).toContain("Preview unavailable");
+    await act(async () => {
+      const picker = container.querySelector("select")!;
+      expect(picker.value).toBe("auto");
+      picker.value = "rapid";
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     await scan();
+    expect(mocks.invoke).toHaveBeenCalledWith("subject_db_scan_import", expect.objectContaining({ ocrMode: "rapid", recheckPdfs: true }));
     expect(container.textContent).toContain("Incomplete OCR");
     expect(container.textContent).toContain("History/A.pdf: 12 pages");
     expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);

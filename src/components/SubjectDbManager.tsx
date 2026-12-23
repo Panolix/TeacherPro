@@ -13,6 +13,7 @@ import { useAppStore, type SubjectDbInfo, type SubjectDbFile } from "../store";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 import { OcrReview, type PdfSource } from "./OcrReview";
+import { OcrEngineSelect, type OcrMode, type OcrStatus } from "./OcrEngineSelect";
 import { isValidVaultEntryName } from "../utils/lessonFileName";
 import {
   embedderMeta,
@@ -94,10 +95,11 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   const [recheckPdfs, setRecheckPdfs] = useState(false);
   const [review, setReview] = useState<PdfSource | null>(null);
   const [reviewed, setReviewed] = useState<string | null>(null);
-  const [ocr, setOcr] = useState<{ renderer: boolean; poppler: boolean; tesseract: boolean; vision: boolean; languages: string | null } | null>(null);
+  const [ocr, setOcr] = useState<OcrStatus | null>(null);
+  const [ocrMode, setOcrMode] = useState<OcrMode>("auto");
   useEffect(() => {
     let disposed = false;
-    void invoke<NonNullable<typeof ocr>>("subject_db_ocr_status").then((status) => {
+    void invoke<OcrStatus>("subject_db_ocr_status").then((status) => {
       if (!disposed) setOcr(status);
     }).catch(() => { /* OCR is optional; digital PDF imports remain available. */ });
     return () => { disposed = true; };
@@ -223,6 +225,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         vaultPath,
         confirmedLoreBooks,
         recheckPdfs,
+        ocrMode,
       });
       setRecheckPdfs(false);
       setImportResult(result);
@@ -489,7 +492,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
     return <div className="flex items-center justify-center h-32 text-sm text-[var(--tp-t-3)]">{t("subjectDb.noVault")}</div>;
   }
 
-  if (review) return <OcrReview vaultPath={vaultPath} source={review} progress={progressMsg} onClose={updated => {
+  if (review) return <OcrReview vaultPath={vaultPath} source={review} progress={progressMsg} status={ocr} initialMode={ocrMode} onClose={updated => {
     if (updated) {
       setImportResult(null);
       setReviewed(review.filename);
@@ -590,13 +593,14 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       {ocr && (
         <details className="mb-2 text-[12px] text-[var(--tp-t-2)]">
           <summary className="cursor-pointer">
-            {ocr.renderer && (ocr.tesseract || ocr.vision) && ocr.languages
-              ? t("subjectDb.ocrReady", { languages: `${ocr.poppler ? "Poppler" : "PDFKit"} · ${ocr.vision ? "Apple Vision" : "Tesseract"} (${ocr.languages})` })
-              : t("subjectDb.ocrMissing", { tools: [!ocr.renderer && "Poppler", !ocr.tesseract && "Tesseract", ocr.tesseract && !ocr.languages && "deu/eng"].filter(Boolean).join(", ") })}
+            {!ocr.rapid && !ocr.languages ? t("subjectDb.ocrMissing", { tools: "Tesseract / PP-OCRv6" })
+              : !ocr.renderer ? t("subjectDb.ocrEmbedded")
+              : t("subjectDb.ocrReady", { languages: [ocr.poppler ? "Poppler" : "PDFKit", ocr.languages && `${ocr.vision ? "Apple Vision" : "Tesseract"} (${ocr.languages})`, ocr.rapid && "PP-OCRv6"].filter(Boolean).join(" · ") })}
           </summary>
           <p className="mt-1 whitespace-pre-line">{t("subjectDb.ocrSetup")}</p>
         </details>
       )}
+      <OcrEngineSelect status={ocr} value={ocrMode} onChange={setOcrMode} disabled={!!importing} />
       <label className="mb-3 flex items-center gap-2 text-[12px] text-[var(--tp-t-2)]">
         <input type="checkbox" checked={recheckPdfs} disabled={importing !== null}
           onChange={(e) => setRecheckPdfs(e.target.checked)} />
