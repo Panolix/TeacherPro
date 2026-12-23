@@ -155,7 +155,8 @@ export function formatRagExcerpts(
     const candidateExcerpts = [...excerpts, excerpt];
     const candidateContext = buildContext(candidateExcerpts);
     if (estimateTokens(candidateContext) > maxTokens) {
-      break;
+      // A shorter, lower-ranked excerpt may still fit intact.
+      continue;
     }
     excerpts.push(excerpt);
     includedResults.push(r);
@@ -189,13 +190,18 @@ export function computeChatPromptBudget(
   return { thinkMode, effectiveNumPredict, promptBudget };
 }
 
+export type RetrievalState = "none" | "found" | "no_matches" | "failed" | "insufficient_context";
+
 /** Build a retrieval XML envelope matching the RAG lookup status. */
 export function buildRetrievalBlock(
-  ragState: "none" | "found" | "no_matches" | "failed",
+  ragState: RetrievalState,
   ragScopeLabel: string,
   ragContext: string,
 ): string {
   if (ragState === "found") return ragContext;
+  if (ragState === "insufficient_context") {
+    return `\n<knowledge_base status="insufficient_context" scope="${escapeXmlAttr(ragScopeLabel)}" />`;
+  }
   if (ragState === "no_matches") {
     return `\n<knowledge_base status="no_matches" scope="${escapeXmlAttr(ragScopeLabel)}" />`;
   }

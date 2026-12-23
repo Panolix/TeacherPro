@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   modelNumCtx: 4096,
   chatCalls: [] as Array<{ messages: Array<{ role: string; content: string }> }>,
   countCalls: [] as string[][],
+  excerpts: [] as string[],
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
@@ -114,6 +115,7 @@ beforeEach(() => {
   mocks.modelNumCtx = 4096;
   mocks.chatCalls = [];
   mocks.countCalls = [];
+  mocks.excerpts = [];
 
   mocks.listen.mockResolvedValue(() => {});
   mocks.invoke.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
@@ -140,6 +142,9 @@ beforeEach(() => {
       return undefined;
     }
     if (command === "subject_db_list") return [];
+    if (command === "subject_db_query") return mocks.excerpts.map((text, index) => ({
+      source: "Übung.pdf", page: index + 1, subject: "History", grade: "9", topic: "Rome", text,
+    }));
     return undefined;
   });
 
@@ -230,6 +235,25 @@ describe("AI chat context budgeting", () => {
     const finalBudget = setBudget.mock.calls[setBudget.mock.calls.length - 1]?.[0];
     expect(finalBudget.usedByHistory).toBe(0);
     expect(finalBudget.freeTokens).toBeGreaterThanOrEqual(0);
+  });
+
+  it.each([
+    { excerpts: ["x".repeat(1000), "Kurze Übung"], expected: "found" },
+    { excerpts: ["x".repeat(1000)], expected: "insufficient_context" },
+    { excerpts: [], expected: "no_matches" },
+  ])("distinguishes $expected in a small positive retrieval budget", async ({ excerpts, expected }) => {
+    mocks.excerpts = excerpts;
+    const params = makeParams("x".repeat(5000), {
+      aiSystemPrompt: "s".repeat(5700), activeChatDb: "History",
+    });
+    const hook = await renderHook(params);
+    await act(async () => { await hook.handleSubmitChat("Question"); });
+    const messages = mocks.chatCalls[0].messages;
+    const prompt = messages[messages.length - 1].content;
+    expect(prompt).toContain(`status="${expected}"`);
+    expect(prompt).not.toContain("x".repeat(1000));
+    if (expected === "found") expect(prompt).toContain("Kurze Übung");
+    if (expected === "insufficient_context") expect(params.setAiStatusMessage).toHaveBeenLastCalledWith(expect.stringContaining("No space"));
   });
 
   it("skips knowledge-base retrieval when the calculated budget allows no chunks", async () => {

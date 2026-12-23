@@ -19,6 +19,7 @@ import {
   formatLessonContextText,
   formatRagExcerpts,
   selectBoundedHistoryMessages,
+  type RetrievalState,
 } from "./aiChatHelpers";
 import type { SelectedTextRange } from "./EditorContextMenu";
 import type { SubjectDbScope } from "./SubjectDbPicker";
@@ -495,10 +496,8 @@ export function useEditorAiChat({
         maxHistoryTokens,
       );
 
-      const contextBudget = Math.max(
-        512,
-        promptBudget - systemTokens - userTokens - historyTokens - 64,
-      );
+      const remainingBudget = promptBudget - systemTokens - userTokens - historyTokens - 64;
+      const contextBudget = Math.max(512, remainingBudget);
       const hasKnowledgeBase = Boolean(activeChatDb && vaultPath);
       const lessonTokenBudget = hasKnowledgeBase
         ? Math.max(256, Math.floor(contextBudget * 0.6))
@@ -523,7 +522,7 @@ export function useEditorAiChat({
       let ragContext = "";
       let ragTokens = 0;
       let ragResults: ScoredChunk[] = [];
-      let ragState: "none" | "found" | "no_matches" | "failed" = "none";
+      let ragState: RetrievalState = "none";
       const ragScopeLabel = [activeChatDb, activeChatGrade, activeChatTopic, activeChatFile]
         .filter(Boolean)
         .join(" > ");
@@ -531,8 +530,10 @@ export function useEditorAiChat({
       if (hasKnowledgeBase) {
         setAiStatusMessage(t("editor.chat.searchingKnowledge"));
         try {
-          const ragTokenBudget = Math.max(0, contextBudget - lessonTokens);
-          const topK = Math.min(12, Math.floor(ragTokenBudget / 220));
+          const ragTokenBudget = Math.max(0, remainingBudget - estimateTokens(lessonContext));
+          // Allow short excerpts even below the average chunk size. Reserve
+          // space for the XML envelope and try a second candidate if needed.
+          const topK = ragTokenBudget < 50 ? 0 : Math.min(12, Math.max(2, Math.floor(ragTokenBudget / 220)));
 
           if (topK > 0) {
             const results = await tauriInvoke<ScoredChunk[]>("subject_db_query", {
@@ -550,13 +551,15 @@ export function useEditorAiChat({
             ragResults = formattedRag.includedResults;
             ragContext = formattedRag.ragContext;
             ragTokens = formattedRag.ragTokens;
-            ragState = formattedRag.includedResults.length > 0 ? "found" : "no_matches";
+            ragState = ragResults.length ? "found" : results.length ? "insufficient_context" : "no_matches";
           } else {
             ragChunksRef.current = [];
-            ragState = "no_matches";
+            ragState = "insufficient_context";
           }
 
-          if (ragState === "no_matches") {
+          if (ragState === "insufficient_context") {
+            setAiStatusMessage(t("editor.chat.insufficientKnowledgeContext", { scope: ragScopeLabel }));
+          } else if (ragState === "no_matches") {
             setAiStatusMessage(t("editor.chat.noKnowledgeMatches", { scope: ragScopeLabel }));
             console.warn(`RAG: no chunks found in ${ragScopeLabel}`);
           } else if (ragState === "found") {
@@ -803,7 +806,9 @@ export function useEditorAiChat({
             : m,
         ),
       );
-      setAiStatusMessage(t("editor.chat.done"));
+      setAiStatusMessage(ragState === "insufficient_context"
+        ? t("editor.chat.insufficientKnowledgeContext", { scope: ragScopeLabel })
+        : t("editor.chat.done"));
     } catch (error) {
       if (!chatMountedRef.current) return;
       const wasCancelled =

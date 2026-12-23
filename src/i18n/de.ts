@@ -243,6 +243,7 @@ const de = {
       contextFree: "Frei",
       searchingKnowledge: "Durchsuche Wissensdatenbank...",
       noKnowledgeMatches: "Keine passenden Textstellen in {{scope}} gefunden.",
+      insufficientKnowledgeContext: "Kein Platz für Auszüge aus {{scope}}. Kürze den Chat oder vergrößere das Kontextfenster.",
       knowledgeSearchFailed:
         "Suche in der Wissensdatenbank fehlgeschlagen. Prüfe, ob in Einstellungen → KI ein Wissensdatenbank-Modell ausgewählt und heruntergeladen ist.",
       contextReceived: "Kontext erhalten.",

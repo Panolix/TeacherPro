@@ -242,6 +242,7 @@ const en = {
       contextFree: "Free",
       searchingKnowledge: "Searching knowledge database...",
       noKnowledgeMatches: "No matching passages found in {{scope}}.",
+      insufficientKnowledgeContext: "No space for excerpts from {{scope}}. Shorten the conversation or increase the context size.",
       knowledgeSearchFailed:
         "Knowledge base search failed. Check that a knowledge-base model is selected and downloaded in Settings → AI.",
       contextReceived: "Context received.",
