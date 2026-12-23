@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { Loader2, Sparkles, X } from "lucide-react";
 import type { Editor } from "@tiptap/react";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -201,33 +202,56 @@ export function DraftGeneratorDialog({
       }
       let knowledgeBlock = "";
       if (db && vaultPath) {
-        try {
-          interface ScoredChunkDto {
-            text: string;
-            source: string;
-            page: number | null;
-          }
-          const chunks = await tauriInvoke<ScoredChunkDto[]>("subject_db_query", {
-            vaultPath,
-            subject: db,
-            grade: dbGrade ?? null,
-            topic: dbTopic ?? null,
-            file: dbFile ?? null,
-            query: `${topic.trim()} ${focus.trim()}`.trim(),
-            topK: 6,
-            rerank: aiRagRerankEnabled,
-          });
-          if (generation !== generationRef.current || !mountedRef.current) return;
-          if (chunks && chunks.length > 0) {
-            const parts = chunks.map(
-              (c) =>
-                `[${c.source}${c.page != null ? `, ${t("editor.chat.citationPage")} ${c.page}` : ""}]\n${c.text}`,
+        interface ScoredChunkDto {
+          text: string;
+          source: string;
+          page: number | null;
+        }
+        const scopeLabel = [db, dbGrade, dbTopic, dbFile]
+          .filter(Boolean)
+          .join(" > ");
+        let chunks: ScoredChunkDto[] | null = null;
+        for (;;) {
+          try {
+            chunks = await tauriInvoke<ScoredChunkDto[]>("subject_db_query", {
+              vaultPath,
+              subject: db,
+              grade: dbGrade ?? null,
+              topic: dbTopic ?? null,
+              file: dbFile ?? null,
+              query: `${topic.trim()} ${focus.trim()}`.trim(),
+              topK: 6,
+              rerank: aiRagRerankEnabled,
+            });
+            break;
+          } catch (e) {
+            console.error("draft knowledge query failed:", e);
+            const retry = await ask(
+              t("editor.aiDraft.knowledgeSearchFailed", {
+                scope: scopeLabel,
+                error: String(e),
+              }),
+              {
+                title: t("editor.aiDraft.knowledgeSearchFailedTitle"),
+                kind: "warning",
+                okLabel: t("editor.aiDraft.retryKnowledgeSearch"),
+                cancelLabel: t("editor.aiDraft.continueWithoutSources"),
+              },
             );
-            knowledgeBlock =
-              `\n\n${t("editor.aiDraft.knowledgeBlock", { name: db })}\n${parts.join("\n\n---\n\n")}`;
+            if (generation !== generationRef.current || !mountedRef.current) return;
+            if (!retry) {
+              chunks = null;
+              break;
+            }
           }
-        } catch (e) {
-          console.error("draft knowledge query failed:", e);
+        }
+        if (chunks && chunks.length > 0) {
+          const parts = chunks.map(
+            (c) =>
+              `[${c.source}${c.page != null ? `, ${t("editor.chat.citationPage")} ${c.page}` : ""}]\n${c.text}`,
+          );
+          knowledgeBlock =
+            `\n\n${t("editor.aiDraft.knowledgeBlock", { name: db })}\n${parts.join("\n\n---\n\n")}`;
         }
       }
       if (generation !== generationRef.current || !mountedRef.current) return;

@@ -128,7 +128,7 @@ export function selectBoundedHistoryMessages(
   for (let i = candidates.length - 1; i >= 0; i -= 1) {
     const message = candidates[i];
     const messageTokens = estimateTokens(message.text);
-    if (recentMessages.length > 0 && historyTokens + messageTokens > maxHistoryTokens) {
+    if (historyTokens + messageTokens > maxHistoryTokens) {
       break;
     }
     recentMessages.unshift(message);
@@ -146,24 +146,26 @@ export function formatRagExcerpts(
 ): { ragContext: string; includedResults: ScoredChunk[]; ragTokens: number } {
   const excerpts: string[] = [];
   const includedResults: ScoredChunk[] = [];
-  let usedTokens = 0;
+  const maxTokens = Math.max(0, Math.floor(ragTokenBudget));
+  const buildContext = (parts: string[]) =>
+    `\n<knowledge_base status="found" matches="${parts.length}" scope="${escapeXmlAttr(ragScopeLabel)}">${parts.join("")}\n</knowledge_base>`;
 
   for (const r of results) {
     const excerpt = `\n<excerpt source="${escapeXmlAttr(r.source)}" page="${r.page}" subject="${escapeXmlAttr(r.subject)}" grade="${escapeXmlAttr(r.grade)}" topic="${escapeXmlAttr(r.topic)}">\n[${r.source}, p.${r.page}]\n${sanitizeExcerptText(r.text)}\n</excerpt>`;
-    const excerptTokens = estimateTokens(excerpt);
-    if (excerpts.length > 0 && usedTokens + excerptTokens > ragTokenBudget) {
+    const candidateExcerpts = [...excerpts, excerpt];
+    const candidateContext = buildContext(candidateExcerpts);
+    if (estimateTokens(candidateContext) > maxTokens) {
       break;
     }
     excerpts.push(excerpt);
     includedResults.push(r);
-    usedTokens += excerptTokens;
   }
 
   if (excerpts.length === 0) {
     return { ragContext: "", includedResults: [], ragTokens: 0 };
   }
 
-  const ragContext = `\n<knowledge_base status="found" matches="${excerpts.length}" scope="${escapeXmlAttr(ragScopeLabel)}">${excerpts.join("")}\n</knowledge_base>`;
+  const ragContext = buildContext(excerpts);
   return {
     ragContext,
     includedResults,

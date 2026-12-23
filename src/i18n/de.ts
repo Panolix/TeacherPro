@@ -279,6 +279,10 @@ const de = {
       regenerate: "Neu erstellen",
       insert: "In den Unterrichtsplan einfügen",
       failed: "Entwurf fehlgeschlagen: {{error}}",
+      knowledgeSearchFailedTitle: "Suche in der Wissensdatenbank fehlgeschlagen",
+      knowledgeSearchFailed: "Die Suche in der Wissensdatenbank für {{scope}} ist fehlgeschlagen: {{error}}. Versuche es mit Wissensquellen erneut oder erstelle den Entwurf ohne Quellen.",
+      retryKnowledgeSearch: "Suche erneut versuchen",
+      continueWithoutSources: "Ohne Quellen fortfahren",
     },
 
     methodBank: {

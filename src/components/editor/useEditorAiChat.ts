@@ -532,7 +532,7 @@ export function useEditorAiChat({
         setAiStatusMessage(t("editor.chat.searchingKnowledge"));
         try {
           const ragTokenBudget = Math.max(0, contextBudget - lessonTokens);
-          const topK = Math.max(1, Math.min(12, Math.floor(ragTokenBudget / 220)));
+          const topK = Math.min(12, Math.floor(ragTokenBudget / 220));
 
           if (topK > 0) {
             const results = await tauriInvoke<ScoredChunk[]>("subject_db_query", {
@@ -579,17 +579,6 @@ export function useEditorAiChat({
       const retrievalBlock = buildRetrievalBlock(ragState, ragScopeLabel, ragContext);
       const questionContent = retrievalBlock ? `${retrievalBlock}\n\n${userText}` : userText;
 
-      const messages: ChatMessage[] = [
-        { role: "system", content: effectiveSystemPrompt },
-        { role: "user", content: lessonContext },
-        { role: "assistant", content: t("editor.chat.contextReceived") },
-        ...recentMessages.map((msg) => ({
-          role: msg.role as "user" | "assistant",
-          content: msg.text,
-        })),
-        { role: "user", content: questionContent },
-      ];
-
       const estimatePromptTokens =
         lessonTokens + historyTokens + systemTokens + estimateTokens(questionContent) + 64;
       setChatContextBudget(
@@ -605,32 +594,76 @@ export function useEditorAiChat({
         }),
       );
 
+      // Tokenize each distinct text once per request. With no retrieval
+      // questionContent and userText are the same string; empty fields are
+      // skipped entirely.
+      const tokenizeTexts: string[] = [];
+      const tokenIndexByText = new Map<string, number>();
+      const registerTokenText = (text: string): number | null => {
+        if (!text) return null;
+        const existing = tokenIndexByText.get(text);
+        if (existing !== undefined) return existing;
+        const index = tokenizeTexts.length;
+        tokenizeTexts.push(text);
+        tokenIndexByText.set(text, index);
+        return index;
+      };
+      const lessonTokenIndex = registerTokenText(lessonContext);
+      const ragTokenIndex = registerTokenText(ragContext);
+      const systemTokenIndex = registerTokenText(effectiveSystemPrompt);
+      const questionTokenIndex = registerTokenText(questionContent);
+      const userTokenIndex = registerTokenText(userText);
+      const historyTokenIndices = recentMessages.map((m) =>
+        registerTokenText(m.text),
+      );
+
       let exactCounts: number[] | null = null;
-      try {
-        exactCounts = await tauriInvoke<number[]>("ai_count_tokens", {
-          modelId: aiV3ChatModelId ?? null,
-          numCtx: aiV3ContextSize,
-          texts: [lessonContext, ragContext, effectiveSystemPrompt, questionContent, userText, ...recentMessages.map((m) => m.text)],
-        });
-      } catch {
-        /* engine idle — estimates are fine for the bar */
+      if (tokenizeTexts.length > 0) {
+        try {
+          exactCounts = await tauriInvoke<number[]>("ai_count_tokens", {
+            modelId: aiV3ChatModelId ?? null,
+            numCtx: aiV3ContextSize,
+            texts: tokenizeTexts,
+          });
+        } catch {
+          /* engine idle — estimates are fine for the bar */
+        }
       }
       if (isAttemptCancelled()) throw new Error("cancelled");
-      const countExact = (index: number, str: string) =>
-        exactCounts && exactCounts[index] !== undefined ? exactCounts[index] : estimateTokens(str);
 
-      const lessonTokensExact = countExact(0, lessonContext);
-      const ragTokensExact = countExact(1, ragContext);
-      const systemTokensExact = countExact(2, effectiveSystemPrompt);
-      const userTokensExact = countExact(3, questionContent);
-      const userOnlyTokensExact = countExact(4, userText);
-      const historyTokensExact = recentMessages.reduce(
-        (sum, msg, i) => sum + (exactCounts?.[5 + i] ?? estimateTokens(msg.text)),
+      const countExact = (index: number | null, fallbackText: string) =>
+        index !== null && exactCounts && exactCounts[index] !== undefined
+          ? exactCounts[index]
+          : estimateTokens(fallbackText);
+
+      const lessonTokensExact = countExact(lessonTokenIndex, lessonContext);
+      const ragTokensExact = countExact(ragTokenIndex, ragContext);
+      const systemTokensExact = countExact(systemTokenIndex, effectiveSystemPrompt);
+      const userTokensExact = countExact(questionTokenIndex, questionContent);
+      const userOnlyTokensExact = countExact(userTokenIndex, userText);
+      let activeHistoryMessages = [...recentMessages];
+      let activeHistoryTokenCounts = recentMessages.map((msg, index) =>
+        countExact(historyTokenIndices[index] ?? null, msg.text),
+      );
+      let historyTokensExact = activeHistoryTokenCounts.reduce(
+        (sum, tokens) => sum + tokens,
         0,
       );
-      const promptTokensExact =
+      const promptTokensForHistory = () =>
         lessonTokensExact + systemTokensExact + userTokensExact + historyTokensExact + 64;
 
+      // If exact counts exceed the window, drop the oldest optional history
+      // first and recalculate from the per-message counts already fetched.
+      while (
+        modelNumCtx - promptTokensForHistory() - 64 < 256 &&
+        activeHistoryMessages.length > 0
+      ) {
+        historyTokensExact -= activeHistoryTokenCounts[0] ?? 0;
+        activeHistoryMessages = activeHistoryMessages.slice(1);
+        activeHistoryTokenCounts = activeHistoryTokenCounts.slice(1);
+      }
+
+      const promptTokensExact = promptTokensForHistory();
       const availableOutputTokens = modelNumCtx - promptTokensExact - 64;
       if (availableOutputTokens < 256) {
         throw new Error(t("editor.chat.contextTooLong"));
@@ -652,10 +685,21 @@ export function useEditorAiChat({
         }),
       );
 
+      const messages: ChatMessage[] = [
+        { role: "system", content: effectiveSystemPrompt },
+        { role: "user", content: lessonContext },
+        { role: "assistant", content: t("editor.chat.contextReceived") },
+        ...activeHistoryMessages.map((msg) => ({
+          role: msg.role as "user" | "assistant",
+          content: msg.text,
+        })),
+        { role: "user", content: questionContent },
+      ];
+
       logDebug(
         "ai",
         "chat-invoke",
-        `model=${aiV3ChatModelId ?? "auto"} | ctx=${modelNumCtx} | predict=${finalNumPredict} | messages=${messages.length} | rag=${ragState}${ragTokens > 0 ? ` +${ragTokens}` : ""} | prompt=${promptTokensExact} | history=${historyTokens} | lesson=${lessonTokens} | think=${String(thinkMode)}`,
+        `model=${aiV3ChatModelId ?? "auto"} | ctx=${modelNumCtx} | predict=${finalNumPredict} | messages=${messages.length} | rag=${ragState}${ragTokens > 0 ? ` +${ragTokens}` : ""} | prompt=${promptTokensExact} | history=${historyTokensExact} | lesson=${lessonTokens} | think=${String(thinkMode)}`,
       );
 
       const requestId = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

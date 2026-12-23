@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { filterCitedSources } from "./aiChatHelpers";
+import type { ScoredChunk } from "../../store";
+import {
+  estimateTokens,
+  filterCitedSources,
+  formatRagExcerpts,
+  selectBoundedHistoryMessages,
+} from "./aiChatHelpers";
+import type { AiChatMessage } from "./AiChatPanel";
 
 const a = { source: "Arbeitsblatt3.2.pdf", page: 2 };
 const b = { source: "the_passive_voice_6.pdf", page: 1 };
@@ -26,5 +33,105 @@ describe("filterCitedSources", () => {
     expect(filterCitedSources("No inline references here.", [a, b])).toEqual([a, b]);
     expect(filterCitedSources("", [a, b])).toEqual([a, b]);
     expect(filterCitedSources("text", [])).toEqual([]);
+  });
+});
+
+describe("selectBoundedHistoryMessages", () => {
+  const message = (id: string, text: string): AiChatMessage => ({
+    id,
+    role: "user",
+    text,
+    timestamp: 0,
+  });
+
+  it("enforces the token budget from the very first candidate", () => {
+    const huge = message("huge", "x".repeat(1000));
+    expect(selectBoundedHistoryMessages([huge], 10, 100)).toEqual({
+      messages: [],
+      tokens: 0,
+    });
+    expect(selectBoundedHistoryMessages([huge], 10, 0)).toEqual({
+      messages: [],
+      tokens: 0,
+    });
+    expect(selectBoundedHistoryMessages([huge], 10, -10)).toEqual({
+      messages: [],
+      tokens: 0,
+    });
+  });
+
+  it("keeps newest messages that fit and drops older ones", () => {
+    const oldest = message("old", "a".repeat(350)); // 100 tokens
+    const middle = message("mid", "b".repeat(350)); // 100 tokens
+    const newest = message("new", "c".repeat(175)); // 50 tokens
+    const result = selectBoundedHistoryMessages([oldest, middle, newest], 10, 150);
+    expect(result.messages.map((m) => m.id)).toEqual(["mid", "new"]);
+    expect(result.tokens).toBe(150);
+    expect(result.tokens).toBeLessThanOrEqual(150);
+  });
+
+  it("honors the message count limit after filtering by tokens", () => {
+    const messages = [
+      message("one", "a".repeat(35)),
+      message("two", "b".repeat(35)),
+      message("three", "c".repeat(35)),
+    ];
+    const result = selectBoundedHistoryMessages(messages, 2, 1000);
+    expect(result.messages.map((m) => m.id)).toEqual(["two", "three"]);
+  });
+});
+
+describe("formatRagExcerpts", () => {
+  const chunk = (index: number, text = "Wissensinhalt"): ScoredChunk =>
+    ({
+      id: `chunk-${index}`,
+      text,
+      source: `Doc${index}.pdf`,
+      page: index,
+      subject: "History",
+      grade: "9a",
+      topic: "Rome",
+      score: 1,
+    });
+
+  it("returns no excerpts when the remaining budget is zero or negative", () => {
+    expect(formatRagExcerpts([chunk(1), chunk(2)], "History > 9a", 0)).toEqual({
+      ragContext: "",
+      includedResults: [],
+      ragTokens: 0,
+    });
+    expect(formatRagExcerpts([chunk(1)], "History > 9a", -50)).toEqual({
+      ragContext: "",
+      includedResults: [],
+      ragTokens: 0,
+    });
+  });
+
+  it("never returns content above its token budget", () => {
+    const results = [chunk(1), chunk(2), chunk(3)];
+    const zero = formatRagExcerpts(results, "History > 9a", 0);
+    expect(zero.includedResults).toEqual([]);
+
+    const firstOnly = formatRagExcerpts([results[0]], "History > 9a", 1000);
+    const exactFirstBudget = firstOnly.ragTokens;
+    const one = formatRagExcerpts(results, "History > 9a", exactFirstBudget);
+    expect(one.includedResults).toHaveLength(1);
+    expect(one.ragTokens).toBeLessThanOrEqual(exactFirstBudget);
+    expect(estimateTokens(one.ragContext)).toBe(one.ragTokens);
+
+    const many = formatRagExcerpts(results, "History > 9a", 1000);
+    expect(many.includedResults).toHaveLength(3);
+    expect(many.ragTokens).toBeLessThanOrEqual(1000);
+    expect(many.ragContext).toContain("matches=\"3\"");
+  });
+
+  it("fits the entire available budget when only the first excerpt fits", () => {
+    const results = [chunk(1, "x".repeat(210)), chunk(2, "y".repeat(210))];
+    const first = formatRagExcerpts([results[0]], "History > 9a", 200);
+    expect(first.includedResults).toHaveLength(1);
+    expect(first.ragTokens).toBeLessThanOrEqual(200);
+    const two = formatRagExcerpts(results, "History > 9a", 200);
+    expect(two.includedResults).toHaveLength(1);
+    expect(two.ragContext).toBe(first.ragContext);
   });
 });

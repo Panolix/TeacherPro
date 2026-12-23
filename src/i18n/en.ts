@@ -278,6 +278,10 @@ const en = {
       regenerate: "Regenerate",
       insert: "Insert into lesson plan",
       failed: "Draft failed: {{error}}",
+      knowledgeSearchFailedTitle: "Knowledge-base search failed",
+      knowledgeSearchFailed: "Knowledge-base search failed for {{scope}}: {{error}}. Retry using knowledge sources, or continue without sources?",
+      retryKnowledgeSearch: "Retry search",
+      continueWithoutSources: "Continue without sources",
     },
 
     methodBank: {
