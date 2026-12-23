@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.4.2] - 2026-12-23
+
+- Remove flag emoji from the **Settings → Appearance** language buttons so the **English** / **Deutsch** switcher looks identical on macOS and Windows (Windows lacks flag glyphs in its emoji font and showed fallback letters instead).
+
 ## [1.4.1] - 2026-12-23
 
 - Clean up **Settings → Databases**: hide OCR boilerplate when healthy, move scan controls into a collapsible **Scan options** panel, add a custom accessible OCR dropdown, sharpen header button hierarchy, and show the setup hint only when empty.

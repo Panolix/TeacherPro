@@ -31,14 +31,14 @@ export function AppearanceTab({
             className={`tp-action-btn px-3 py-1.5 rounded-md text-sm font-medium ${language === "en" ? "ring-2 ring-[var(--tp-accent)]" : ""}`}
             title={t("languages.en")}
           >
-            🇬🇧 {t("languages.en")}
+            {t("languages.en")}
           </button>
           <button
             onClick={() => setLanguage("de")}
             className={`tp-action-btn px-3 py-1.5 rounded-md text-sm font-medium ${language === "de" ? "ring-2 ring-[var(--tp-accent)]" : ""}`}
             title={t("languages.de")}
           >
-            🇩🇪 {t("languages.de")}
+            {t("languages.de")}
           </button>
         </div>
       </Section>
