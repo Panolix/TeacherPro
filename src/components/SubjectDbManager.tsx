@@ -12,6 +12,7 @@ import {
 import { useAppStore, type SubjectDbInfo, type SubjectDbFile } from "../store";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
+import { OcrReview, type PdfSource } from "./OcrReview";
 import { isValidVaultEntryName } from "../utils/lessonFileName";
 import {
   embedderMeta,
@@ -91,6 +92,8 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   const [importing, setImporting] = useState<"scan" | "lore" | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [recheckPdfs, setRecheckPdfs] = useState(false);
+  const [review, setReview] = useState<PdfSource | null>(null);
+  const [reviewed, setReviewed] = useState<string | null>(null);
   const [ocr, setOcr] = useState<{ renderer: boolean; tesseract: boolean; languages: string | null } | null>(null);
   useEffect(() => {
     let disposed = false;
@@ -209,6 +212,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   const handleScanImport = async () => {
     if (!vaultPath) return;
     setImporting("scan");
+    setReviewed(null);
     setImportResult(null);
     setError(null);
     setProgressMsg(t("subjectDb.importing"));
@@ -434,7 +438,9 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   const renderFileRow = (
     file: SubjectDbFile,
     key: string,
-    onDelete: () => void,
+    subject: string,
+    grade: string | null = null,
+    topic: string | null = null,
   ) => (
     <div key={key} className="flex items-center justify-between px-3 py-1.5 gap-2">
       <div className="flex items-center gap-2 min-w-0">
@@ -448,9 +454,14 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         )}
       </div>
       <div className="flex items-center gap-0.5 shrink-0">
-        <span className="h-7 w-7 shrink-0" />
-        <span className="h-7 w-7 shrink-0" />
-        <button onClick={onDelete}
+        {file.is_embedded && /\.pdf$/i.test(file.name) && (
+          <button className="tp-btn" disabled={!!importing} onClick={() => {
+            setProgressMsg(null);
+            setReviewed(null);
+            setReview({ subject, grade, topic, filename: file.name });
+          }}>{t("subjectDb.reviewOcr")}</button>
+        )}
+        <button onClick={() => handleDeleteFile(subject, grade, topic, file.name)}
           className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
           title={t("common.delete")}>
           <Trash2 className="w-3.5 h-3.5" />
@@ -477,6 +488,15 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   if (!vaultPath) {
     return <div className="flex items-center justify-center h-32 text-sm text-[var(--tp-t-3)]">{t("subjectDb.noVault")}</div>;
   }
+
+  if (review) return <OcrReview vaultPath={vaultPath} source={review} progress={progressMsg} onClose={updated => {
+    if (updated) {
+      setImportResult(null);
+      setReviewed(review.filename);
+      void fetchDatabases();
+    }
+    setReview(null);
+  }} />;
 
   return (
     <div>
@@ -673,6 +693,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       )}
 
       {/* Result/Error */}
+      {reviewed && <p role="status" className="mb-2 text-[12px] text-emerald-400">{t("subjectDb.reviewed", { name: reviewed })}</p>}
       {importResult && (
         <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--tp-bg-2)] text-[12.5px]">
           {importResult.cancelled ? (
@@ -777,7 +798,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
             {/* Files directly in subject */}
             {expandedSubjects[subject.subject] && subject.files.length > 0 && (
               <div>
-                {subject.files.map((f) => renderFileRow(f, `sf-${f.name}`, () => handleDeleteFile(subject.subject, null, null, f.name)))}
+                {subject.files.map((f) => renderFileRow(f, `sf-${f.name}`, subject.subject))}
               </div>
             )}
 
@@ -844,7 +865,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                       {/* Files directly in grade */}
                       {expandedGrades[gradeKey] && grade.files.length > 0 && (
                         <div>
-                          {grade.files.map((f) => renderFileRow(f, `gf-${f.name}`, () => handleDeleteFile(subject.subject, grade.name, null, f.name)))}
+                          {grade.files.map((f) => renderFileRow(f, `gf-${f.name}`, subject.subject, grade.name))}
                         </div>
                       )}
 
@@ -916,7 +937,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                               {/* Files inside this topic */}
                               {hasFiles && expandedTopics[topicKey] && (
                                 <div className="pl-8">
-                                  {topic.files.map((f) => renderFileRow(f, `tf-${f.name}`, () => handleDeleteFile(subject.subject, grade.name, topic.name, f.name)))}
+                                  {topic.files.map((f) => renderFileRow(f, `tf-${f.name}`, subject.subject, grade.name, topic.name))}
                                 </div>
                               )}
                             </div>

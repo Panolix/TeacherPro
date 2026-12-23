@@ -3,6 +3,7 @@ pub mod chunk;
 pub mod lore;
 pub mod store_sqlite;
 mod scan;
+pub mod review;
 
 use crate::ai::{embeddings, reranker};
 use serde::{Deserialize, Serialize};
@@ -737,18 +738,7 @@ async fn process_and_embed_pdf(
     .await?;
 
     // L2-normalize for pure dot-product cosine
-    let rows: Vec<(String, i64, String, Vec<f32>)> = chunks
-        .iter()
-        .zip(vectors)
-        .map(|(chunk, v)| {
-            let mut v = v;
-            let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
-            for x in v.iter_mut() {
-                *x /= norm;
-            }
-            (chunk.text.clone(), chunk.page as i64, chunk.language.clone(), v)
-        })
-        .collect();
+    let rows = index_rows(chunks, vectors)?;
 
     if scan_cancelled() {
         return Err("cancelled".to_string());
@@ -779,6 +769,17 @@ async fn process_and_embed_pdf(
     })
     .await?;
     Ok(Some(count))
+}
+
+fn index_rows(chunks: Vec<Chunk>, vectors: Vec<Vec<f32>>) -> Result<Vec<store_sqlite::IndexRow>, String> {
+    if chunks.len() != vectors.len() {
+        return Err("Embedding count does not match the extracted chunks.".into());
+    }
+    Ok(chunks.into_iter().zip(vectors).map(|(chunk, mut vector)| {
+        let norm = vector.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
+        for x in &mut vector { *x /= norm; }
+        (chunk.text, i64::from(chunk.page), chunk.language, vector)
+    }).collect())
 }
 
 static APP_HANDLE: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();

@@ -198,6 +198,23 @@ pub fn replace_document(
         tx.commit().map_err(|e| e.to_string())?;
         return Ok(0);
     }
+    insert_rows(&tx, &doc_key, subject, grade, topic, source_file, rows)?;
+    tx.execute(
+        "INSERT INTO documents(doc_key, fingerprint) VALUES(?1, ?2)
+         ON CONFLICT(doc_key) DO UPDATE SET fingerprint = excluded.fingerprint",
+        params![doc_key, fingerprint],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(rows.len())
+}
+
+pub(super) type IndexRow = (String, i64, String, Vec<f32>);
+
+fn insert_rows(
+    tx: &Connection, doc_key: &str, subject: &str, grade: &str, topic: &str,
+    source_file: &str, rows: &[IndexRow],
+) -> Result<(), String> {
     {
         // Cached statements: one prepare for the whole document instead of two
         // per chunk (a long PDF can carry hundreds of chunks).
@@ -230,12 +247,28 @@ pub fn replace_document(
                 .map_err(|e| e.to_string())?;
         }
     }
-    tx.execute(
-        "INSERT INTO documents(doc_key, fingerprint) VALUES(?1, ?2)
-         ON CONFLICT(doc_key) DO UPDATE SET fingerprint = excluded.fingerprint",
-        params![doc_key, fingerprint],
-    )
-    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Replace only reviewed pages, including their FTS entries and vectors. The
+/// document fingerprint stays tied to the PDF bytes for incremental scans.
+pub(super) fn replace_reviewed_pages(
+    conn: &Connection, meta: &super::FolderMeta, filename: &str, fingerprint: &str,
+    rows: &[IndexRow],
+) -> Result<usize, String> {
+    let key = document_key(&meta.subject, &meta.grade, &meta.topic, filename);
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let stored = indexed_fingerprint(&tx, &key)?.unwrap_or_default();
+    if stored != fingerprint && stored != format!("partial:{fingerprint}") {
+        return Err("PDF index changed. Scan the PDF and review it again.".into());
+    }
+    let pages: std::collections::BTreeSet<_> = rows.iter().map(|row| row.1).collect();
+    if pages.is_empty() { return Err("No reviewed pages.".into()); }
+    for page in pages {
+        tx.execute("DELETE FROM chunks WHERE doc_key=?1 AND page=?2", params![key, page])
+            .map_err(|e| e.to_string())?;
+    }
+    insert_rows(&tx, &key, &meta.subject, &meta.grade, &meta.topic, filename, rows)?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(rows.len())
 }
@@ -928,6 +961,24 @@ mod tests {
             hash,
         )
         .unwrap();
+    }
+
+    #[test]
+    fn review_only_updates_selected_pages_and_rejects_stale_files() {
+        let (_dir, conn) = fixture();
+        let meta = super::super::FolderMeta { subject: "History".into(), grade: "9".into(), topic: "Rome".into() };
+        let row = |text: &str, page| (text.to_owned(), page, "deu".into(), vec![1.0, 0.0]);
+        replace_document(&conn, "History", "9", "Rome", "a.pdf", &[row("Original", 1), row("Typo", 2)], "abc").unwrap();
+        let lookup = |q: &str| fts_search_precise(&conn, "History", None, None, None, q, 5).unwrap();
+        let id = lookup("Original")[0].row.chunk_id;
+        let edit = [row("Überprüfung", 2)];
+        assert!(replace_reviewed_pages(&conn, &meta, "a.pdf", "stale", &edit).is_err());
+        assert_eq!(lookup("Typo").len(), 1);
+        replace_reviewed_pages(&conn, &meta, "a.pdf", "abc", &edit).unwrap();
+        assert!(lookup("Typo").is_empty());
+        assert_eq!(lookup("Überprüfung")[0].row.page, 2);
+        assert_eq!(lookup("Original")[0].row.chunk_id, id);
+        assert_eq!(dense_search(&conn, "History", None, None, None, &[1.0, 0.0], 5).unwrap().len(), 2);
     }
 
     #[test]

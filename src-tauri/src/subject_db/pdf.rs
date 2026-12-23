@@ -112,7 +112,7 @@ pub struct PdfExtractionResult {
 /// limit: large scanned/image-heavy textbook PDFs are common. Text extraction
 /// itself is fast and memory-light, so 1 GiB leaves room for real textbooks.
 const MAX_PDF_BYTES: u64 = 1024 * 1024 * 1024;
-const MAX_OCR_PAGES: usize = 300;
+pub(super) const MAX_OCR_PAGES: usize = 300;
 const MIN_EXTRACTED_TEXT_CHARS: usize = 50;
 const OCR_INSTALL_GUIDE: &str = "Install Tesseract + poppler for OCR support.\n\
 macOS: brew install tesseract poppler\n\
@@ -411,6 +411,51 @@ struct OcrImagesResult {
     pages: Vec<PageText>,
     failed_pages: Vec<u32>,
     review_pages: Vec<u32>,
+}
+
+/// Explicit review also processes pages whose existing text layer looks valid.
+/// Return a proposal only; the caller decides which physical pages to apply.
+pub(super) fn review_pages(
+    path: &Path,
+    first: u32,
+    last: Option<u32>,
+    on_page: &mut dyn FnMut(u32, u32),
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<ReviewPage>, String> {
+    if path.metadata().map_err(|e| e.to_string())?.len() > MAX_PDF_BYTES {
+        return Err("PDF exceeds the 1 GiB import limit.".into());
+    }
+    let doc = pdf_oxide::PdfDocument::open(path).map_err(|e| e.to_string())?;
+    let count = doc.page_count().map_err(|e| e.to_string())? as u32;
+    let last = last.unwrap_or(count);
+    if first == 0 || first > last || last > count || last - first >= MAX_OCR_PAGES as u32 {
+        return Err(format!("Select 1–{MAX_OCR_PAGES} pages within PDF pages 1–{count}."));
+    }
+    let targets: Vec<_> = (first..=last).collect();
+    let ocr = ocr_specific_pages(path, &targets, count, on_page, cancelled)?;
+    let mut recognized: std::collections::HashMap<_, _> = ocr.pages.into_iter()
+        .map(|page| (page.page_num, page.text)).collect();
+    let mut pages = Vec::new();
+    for page in targets {
+        if cancelled() { return Err("cancelled".into()); }
+        let original = doc.extract_text((page - 1) as usize).unwrap_or_default();
+        let text = recognized.remove(&page).unwrap_or_default();
+        // High word confidence alone does not rule out an entire missing column.
+        let shortfall = text.split_whitespace().count() * 4 < original.split_whitespace().count() * 3;
+        pages.push(ReviewPage {
+            page, uncertain: ocr.review_pages.contains(&page) || text.is_empty() || shortfall,
+            original, text,
+        });
+    }
+    Ok(pages)
+}
+
+#[derive(serde::Serialize)]
+pub(super) struct ReviewPage {
+    pub page: u32,
+    pub original: String,
+    pub text: String,
+    pub uncertain: bool,
 }
 
 /// OCR rendered PNGs in `batch_dir` with Tesseract, sorted by page number.
