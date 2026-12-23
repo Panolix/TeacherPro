@@ -16,7 +16,7 @@ pub fn chunk_pages(pages: &[PageText], meta: &FolderMeta, source_file: &str) -> 
     let mut chunks: Vec<Chunk> = Vec::new();
 
     for page in pages {
-        for text in split_text(&page.text) {
+        for text in split_page(&page.text) {
             let language = detect_language(&text);
             chunks.push(Chunk {
                 id: uuid::Uuid::new_v4().to_string(),
@@ -32,6 +32,86 @@ pub fn chunk_pages(pages: &[PageText], meta: &FolderMeta, source_file: &str) -> 
     }
 
     chunks
+}
+
+// Expand typographic glyphs for embedding and FTS without guessing whether
+// visible hyphens are part of a name (Baden-Württemberg) or a line wrap.
+pub(super) fn normalize_glyphs(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains(['\u{ad}', 'ﬀ', 'ﬁ', 'ﬂ', 'ﬃ', 'ﬄ', '\u{200b}']) {
+        return text.into();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            'ﬀ' => out.push_str("ff"), 'ﬁ' => out.push_str("fi"), 'ﬂ' => out.push_str("fl"),
+            'ﬃ' => out.push_str("ffi"), 'ﬄ' => out.push_str("ffl"),
+            '\u{200b}' => (),
+            '\u{ad}' => {
+                if chars.peek() == Some(&'\r') { chars.next(); }
+                if chars.peek() == Some(&'\n') { chars.next(); }
+            }
+            _ => out.push(ch),
+        }
+    }
+    out.into()
+}
+
+// Large, consistently delimited tables need the column names in every
+// retrieval result. Leave short tables and ordinary prose on the old path.
+fn split_page(text: &str) -> Vec<String> {
+    let normalized = normalize_glyphs(text);
+    let text = normalized.as_ref();
+    if !text.contains(['\t', '|']) || text.chars().count() <= CHUNK_SIZE {
+        return split_text(text);
+    }
+    let lines: Vec<_> = text.lines().collect();
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut i = 0;
+    while i < lines.len() {
+        let header = lines[i];
+        let delimiter = if header.contains('\t') { '\t' } else { '|' };
+        let columns = header.trim_matches('|').matches(delimiter).count();
+        if columns == 0 || !header.chars().any(char::is_alphabetic) {
+            i += 1;
+            continue;
+        }
+        let mut end = i + 1;
+        while end < lines.len() && lines[end].trim_matches('|').matches(delimiter).count() == columns {
+            end += 1;
+        }
+        let header_size = header.chars().count();
+        if end - i < 3 || lines[i..end].iter().map(|s| s.chars().count() + 1).sum::<usize>() <= CHUNK_SIZE
+            || lines[i+1..end].iter().any(|s| 1 + header_size + s.chars().count() > CHUNK_SIZE) {
+            i = end;
+            continue;
+        }
+        let intro = lines[start..i].join("\n");
+        if !intro.trim().is_empty() {
+            if intro.len() < 20 { out.push(intro); } else { out.extend(split_text(&intro)); }
+        }
+        let mut group = header.to_owned();
+        let mut size = header_size;
+        for row in &lines[i+1..end] {
+            let extra = row.chars().count() + 1;
+            if size + extra > CHUNK_SIZE {
+                out.push(group);
+                group = header.to_owned();
+                size = header_size;
+            }
+            group.push('\n');
+            group.push_str(row);
+            size += extra;
+        }
+        out.push(group);
+        start = end;
+        i = end;
+    }
+    if start == 0 { return split_text(text); }
+    let rest = lines[start..].join("\n");
+    if rest.len() < 20 && !rest.trim().is_empty() { out.push(rest); } else { out.extend(split_text(&rest)); }
+    out
 }
 
 /// Split one text block into trimmed, non-trivial chunks using the shared
@@ -176,6 +256,26 @@ fn find_split_char(chars: &[char], start: usize, max_size: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn headings_and_whole_rows_remain_citable_on_their_physical_page() {
+        let rows: Vec<_> = (1..100).map(|n| format!("Ort {n}\tHauptstadt {n}\tSprache {n}")).collect();
+        let header = "Land\tStadt\tSprache";
+        let text = format!("{header}\n{}", rows.join("\n"));
+        let chunks = chunk_pages(&[PageText { page_num: 17, text }], &FolderMeta {
+            subject: "Geografie".into(), grade: "7".into(), topic: "Europa".into(),
+        }, "Übung.pdf");
+        assert!(chunks.len() > 1);
+        assert!(chunks.iter().all(|c| c.page == 17 && c.text.starts_with(header) && c.text.chars().count() <= CHUNK_SIZE));
+        assert_eq!(chunks.iter().flat_map(|c| c.text.lines().skip(1)).collect::<Vec<_>>(), rows);
+    }
+
+    #[test]
+    fn repairs_discretionary_hyphens_and_ligatures_only() {
+        assert_eq!(normalize_glyphs("Über\u{ad}\nprüfung oﬃce Pﬂanze Baden-Württemberg"), "Überprüfung office Pflanze Baden-Württemberg");
+        let ordinary = "Staats- und Regierungschefs in Baden-Württemberg.".repeat(80);
+        assert_eq!(split_page(&ordinary), split_text(&ordinary));
+    }
 
     #[test]
     fn test_short_text() {

@@ -1185,7 +1185,7 @@ pub async fn subject_db_query(
 
     let fts_query = query.clone();
     let embedder_for_index = embedder_id.clone();
-    let (dense, fts) = crate::ai::client::run_blocking(move || {
+    let (dense, fts, precise_empty) = crate::ai::client::run_blocking(move || {
         // Queries only read; avoid creating the index file/schema or requiring
         // write access during retrieval.
         let conn = store_sqlite::open_read_only(&vault_path)?;
@@ -1204,24 +1204,26 @@ pub async fn subject_db_query(
         )?;
         // Precise AND-only FTS matches: OR-fallback stopword matches are
         // excluded from RRF (calibrated on the textbook + exercise-sheet benchmarks).
-        let fts = store_sqlite::fts_search_precise(
-            &tx,
-            &subject,
-            query_grade.as_deref(),
-            query_topic.as_deref(),
-            file.as_deref(),
-            &fts_query,
-            candidate_k,
-        )?;
+        let search = |query: &str| store_sqlite::fts_search_precise(
+            &tx, &subject, query_grade.as_deref(), query_topic.as_deref(),
+            file.as_deref(), query, candidate_k,
+        );
+        let mut fts = search(&fts_query)?;
+        let precise_empty = fts.is_empty();
+        if precise_empty {
+            if let Some(terms) = store_sqlite::question_terms(&fts_query) {
+                fts = search(&terms)?;
+            }
+        }
         tx.commit().map_err(|e| e.to_string())?;
-        Ok((dense, fts))
+        Ok((dense, fts, precise_empty))
     })
     .await?;
 
-    let fts_empty = fts.is_empty();
+    // Question fallback must not admit weak dense candidates.
     let dense = store_sqlite::filter_dense_by_floor(
         dense,
-        fts_empty,
+        precise_empty,
         embeddings::dense_floor_for(&embedder_id),
     );
     let dense_scores: std::collections::HashMap<i64, f32> =

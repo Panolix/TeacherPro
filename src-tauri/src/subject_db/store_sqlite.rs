@@ -570,7 +570,7 @@ pub fn dense_search(
 
 /// Escape a query into prefix tokens so partial German words still match.
 fn fts_prefix_tokens(query: &str) -> Vec<String> {
-    let sanitized: String = query
+    let sanitized: String = super::chunk::normalize_glyphs(query)
         .chars()
         .map(|c| {
             if c.is_alphanumeric() || c == ' ' {
@@ -584,6 +584,26 @@ fn fts_prefix_tokens(query: &str) -> Vec<String> {
         .split_whitespace()
         .map(|w| format!("\"{w}\"*"))
         .collect()
+}
+
+/// Second pass for questions only, after the literal AND search returned
+/// nothing. Keep every content term, including dates and negations. A single
+/// common word must never turn an unrelated question into a keyword hit.
+pub fn question_terms(query: &str) -> Option<String> {
+    let mut words = query.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+    let first = words.next()?.to_lowercase();
+    if !matches!(first.as_str(), "what" | "which" | "when" | "where" | "why" | "who" | "how"
+        | "was" | "welche" | "welcher" | "welches" | "welchen" | "wann" | "wo" | "warum" | "wer" | "wie") {
+        return None;
+    }
+    let terms: Vec<_> = words.filter(|w| !matches!(w.to_lowercase().as_str(),
+        "a" | "an" | "the" | "is" | "are" | "was" | "were" | "do" | "does" | "did" | "of" | "in" | "and"
+        | "der" | "die" | "das" | "den" | "dem" | "des" | "ein" | "eine" | "einer" | "einem" | "einen"
+        | "ist" | "sind" | "war" | "waren" | "hat" | "haben" | "hatte" | "hatten" | "von" | "im" | "und"))
+        .collect();
+    let mut distinctive = terms.iter().filter(|w| w.chars().count() >= 4 && w.chars().any(char::is_alphabetic));
+    let first = distinctive.next()?;
+    distinctive.any(|w| !w.eq_ignore_ascii_case(first)).then(|| terms.join(" "))
 }
 
 /// Precise keyword retrieval (AND of all prefix tokens, BM25 order).
@@ -1365,6 +1385,59 @@ mod tests {
         );
         // A disabled floor (0.0) leaves results unchanged.
         assert_eq!(filter_dense_by_floor(dense(), true, 0.0).len(), 3);
+    }
+
+    #[test]
+    fn replay_method_bank_questions_keeps_literal_hits_and_recovers_missing_titles() {
+        for (lang, raw, prefix) in [
+            ("de", include_str!("../../../public/method-bank.de.json"), "Was ist"),
+            ("en", include_str!("../../../public/method-bank.json"), "What is"),
+        ] {
+            let (_dir, conn) = fixture();
+            let entries: Vec<serde_json::Value> = serde_json::from_str(raw).unwrap();
+            for entry in &entries {
+                let title = entry["title"].as_str().unwrap();
+                let summary = entry["summary"].as_str().unwrap();
+                insert(&conn, "Methods", entry["id"].as_str().unwrap(), &format!("{title}\n{summary}"), "fixture");
+            }
+            let search = |q: &str| fts_search_precise(&conn, "English", Some("9"), None, None, q, 10).unwrap();
+            let (mut before, mut after, mut wrong) = (0, 0, 0);
+            for entry in &entries {
+                let q = format!("{prefix} {}?", entry["title"].as_str().unwrap());
+                let expected = entry["id"].as_str().unwrap();
+                let mut hits = search(&q);
+                if hits.first().is_some_and(|hit| hit.row.source_file == expected) { before += 1; }
+                if hits.is_empty() {
+                    if let Some(terms) = question_terms(&q) {
+                        hits = search(&terms);
+                        if hits.first().is_some_and(|hit| hit.row.source_file != expected) { wrong += 1; }
+                    }
+                }
+                if hits.first().is_some_and(|hit| hit.row.source_file == expected) { after += 1; }
+            }
+            eprintln!("{lang}: keyword hit@1 {before} -> {after} of {}, new incorrect first hits {wrong}", entries.len());
+            assert!(after > before);
+            assert_eq!(wrong, 0);
+        }
+    }
+
+    #[test]
+    fn questions_recover_bilingual_evidence_but_require_all_content_terms() {
+        let (_dir, conn) = fixture();
+        insert(&conn, "History", "a.pdf", "Metöken: Rechte und Pflichten", "h1");
+        insert(&conn, "History", "b.pdf", "Rechte der Bürger", "h2");
+        insert(&conn, "Science", "c.pdf", "Water cycle: evaporation", "h3");
+        for (question, source) in [("Welche Rechte hatten die Metöken?", "a.pdf"), ("What is the water cycle?", "c.pdf")] {
+            let search = |q| fts_search_precise(&conn, "English", Some("9"), None, None, q, 5).unwrap();
+            assert!(search(question).is_empty());
+            let terms = question_terms(question).unwrap();
+            let hits = search(&terms);
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].row.source_file, source);
+        }
+        assert!(question_terms("What is the answer?").is_none());
+        assert!(question_terms("was ist die Klasse 9").is_none());
+        assert!(question_terms("What rights did people not have in 1919?").unwrap().contains("not"));
     }
 
     #[test]
