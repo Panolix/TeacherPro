@@ -458,17 +458,23 @@ pub struct ResetPreview {
     pub lore_books: Vec<store_sqlite::VirtualDocumentRef>,
 }
 
-fn lore_reset_confirmation_error(books: &[store_sqlite::VirtualDocumentRef]) -> String {
+fn check_lore_reset(
+    books: &[store_sqlite::VirtualDocumentRef],
+    confirmed: &[store_sqlite::VirtualDocumentRef],
+) -> Result<(), String> {
+    if books.is_empty() || books == confirmed {
+        return Ok(());
+    }
     let list = books
         .iter()
         .map(|book| format!("{}/{}/{}/{}", book.subject, book.grade, book.topic, book.filename))
         .collect::<Vec<_>>()
         .join(", ");
-    format!(
+    Err(format!(
         "Resetting the knowledge index would remove {} imported Lore book(s) stored only in SQLite: {}. Confirm this reset explicitly first; the affected books must be reimported afterwards.",
         books.len(),
         list
-    )
+    ))
 }
 
 #[tauri::command]
@@ -506,12 +512,11 @@ pub async fn subject_db_reset_preview(vault_path: String) -> Result<ResetPreview
 pub async fn subject_db_scan_import(
     app: tauri::AppHandle,
     vault_path: String,
-    confirm_lore_reset: Option<bool>,
+    confirmed_lore_books: Vec<store_sqlite::VirtualDocumentRef>,
 ) -> Result<ImportResult, String> {
     let _write_guard = WRITE_LOCK.lock().await;
     SCAN_CANCEL.store(false, Ordering::Relaxed);
     init_subject_db(&app);
-    let confirm_lore_reset = confirm_lore_reset.unwrap_or(false);
 
     // Directory discovery + SQLite reset run on the blocking pool: they can
     // block while another connection writes or on slow/network vault drives.
@@ -540,9 +545,8 @@ pub async fn subject_db_scan_import(
                 &embedder_id,
                 chunk::CHUNKER_VERSION,
             )?;
-            if !affected_lore.is_empty() && !confirm_lore_reset {
-                return Err(lore_reset_confirmation_error(&affected_lore));
-            }
+            check_lore_reset(&affected_lore, &confirmed_lore_books)?;
+            if scan_cancelled() { return Err("cancelled".into()); }
             store_sqlite::reset_if_index_outdated(&conn, &embedder_id, chunk::CHUNKER_VERSION)?;
         }
         Ok((vault_path, documents, seen, embedder_id))
@@ -917,11 +921,10 @@ pub async fn subject_db_import_lore(
     topic: String,
     filename: String,
     book_dir: String,
-    confirm_lore_reset: Option<bool>,
+    confirmed_lore_books: Vec<store_sqlite::VirtualDocumentRef>,
 ) -> Result<LoreImportResult, String> {
     let _write_guard = WRITE_LOCK.lock().await;
     SCAN_CANCEL.store(false, Ordering::Relaxed);
-    let confirm_lore_reset = confirm_lore_reset.unwrap_or(false);
 
     let vault_path = crate::validated_vault_path(&vault_path)?
         .to_string_lossy()
@@ -943,9 +946,7 @@ pub async fn subject_db_import_lore(
                 &embedder_id,
                 chunk::CHUNKER_VERSION,
             )?;
-            if !affected_lore.is_empty() && !confirm_lore_reset {
-                return Err(lore_reset_confirmation_error(&affected_lore));
-            }
+            check_lore_reset(&affected_lore, &confirmed_lore_books)?;
         }
 
         let base = subject_db_dir_checked(&vault_path)?;
@@ -988,6 +989,7 @@ pub async fn subject_db_import_lore(
         let conn = store_sqlite::open(&vault_path)?;
         // Same as Scan & Import: switching embedder/chunker resets the index;
         // the import below then rebuilds the DB for the active model.
+        if scan_cancelled() { return Err("cancelled".into()); }
         store_sqlite::reset_if_index_outdated(&conn, &embedder_id, chunk::CHUNKER_VERSION)?;
         store_sqlite::replace_document(
             &conn,
@@ -1281,6 +1283,19 @@ mod tests {
         validate_segment, SubjectDbFile,
     };
     use std::collections::HashMap;
+
+    #[test]
+    fn reset_requires_the_exact_previewed_lore_books() {
+        let book = |filename: &str| super::store_sqlite::VirtualDocumentRef {
+            subject: "History".into(), grade: "9".into(), topic: "Rome".into(),
+            filename: filename.into(),
+        };
+        let preview = [book("A.lore")];
+        assert!(super::check_lore_reset(&[], &[]).is_ok());
+        assert!(super::check_lore_reset(&preview, &[]).is_err());
+        assert!(super::check_lore_reset(&preview, &preview).is_ok());
+        assert!(super::check_lore_reset(&[book("A.lore"), book("B.lore")], &preview).is_err());
+    }
 
     #[test]
     fn copy_pdf_atomically_skips_existing_and_cleans_failed_temps() {

@@ -165,20 +165,13 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   }, []);
 
   // ── Scan & Import ──
-  const confirmLoreResetIfNeeded = async (): Promise<boolean> => {
-    if (!vaultPath) return false;
-    let preview: ResetPreview;
-    try {
-      preview = await invoke<ResetPreview>("subject_db_reset_preview", { vaultPath });
-    } catch (previewError) {
-      console.warn("Could not check imported Lore books before reset:", previewError);
-      return true;
-    }
-    if (!preview.needsReset || preview.loreBooks.length === 0) return true;
+  const confirmLoreResetIfNeeded = async (): Promise<ResetPreview["loreBooks"] | null> => {
+    const preview = await invoke<ResetPreview>("subject_db_reset_preview", { vaultPath });
+    if (!preview.needsReset || preview.loreBooks.length === 0) return [];
     const books = preview.loreBooks
       .map((book) => `• ${book.subject} > ${book.grade} > ${book.topic} > ${book.filename}`)
       .join("\n");
-    return ask(
+    const confirmed = await ask(
       t("subjectDb.loreResetConfirm", {
         count: preview.loreBooks.length,
         books,
@@ -190,19 +183,21 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         cancelLabel: t("common.cancel"),
       },
     );
+    return confirmed ? preview.loreBooks : null;
   };
 
   const handleScanImport = async () => {
     if (!vaultPath) return;
-    if (!(await confirmLoreResetIfNeeded())) return;
     setImporting("scan");
     setImportResult(null);
     setError(null);
     setProgressMsg(t("subjectDb.importing"));
     try {
+      const confirmedLoreBooks = await confirmLoreResetIfNeeded();
+      if (!confirmedLoreBooks) return;
       const result = await invoke<ImportResult>("subject_db_scan_import", {
         vaultPath,
-        confirmLoreReset: true,
+        confirmedLoreBooks,
       });
       setImportResult(result);
       await fetchDatabases();
@@ -254,12 +249,13 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       setError(t("alerts.invalidFolderName"));
       return;
     }
-    if (!(await confirmLoreResetIfNeeded())) return;
     setImporting("lore");
     setImportResult(null);
     setError(null);
     setProgressMsg(t("subjectDb.importingLore"));
     try {
+      const confirmedLoreBooks = await confirmLoreResetIfNeeded();
+      if (!confirmedLoreBooks) return;
       const res = await invoke<LoreImportResult>("subject_db_import_lore", {
         vaultPath,
         subject,
@@ -267,7 +263,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         topic,
         filename,
         bookDir: loreBookDir,
-        confirmLoreReset: true,
+        confirmedLoreBooks,
       });
       setImportResult({ total_chunks: res.chunks, processed_files: 1, errors: [] });
       setLoreBookDir(null);

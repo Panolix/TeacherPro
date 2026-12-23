@@ -30,7 +30,7 @@ pub struct ScoredRow {
     pub score: f32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VirtualDocumentRef {
     pub subject: String,

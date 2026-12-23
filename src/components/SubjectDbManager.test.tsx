@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
+import { useAppStore } from "../store";
+import { SubjectDbManager } from "./SubjectDbManager";
+
+const mocks = vi.hoisted(() => ({ invoke: vi.fn(), ask: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: mocks.ask }));
+
+it("stops on failed or declined previews and only sends explicitly approved books", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const initial = useAppStore.getState();
+  const books = [{ subject: "History", grade: "9", topic: "Rome", filename: "A.lore" }];
+  const preview = vi.fn().mockRejectedValueOnce(new Error("Preview unavailable"))
+    .mockResolvedValueOnce({ needsReset: false, loreBooks: [] })
+    .mockResolvedValue({ needsReset: true, loreBooks: books });
+  mocks.ask.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  mocks.invoke.mockImplementation(async (command) => {
+    if (command === "subject_db_reset_preview") return preview();
+    if (command === "subject_db_scan_import") return { total_chunks: 0, processed_files: 0, errors: [] };
+    return [];
+  });
+  try {
+    useAppStore.setState({ vaultPath: "/vault", language: "en" });
+    await act(async () => root.render(<SubjectDbManager />));
+    const scan = () => act(async () => {
+      const button = Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("Scan"));
+      expect(button).toBeDefined();
+      button!.click();
+    });
+    await scan();
+    expect(container.textContent).toContain("Preview unavailable");
+    await scan();
+    await scan();
+    await scan();
+    expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === "subject_db_scan_import").map(([, args]) => args.confirmedLoreBooks)).toEqual([[], books]);
+  } finally {
+    await act(async () => root.unmount());
+    useAppStore.setState(initial, true);
+    vi.unstubAllGlobals();
+  }
+});
