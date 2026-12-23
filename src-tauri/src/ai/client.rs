@@ -502,6 +502,8 @@ fn build_chat_body(
 pub struct GenerateResult {
     pub text: String,
     pub usage: Option<Usage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finish_reason: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -651,9 +653,12 @@ async fn generate_text_cancellable(
         return Err(format!("Generation request failed: HTTP {status}"));
     }
 
-    let content = parsed["choices"][0]["message"]["content"]
+    let choice = &parsed["choices"][0];
+    let content = choice["message"]["content"]
         .as_str()
         .unwrap_or_default();
+    let finish_reason = choice["finish_reason"].as_str().map(str::to_string);
+    ensure_generation_finished(finish_reason.as_deref())?;
 
     let usage = parsed["usage"].as_object().map(|_| Usage {
         prompt_tokens: parsed["usage"]["prompt_tokens"].as_u64().unwrap_or(0),
@@ -663,7 +668,17 @@ async fn generate_text_cancellable(
     Ok(GenerateResult {
         text: finalize_generation_text(content)?,
         usage,
+        finish_reason,
     })
+}
+
+/// Reject one-shot generations that stopped at the token limit so callers never
+/// replace a selection with a visibly truncated answer.
+fn ensure_generation_finished(finish_reason: Option<&str>) -> Result<(), String> {
+    if matches!(finish_reason, Some(reason) if reason.eq_ignore_ascii_case("length")) {
+        return Err("Generation reached the token limit before finishing.".into());
+    }
+    Ok(())
 }
 
 /// Strip leaked think blocks, then reject responses that were non-empty only
@@ -1068,7 +1083,17 @@ pub(crate) async fn run_blocking<T: Send + 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::{build_chat_body, finalize_generation_text, strip_think_fallback, ChatMsg};
+    use super::{
+        build_chat_body, ensure_generation_finished, finalize_generation_text,
+        strip_think_fallback, ChatMsg,
+    };
+
+    #[test]
+    fn rejects_generation_truncated_at_token_limit() {
+        assert!(ensure_generation_finished(Some("length")).is_err());
+        assert!(ensure_generation_finished(Some("stop")).is_ok());
+        assert!(ensure_generation_finished(None).is_ok());
+    }
 
     #[test]
     fn strips_closed_think_blocks() {

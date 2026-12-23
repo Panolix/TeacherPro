@@ -213,6 +213,8 @@ const en = {
       selectionChanged: "Selection changed while AI was running. Please select the text again and retry.",
       selectionContentChanged: "Selection content changed while AI was running. Please retry.",
       showThinking: "Show thinking",
+      unsupportedInlineSelection: "This selection contains embedded material or another inline element that can't be safely rewritten. Select plain text only.",
+      truncatedResponse: "The AI response was cut off before it finished. Nothing was changed; try a shorter selection or retry.",
       hideThinking: "Hide thinking",
       thinkingUnsupported: "This model does not expose thinking traces in TeacherPro.",
       thinkingEnabled: "Thinking mode requested (supported models only) — click to disable",

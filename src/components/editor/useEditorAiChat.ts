@@ -260,6 +260,20 @@ export function useEditorAiChat({
         return t("editor.chat.singleBlockSelection");
       }
 
+      // Inline atoms (material links, hard breaks) cannot be represented by
+      // plain text and would be destroyed by replacing the selection.
+      let hasUnsupportedInline = false;
+      editor.state.doc.nodesBetween(from, to, (node) => {
+        if (node.isInline && !node.isText) {
+          hasUnsupportedInline = true;
+          return false;
+        }
+        return true;
+      });
+      if (hasUnsupportedInline) {
+        return t("editor.chat.unsupportedInlineSelection");
+      }
+
       return null;
     },
     [editor, t],
@@ -290,13 +304,17 @@ export function useEditorAiChat({
         return;
       }
 
-      const sourceText = editor.state.doc
-        .textBetween(selectedRange.from, selectedRange.to, "\n", " ")
-        .trim();
+      const selectedRangeText = editor.state.doc
+        .textBetween(selectedRange.from, selectedRange.to, "\n", " ");
+      const sourceText = selectedRangeText.trim();
       if (!sourceText) {
         setAiStatusMessage(t("editor.aiMenu.selectedTextEmpty"));
         return;
       }
+      const leadingWhitespace =
+        selectedRangeText.slice(0, selectedRangeText.length - selectedRangeText.trimStart().length);
+      const trailingWhitespace =
+        selectedRangeText.slice(selectedRangeText.trimEnd().length);
 
       const tone = options?.tone ?? "improve";
       const targetLang = options?.language ?? aiTranslateTargetLanguage;
@@ -320,7 +338,11 @@ export function useEditorAiChat({
       activeSelectionRequestIdRef.current = requestId;
 
       try {
-        const result = await tauriInvoke<{ text: string }>("ai_generate_text_v2", {
+        const result = await tauriInvoke<{
+          text: string;
+          finishReason?: string | null;
+          finish_reason?: string | null;
+        }>("ai_generate_text_v2", {
           requestId,
           modelId: aiV3RewriteModelId ?? undefined,
           prompt,
@@ -329,6 +351,10 @@ export function useEditorAiChat({
           numCtx: aiV3ContextSize,
         });
         if (!chatMountedRef.current || editor.isDestroyed) return;
+
+        if ((result.finishReason ?? result.finish_reason) === "length") {
+          throw new Error(t("editor.chat.truncatedResponse"));
+        }
 
         const transformedText = normalizeAiFragmentOutput(result.text, sourceText);
         if (!transformedText) {
@@ -339,15 +365,18 @@ export function useEditorAiChat({
           throw new Error(t("editor.chat.selectionChanged"));
         }
 
-        const currentSelectionText = editor.state.doc
-          .textBetween(selectedRange.from, selectedRange.to, "\n", " ")
-          .trim();
-        if (currentSelectionText !== sourceText) {
+        const currentSelectionText = editor.state.doc.textBetween(
+          selectedRange.from,
+          selectedRange.to,
+          "\n",
+          " ",
+        );
+        if (currentSelectionText !== selectedRangeText) {
           throw new Error(t("editor.chat.selectionContentChanged"));
         }
 
         const transaction = editor.state.tr.insertText(
-          transformedText,
+          `${leadingWhitespace}${transformedText}${trailingWhitespace}`,
           selectedRange.from,
           selectedRange.to,
         );

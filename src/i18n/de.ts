@@ -213,6 +213,8 @@ const de = {
       selectionChanged: "Die Auswahl hat sich während der KI-Ausführung geändert. Bitte wähle den Text erneut und versuche es noch einmal.",
       selectionContentChanged: "Der Inhalt der Auswahl hat sich während der KI-Ausführung geändert. Bitte versuche es noch einmal.",
       showThinking: "Denkprozess anzeigen",
+      unsupportedInlineSelection: "Diese Auswahl enthält eingebettetes Material oder ein anderes Inline-Element, das nicht sicher umgeschrieben werden kann. Wähle nur reinen Text aus.",
+      truncatedResponse: "Die KI-Antwort wurde abgeschnitten, bevor sie fertig war. Es wurde nichts geändert; wähle einen kürzeren Ausschnitt oder versuche es erneut.",
       hideThinking: "Denkprozess ausblenden",
       thinkingUnsupported: "Dieses Modell unterstützt keine Denkprozesse in TeacherPro.",
       thinkingEnabled: "Denkmodus aktiviert (nur bei unterstützten Modellen) — zum Deaktivieren klicken",
