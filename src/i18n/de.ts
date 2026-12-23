@@ -64,6 +64,8 @@ const de = {
     deleteMaterial: "Fehler beim Löschen des Materials: {{error}}",
     materialNameExists: "Ein Material mit diesem Namen existiert in diesem Ordner bereits.",
     renameMaterial: "Fehler beim Umbenennen des Materials: {{error}}",
+    materialRenameWarningTitle: "Material wird referenziert",
+    materialRenameBreaksReferences: 'Das Umbenennen von "{{name}}" macht {{links}} Materialverweis(e) in {{lessons}} Unterrichtsentwurf/Unterrichtsentwürfen und {{mindmaps}} Mindmap(s) ungültig. Bestehende Unterrichtsentwurfsdateien werden nicht angepasst. Trotzdem fortfahren?',
     restoreTrash: "Dieser Papierkorb-Eintrag konnte nicht wiederhergestellt werden.",
     deleteTrashInvalid: "Ungültiger Papierkorb-Eintrag.",
     unknownTrashSection: "Unbekannter Papierkorb-Bereich.",

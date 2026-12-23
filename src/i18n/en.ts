@@ -64,6 +64,8 @@ const en = {
     deleteMaterial: "Error deleting material: {{error}}",
     materialNameExists: "A material item with this name already exists in this folder.",
     renameMaterial: "Error renaming material: {{error}}",
+    materialRenameWarningTitle: "Material is referenced",
+    materialRenameBreaksReferences: 'Renaming "{{name}}" will break {{links}} material link(s) in {{lessons}} lesson plan(s) and {{mindmaps}} mindmap(s). Existing lesson plan files will not be updated. Continue?',
     restoreTrash: "Could not restore this trash entry.",
     deleteTrashInvalid: "Invalid trash entry.",
     unknownTrashSection: "Unknown trash section.",

@@ -1,4 +1,4 @@
-import { open } from "@tauri-apps/plugin-dialog";
+import { ask, open } from "@tauri-apps/plugin-dialog";
 import {
   readDir,
   readTextFile,
@@ -24,6 +24,11 @@ import {
 } from "../utils/trash";
 import { enqueueDocumentWrite } from "../utils/documentWriteQueue";
 import { isValidVaultEntryName } from "../utils/lessonFileName";
+import {
+  collectLessonMaterialReferences,
+  collectMindmapMaterialReferences,
+  materialReferenceMatchesRename,
+} from "../utils/materialReferences";
 import {
   abortSearchIndexBuild,
   alertT,
@@ -61,9 +66,108 @@ import {
   writeTextFileAtomic,
   writeUiSettingsBackup,
 } from "./helpers";
-import type { AppSlice, UISettings, VaultSlice } from "./types";
+import type { AppSlice, MaterialEntry, UISettings, VaultSlice } from "./types";
 
 let lastTrashCleanupKey: string | null = null;
+
+interface MaterialReferenceImpact {
+  links: number;
+  documents: number;
+}
+
+async function countAffectedMaterialReferences(params: {
+  vaultPath: string;
+  oldRelativePath: string;
+  root: "Lesson Plans" | "Mindmaps";
+  entries: MaterialEntry[];
+  collectReferences: (data: unknown) => string[];
+}): Promise<MaterialReferenceImpact> {
+  const { vaultPath, oldRelativePath, root, entries, collectReferences } = params;
+  let links = 0;
+  let documents = 0;
+
+  const visit = async (nodes: MaterialEntry[]) => {
+    for (const entry of nodes) {
+      if (entry.isDirectory) {
+        await visit(entry.children);
+        continue;
+      }
+      if (!entry.name.toLowerCase().endsWith(".json")) {
+        continue;
+      }
+      const filePath = await join(
+        vaultPath,
+        root,
+        ...entry.relativePath.split("/").filter(Boolean),
+      );
+      try {
+        const parsed = JSON.parse(await readTextFile(filePath));
+        const affected = collectReferences(parsed).filter((reference) =>
+          materialReferenceMatchesRename(reference, oldRelativePath),
+        ).length;
+        if (affected > 0) {
+          links += affected;
+          documents += 1;
+        }
+      } catch (error) {
+        console.warn(`Could not scan material references in ${filePath}`, error);
+      }
+    }
+  };
+
+  await visit(entries);
+  return { links, documents };
+}
+
+/**
+ * Warn before a material path change would orphan material links in existing
+ * lesson or mindmap JSON. The JSON files are deliberately not rewritten.
+ */
+async function confirmMaterialPathChange(
+  vaultPath: string,
+  oldRelativePath: string,
+  lessonTree: MaterialEntry[] | undefined,
+  mindmapTree: MaterialEntry[] | undefined,
+): Promise<boolean> {
+  const oldPath = oldRelativePath.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  if (!oldPath) {
+    return true;
+  }
+  const [lessons, mindmaps] = await Promise.all([
+    countAffectedMaterialReferences({
+      vaultPath,
+      oldRelativePath: oldPath,
+      root: "Lesson Plans",
+      entries: lessonTree ?? [],
+      collectReferences: collectLessonMaterialReferences,
+    }),
+    countAffectedMaterialReferences({
+      vaultPath,
+      oldRelativePath: oldPath,
+      root: "Mindmaps",
+      entries: mindmapTree ?? [],
+      collectReferences: collectMindmapMaterialReferences,
+    }),
+  ]);
+  const links = lessons.links + mindmaps.links;
+  if (links === 0) {
+    return true;
+  }
+  return ask(
+    tr("alerts.materialRenameBreaksReferences", {
+      name: oldPath,
+      links,
+      lessons: lessons.documents,
+      mindmaps: mindmaps.documents,
+    }),
+    {
+      title: tr("alerts.materialRenameWarningTitle"),
+      kind: "warning",
+      okLabel: tr("common.rename"),
+      cancelLabel: tr("common.cancel"),
+    },
+  );
+}
 
 export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
   isInitialized: false,
@@ -546,6 +650,7 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
   renameMaterialEntry: async (relativePath: string, newName: string) => {
     const { vaultPath } = get();
     if (!vaultPath) return;
+    if (!(await flushBeforeDocumentChange())) return;
 
     try {
       const trimmed = newName.trim();
@@ -570,7 +675,15 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
         return;
       }
 
-      await rename(sourcePath, targetPath);
+      const confirmed = await confirmMaterialPathChange(
+        vaultPath,
+        sourceSegments.join("/"),
+        get().lessonTree,
+        get().mindmapTree,
+      );
+      if (!confirmed) return;
+
+      await enqueueDocumentWrite(() => rename(sourcePath, targetPath));
       await get().refreshVault();
     } catch (error) {
       console.error("Failed to rename material entry:", error);
@@ -724,6 +837,16 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
         return;
       }
 
+      if (root === "Materials") {
+        const confirmed = await confirmMaterialPathChange(
+          vaultPath,
+          relativePath,
+          get().lessonTree,
+          get().mindmapTree,
+        );
+        if (!confirmed) return;
+      }
+
       await enqueueDocumentWrite(() => rename(oldPath, newPath));
       // Re-read the active path after awaiting: flushing a placeholder lesson
       // above may have auto-renamed it before the queued rename ran.
@@ -786,6 +909,16 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
         await mkdir(targetFolderPath, { recursive: true });
       }
       const newPath = await ensureUniqueTargetPath(targetFolderPath, itemName);
+
+      if (root === "Materials") {
+        const confirmed = await confirmMaterialPathChange(
+          vaultPath,
+          sourceRelative,
+          get().lessonTree,
+          get().mindmapTree,
+        );
+        if (!confirmed) return;
+      }
 
       await enqueueDocumentWrite(() => rename(sourcePath, newPath));
       if (root === "Lesson Plans") lessonIdentityRegistry.rebind(sourcePath, newPath);
