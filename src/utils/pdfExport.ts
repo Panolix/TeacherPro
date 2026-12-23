@@ -1,8 +1,112 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { exists, mkdir, writeFile } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
-import { toCanvas } from "html-to-image";
+import * as htmlToImage from "html-to-image";
+import type {
+  Capture,
+  Options as HtmlToImageOptions,
+  Renderer,
+} from "html-to-image";
 import { jsPDF } from "jspdf";
+
+/**
+ * html-to-image silently downscales canvases above this axis limit. PDF
+ * exports of long lessons must stay at the requested 300 DPI resolution, so
+ * oversized documents are captured as vertical sections instead.
+ */
+export const PRINT_PDF_MAX_CANVAS_DIMENSION = 16384;
+
+const PX_TO_MM = 0.2645833333;
+
+type CreateRenderer = (defaults?: HtmlToImageOptions) => Renderer;
+
+function getCreateRenderer(): CreateRenderer | null {
+  try {
+    const candidate = (htmlToImage as { createRenderer?: CreateRenderer })
+      .createRenderer;
+    return typeof candidate === "function" ? candidate : null;
+  } catch {
+    // Partial test mocks may only expose the legacy toCanvas export.
+    return null;
+  }
+}
+
+interface HtmlSnapshot {
+  renderer: Renderer;
+  capture: Capture;
+}
+
+async function createHtmlSnapshot(
+  element: HTMLElement,
+  options: HtmlToImageOptions,
+): Promise<HtmlSnapshot | null> {
+  const createRenderer = getCreateRenderer();
+  if (!createRenderer) {
+    return null;
+  }
+  const attempt = async (attemptOptions: HtmlToImageOptions): Promise<HtmlSnapshot> => {
+    const renderer = createRenderer(attemptOptions);
+    try {
+      const capture = await renderer.capture(element);
+      return { renderer, capture };
+    } catch (error) {
+      renderer.dispose();
+      throw error;
+    }
+  };
+
+  try {
+    return await attempt(options);
+  } catch (error) {
+    if (typeof Event !== "undefined" && error instanceof Event) {
+      console.warn(
+        "PDF snapshot failed while loading a resource, retrying without embedded webfonts",
+        {
+          event: error.type,
+          source: describePdfRenderError(error),
+        },
+      );
+      try {
+        return await attempt({ ...options, skipFonts: true });
+      } catch (retryError) {
+        throw new Error(
+          `${describePdfRenderError(retryError)}; snapshot resources in element: ${collectSnapshotResources(element)}`,
+        );
+      }
+    }
+    throw error;
+  }
+}
+
+async function renderLegacyCanvas(
+  element: HTMLElement,
+  options: HtmlToImageOptions,
+): Promise<HTMLCanvasElement> {
+  try {
+    return await htmlToImage.toCanvas(element, options);
+  } catch (error) {
+    if (typeof Event !== "undefined" && error instanceof Event) {
+      console.warn(
+        "PDF snapshot failed while loading a resource, retrying without embedded webfonts",
+        {
+          event: error.type,
+          source: describePdfRenderError(error),
+        },
+      );
+      try {
+        return await htmlToImage.toCanvas(element, {
+          ...options,
+          skipFonts: true,
+        });
+      } catch (retryError) {
+        throw new Error(
+          `${describePdfRenderError(retryError)}; snapshot resources in element: ${collectSnapshotResources(element)}`,
+        );
+      }
+    }
+    throw error;
+  }
+}
 
 type PdfOrientation = "portrait" | "landscape";
 
@@ -101,7 +205,7 @@ export async function renderElementToPdfBytes(
     await document.fonts.ready;
   }
 
-  const renderOptions = {
+  const renderOptions: HtmlToImageOptions = {
     pixelRatio: scale,
     cacheBust: true,
     backgroundColor,
@@ -124,30 +228,108 @@ export async function renderElementToPdfBytes(
     },
   };
 
-  let canvas: HTMLCanvasElement;
-  try {
-    canvas = await toCanvas(element, renderOptions);
-  } catch (error) {
-    if (typeof Event !== "undefined" && error instanceof Event) {
-      console.warn("PDF snapshot failed while loading a resource, retrying without embedded webfonts", {
-        event: error.type,
-        source: describePdfRenderError(error),
-      });
-      try {
-        // Retry without inlining @font-face rules: a failing font resource
-        // should not take the whole export down.
-        canvas = await toCanvas(element, { ...renderOptions, skipFonts: true });
-      } catch (retryError) {
-        throw new Error(
-          `${describePdfRenderError(retryError)}; snapshot resources in element: ${collectSnapshotResources(element)}`,
-        );
-      }
-    } else {
-      throw error;
+  let snapshot = await createHtmlSnapshot(element, renderOptions);
+  let canvas: HTMLCanvasElement | null = null;
+  let useSlicedRender = false;
+
+  const disposeSnapshot = () => {
+    try {
+      snapshot?.capture.dispose?.();
+    } catch {
+      // Ignore cleanup errors from an already disposed snapshot.
     }
+    try {
+      snapshot?.renderer.dispose?.();
+    } catch {
+      // Ignore cleanup errors from an already disposed renderer.
+    }
+    snapshot = null;
+  };
+
+  if (snapshot) {
+    const cssWidth = snapshot.capture.width;
+    const cssHeight = snapshot.capture.height;
+    const expectedWidth = Math.trunc(cssWidth * scale);
+    const expectedHeight = Math.trunc(cssHeight * scale);
+
+    if (
+      expectedWidth > PRINT_PDF_MAX_CANVAS_DIMENSION ||
+      expectedHeight > PRINT_PDF_MAX_CANVAS_DIMENSION
+    ) {
+      useSlicedRender = true;
+    } else {
+      try {
+        canvas = await snapshot.capture.toCanvas();
+      } catch (error) {
+        if (typeof Event !== "undefined" && error instanceof Event) {
+          console.warn(
+            "PDF snapshot failed while loading a resource, retrying without embedded webfonts",
+            {
+              event: error.type,
+              source: describePdfRenderError(error),
+            },
+          );
+          const failedCapture = snapshot.capture;
+          const failedRenderer = snapshot.renderer;
+          try {
+            failedCapture.dispose?.();
+            failedRenderer.dispose?.();
+          } catch {
+            // Continue with the font-free retry.
+          }
+          snapshot = await createHtmlSnapshot(element, {
+            ...renderOptions,
+            skipFonts: true,
+          });
+          if (!snapshot) throw error;
+          canvas = await snapshot.capture.toCanvas();
+        } else {
+          throw error;
+        }
+      }
+
+      if (
+        canvas.width !== expectedWidth ||
+        canvas.height !== expectedHeight
+      ) {
+        // The installed renderer clips/auto-scales canvases above its axis
+        // limit. Treat any such dimension change as oversized and capture
+        // bounded vertical sections at the original pixel ratio instead.
+        useSlicedRender = true;
+        canvas = null;
+      }
+    }
+
+    if (useSlicedRender) {
+      const cssWidth = snapshot.capture.width;
+      const cssHeight = snapshot.capture.height;
+      const renderer = snapshot.renderer;
+      try {
+        return await renderSlicedPdfBytes(element, renderer, {
+          cssWidth,
+          cssHeight,
+          orientation,
+          marginMm,
+          scale,
+          multiPage,
+          autoFormat,
+        });
+      } finally {
+        disposeSnapshot();
+      }
+    }
+    disposeSnapshot();
+  } else {
+    // Compatibility path for legacy html-to-image mocks/builds without the
+    // capture/renderer API.
+    canvas = await renderLegacyCanvas(element, renderOptions);
   }
 
-  const pxToMm = 0.2645833333;
+  if (!canvas) {
+    throw new Error("PDF snapshot produced no canvas");
+  }
+
+  const pxToMm = PX_TO_MM;
   const autoWidthMm = (canvas.width / scale) * pxToMm + marginMm * 2;
   const autoHeightMm = (canvas.height / scale) * pxToMm + marginMm * 2;
   const pdfOptFormat: string | [number, number] = autoFormat
@@ -187,8 +369,7 @@ export async function renderElementToPdfBytes(
   // The image is drawn taller than one printable page on multi-page exports.
   // Clip every page to the printable rectangle so the overflow does not paint
   // into the top/bottom margins (or duplicate a strip of the neighbouring
-  // page). Clipping keeps a single embedded image; per-page canvas slicing
-  // would add another full-page bitmap and still needs visual QA.
+  // page). Clipping keeps a single embedded image for ordinary documents.
   const drawPageImage = (yOffset: number) => {
     pdf.saveGraphicsState();
     try {
@@ -211,6 +392,179 @@ export async function renderElementToPdfBytes(
       const yOffset = marginMm - (imageHeight - remainingHeight);
       drawPageImage(yOffset);
       remainingHeight -= printableHeight;
+    }
+  }
+
+  const arrayBuffer = pdf.output("arraybuffer");
+  return new Uint8Array(arrayBuffer);
+}
+
+interface SliceRenderOptions {
+  cssWidth: number;
+  cssHeight: number;
+  orientation: PdfOrientation;
+  marginMm: number;
+  scale: number;
+  multiPage: boolean;
+  autoFormat: boolean;
+}
+
+function createSliceHost(
+  element: HTMLElement,
+  width: number,
+  top: number,
+  height: number,
+): HTMLDivElement {
+  const host = document.createElement("div");
+  host.style.position = "fixed";
+  host.style.left = "-100000px";
+  host.style.top = "0";
+  host.style.width = `${width}px`;
+  host.style.height = `${height}px`;
+  host.style.overflow = "hidden";
+  host.style.pointerEvents = "none";
+  host.style.zIndex = "-1";
+
+  const clone = element.cloneNode(true) as HTMLElement;
+  clone.style.width = `${width}px`;
+  clone.style.minWidth = `${width}px`;
+  clone.style.maxWidth = `${width}px`;
+  clone.style.transform = `translateY(-${top}px)`;
+  clone.style.transformOrigin = "top left";
+  clone.style.margin = "0";
+
+  host.appendChild(clone);
+  document.body.appendChild(host);
+  return host;
+}
+
+async function renderSlicedPdfBytes(
+  element: HTMLElement,
+  renderer: Renderer,
+  options: SliceRenderOptions,
+): Promise<Uint8Array> {
+  const {
+    cssWidth,
+    cssHeight,
+    orientation,
+    marginMm,
+    scale,
+    multiPage,
+    autoFormat,
+  } = options;
+  const pxToMm = PX_TO_MM;
+  const autoWidthMm = cssWidth * pxToMm + marginMm * 2;
+  const autoHeightMm = cssHeight * pxToMm + marginMm * 2;
+  const pdfOptFormat: string | [number, number] = autoFormat
+    ? [autoWidthMm, autoHeightMm]
+    : "a4";
+  const effectiveOrientation: PdfOrientation = autoFormat
+    ? autoWidthMm >= autoHeightMm
+      ? "landscape"
+      : "portrait"
+    : orientation;
+  const pdf = new jsPDF({
+    orientation: effectiveOrientation,
+    unit: "mm",
+    format: pdfOptFormat,
+  });
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const printableWidth = pageWidth - marginMm * 2;
+  const printableHeight = pageHeight - marginMm * 2;
+
+  const naturalWidthMm = cssWidth * pxToMm;
+  const imageWidth = Math.min(naturalWidthMm, printableWidth);
+  const scaleToPdf = imageWidth / naturalWidthMm;
+  const imageHeight = cssHeight * pxToMm * scaleToPdf;
+  const imageX = marginMm + Math.max(0, (printableWidth - imageWidth) / 2);
+
+  const maxSliceCssHeight = Math.floor(
+    (PRINT_PDF_MAX_CANVAS_DIMENSION - 1) / scale,
+  );
+  if (maxSliceCssHeight < 1) {
+    throw new Error("Requested PDF resolution exceeds the canvas height limit");
+  }
+  const pageSliceCssHeight =
+    multiPage && printableHeight > 0
+      ? printableHeight / (pxToMm * scaleToPdf)
+      : cssHeight;
+  const sliceHeightCss = Math.min(
+    maxSliceCssHeight,
+    Math.max(1, Math.min(pageSliceCssHeight, cssHeight)),
+  );
+
+  const tiles: Array<{
+    topCss: number;
+    heightCss: number;
+    dataUrl: string;
+  }> = [];
+  let topCss = 0;
+  while (topCss < cssHeight - 0.01) {
+    const heightCss = Math.min(sliceHeightCss, cssHeight - topCss);
+    const host = createSliceHost(element, cssWidth, topCss, heightCss);
+    try {
+      const tileCanvas = await renderer.toCanvas(host);
+      const expectedTileWidth = Math.trunc(cssWidth * scale);
+      const expectedTileHeight = Math.max(1, Math.trunc(heightCss * scale));
+      if (
+        tileCanvas.width > PRINT_PDF_MAX_CANVAS_DIMENSION ||
+        tileCanvas.height > PRINT_PDF_MAX_CANVAS_DIMENSION ||
+        Math.abs(tileCanvas.width - expectedTileWidth) > 1 ||
+        Math.abs(tileCanvas.height - expectedTileHeight) > 1
+      ) {
+        throw new Error(
+          `PDF section rendered at ${tileCanvas.width}x${tileCanvas.height}, expected ${expectedTileWidth}x${expectedTileHeight}`,
+        );
+      }
+      tiles.push({
+        topCss,
+        heightCss,
+        dataUrl: tileCanvas.toDataURL("image/png", 1.0),
+      });
+    } finally {
+      host.remove();
+    }
+    topCss += sliceHeightCss;
+  }
+
+  let totalPages = 1;
+  if (multiPage && imageHeight > printableHeight) {
+    let remainingHeight = imageHeight - printableHeight;
+    while (remainingHeight > 0) {
+      totalPages += 1;
+      remainingHeight -= printableHeight;
+    }
+  }
+
+  for (let pageIndex = 0; pageIndex < totalPages; pageIndex += 1) {
+    if (pageIndex > 0) pdf.addPage();
+    const pageContentTop = pageIndex * printableHeight;
+    const pageContentBottom = pageContentTop + printableHeight;
+    pdf.saveGraphicsState();
+    try {
+      pdf.rect(marginMm, marginMm, printableWidth, printableHeight, null);
+      pdf.clip();
+      pdf.discardPath();
+      for (const tile of tiles) {
+        const tileTopMm = tile.topCss * pxToMm * scaleToPdf;
+        const tileHeightMm = tile.heightCss * pxToMm * scaleToPdf;
+        if (
+          tileTopMm < pageContentBottom &&
+          tileTopMm + tileHeightMm > pageContentTop
+        ) {
+          pdf.addImage(
+            tile.dataUrl,
+            "PNG",
+            imageX,
+            marginMm + tileTopMm - pageContentTop,
+            imageWidth,
+            tileHeightMm,
+          );
+        }
+      }
+    } finally {
+      pdf.restoreGraphicsState();
     }
   }
 

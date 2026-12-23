@@ -1,9 +1,19 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { toCanvas } = vi.hoisted(() => ({ toCanvas: vi.fn() }));
+const htmlMock = vi.hoisted(() => ({
+  toCanvas: vi.fn(),
+  createRenderer: undefined as
+    | undefined
+    | ((options?: Record<string, unknown>) => Record<string, unknown>),
+}));
 
-vi.mock("html-to-image", () => ({ toCanvas }));
+vi.mock("html-to-image", () => ({
+  toCanvas: htmlMock.toCanvas,
+  get createRenderer() {
+    return htmlMock.createRenderer;
+  },
+}));
 
 import { renderElementToPdfBytes } from "./pdfExport";
 
@@ -22,10 +32,51 @@ function pdfText(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
 }
 
+interface MockRendererSetup {
+  captureWidth: number;
+  captureHeight: number;
+  scale: number;
+  fullCanvas?: HTMLCanvasElement;
+}
+
+function installRendererMock({
+  captureWidth,
+  captureHeight,
+  scale,
+  fullCanvas,
+}: MockRendererSetup) {
+  const capture = {
+    width: captureWidth,
+    height: captureHeight,
+    dispose: vi.fn(),
+    regionRequiresFullRaster: true,
+    diagnostics: [],
+    toCanvas: vi.fn(async () => fullCanvas ?? fakeCanvas(
+      Math.trunc(captureWidth * scale),
+      Math.trunc(captureHeight * scale),
+    )),
+  };
+  const renderer = {
+    capture: vi.fn(async () => capture),
+    toCanvas: vi.fn(async (host: HTMLElement) => {
+      const width = parseFloat(host.style.width);
+      const height = parseFloat(host.style.height);
+      return fakeCanvas(
+        Math.trunc(width * scale),
+        Math.trunc(height * scale),
+      );
+    }),
+    dispose: vi.fn(),
+  };
+  htmlMock.createRenderer = vi.fn(() => renderer as Record<string, unknown>);
+  return { capture, renderer };
+}
+
 describe("renderElementToPdfBytes", () => {
   beforeEach(() => {
-    toCanvas.mockReset();
-    toCanvas.mockResolvedValue(fakeCanvas(1000, 4000));
+    htmlMock.toCanvas.mockReset();
+    htmlMock.toCanvas.mockResolvedValue(fakeCanvas(1000, 4000));
+    htmlMock.createRenderer = undefined;
   });
 
   it("clips multi-page images to the printable area and embeds them once", async () => {
@@ -46,5 +97,101 @@ describe("renderElementToPdfBytes", () => {
     expect(imagePaints).toHaveLength(3);
     expect(new Set(imagePaints).size).toBe(1);
     expect((raw.match(/\bW\s+n\b/g) ?? []).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("captures oversized lessons as bounded vertical sections at the original scale", async () => {
+    const scale = 3.125;
+    const cssWidth = 1062;
+    const cssHeight = 8000;
+    const { capture, renderer } = installRendererMock({
+      captureWidth: cssWidth,
+      captureHeight: cssHeight,
+      scale,
+    });
+    const tiles: Array<{ top: number; height: number; widthPx: number; heightPx: number }> = [];
+    renderer.toCanvas.mockImplementation(async (host: HTMLElement) => {
+      const width = parseFloat(host.style.width);
+      const height = parseFloat(host.style.height);
+      const clone = host.firstElementChild as HTMLElement;
+      const match = clone.style.transform.match(/translateY\(-([\d.]+)px\)/);
+      expect(match).not.toBeNull();
+      const top = parseFloat(match![1]);
+      const widthPx = Math.trunc(width * scale);
+      const heightPx = Math.trunc(height * scale);
+      tiles.push({ top, height, widthPx, heightPx });
+      return fakeCanvas(widthPx, heightPx);
+    });
+
+    const pdfBytes = await renderElementToPdfBytes(document.createElement("div"), {
+      orientation: "landscape",
+      marginMm: 5,
+      scale,
+      multiPage: true,
+    });
+    const raw = pdfText(pdfBytes);
+
+    // A4 landscape with 5mm margins -> 200mm printable height ≈ 755.9 CSS px.
+    expect(raw).toMatch(/\/Count 11\b/);
+    expect(tiles.length).toBeGreaterThan(1);
+    expect(tiles[0].top).toBe(0);
+    let covered = 0;
+    for (const tile of tiles) {
+      expect(tile.top).toBeCloseTo(covered, 5);
+      expect(tile.widthPx).toBeLessThanOrEqual(16384);
+      expect(tile.heightPx).toBeLessThanOrEqual(16384);
+      covered += tile.height;
+    }
+    expect(covered).toBeCloseTo(cssHeight, 3);
+    expect(capture.toCanvas).not.toHaveBeenCalled();
+    expect(renderer.toCanvas).toHaveBeenCalledTimes(tiles.length);
+    expect(capture.dispose).toHaveBeenCalledOnce();
+    expect(renderer.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("detects renderer dimension changes and falls back to vertical sections", async () => {
+    const scale = 3.125;
+    const { capture, renderer } = installRendererMock({
+      captureWidth: 1062,
+      captureHeight: 4000,
+      scale,
+      // Simulates html-to-image silently downscaling a full canvas.
+      fullCanvas: fakeCanvas(2166, 8192),
+    });
+
+    const pdfBytes = await renderElementToPdfBytes(document.createElement("div"), {
+      orientation: "landscape",
+      marginMm: 5,
+      scale,
+      multiPage: true,
+    });
+    const raw = pdfText(pdfBytes);
+
+    expect(capture.toCanvas).toHaveBeenCalledOnce();
+    expect(renderer.toCanvas).toHaveBeenCalled();
+    // 4000 CSS px at 100% width -> ~1058mm -> 6 A4-landscape pages.
+    expect(raw).toMatch(/\/Count 6\b/);
+    expect(capture.dispose).toHaveBeenCalledOnce();
+    expect(renderer.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the ordinary single-snapshot path when dimensions are unchanged", async () => {
+    const scale = 3.125;
+    const { capture, renderer } = installRendererMock({
+      captureWidth: 1062,
+      captureHeight: 900,
+      scale,
+    });
+
+    const pdfBytes = await renderElementToPdfBytes(document.createElement("div"), {
+      orientation: "landscape",
+      marginMm: 5,
+      scale,
+      multiPage: true,
+    });
+    const raw = pdfText(pdfBytes);
+    expect(raw).toMatch(/\/Count 2\b/);
+    expect(capture.toCanvas).toHaveBeenCalledOnce();
+    expect(renderer.toCanvas).not.toHaveBeenCalled();
+    expect(htmlMock.toCanvas).not.toHaveBeenCalled();
   });
 });
