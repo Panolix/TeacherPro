@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ScoredChunk } from "../../store";
 import {
+  citationLabel,
   dedupeRagCitations,
   estimateTokens,
   filterCitedSources,
@@ -148,8 +149,19 @@ describe("formatRagExcerpts", () => {
       sameName("c", "Test"),
     ]);
     expect(citations).toEqual([
-      { source: "Doc1.pdf", page: 1 },
-      { source: "Doc1.pdf", page: 1 },
+      { source: "Doc1.pdf", page: 1, subject: "History", grade: "9a", topic: "Test" },
+      { source: "Doc1.pdf", page: 1, subject: "History", grade: "9a", topic: "Grammar" },
     ]);
+    expect(citations.map(c => citationLabel(c, citations))).toEqual(["9a/Test/Doc1.pdf", "9a/Grammar/Doc1.pdf"]);
+    const results = [sameName("a", "Test"), sameName("b", "Grammar")];
+    const context = formatRagExcerpts(results, "History", 500);
+    expect(context.ragContext).toContain("[9a/Grammar/Doc1.pdf, p.1]");
+    const cited = filterCitedSources("[9a/Grammar/Doc1.pdf, p.1]", citations);
+    expect(cited).toEqual([citations[1]]);
+    expect(citationLabel(cited[0], cited)).toBe("Doc1.pdf");
+    expect(filterCitedSources("[Doc1.pdf, p.1]", citations)).toEqual(citations);
+    const tight = formatRagExcerpts(results, "History", context.ragTokens - 1);
+    expect(tight.includedResults).toHaveLength(1);
+    expect(tight.ragContext).toContain("[Doc1.pdf, p.1]");
   });
 });

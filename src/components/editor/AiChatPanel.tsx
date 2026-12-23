@@ -12,7 +12,7 @@ import { useTranslation } from "../../i18n/useTranslation";
 import type { SubjectDbInfo } from "../../store";
 import { ChatContextBar } from "../ChatContextBar";
 import { AiMarkdown } from "./AiMarkdown";
-import { filterCitedSources } from "./aiChatHelpers";
+import { citationLabel, filterCitedSources, type RagCitation } from "./aiChatHelpers";
 import { SubjectDbPicker, type SubjectDbScope } from "./SubjectDbPicker";
 
 export interface AiChatMessage {
@@ -20,7 +20,7 @@ export interface AiChatMessage {
   role: "user" | "assistant";
   text: string;
   thinking?: string;
-  citations?: { source: string; page: number }[];
+  citations?: RagCitation[];
   timestamp: number;
 }
 
@@ -240,13 +240,13 @@ export function AiChatPanel({
                           <span className="text-[11px] font-medium text-[var(--tp-t-3)]">
                             {t("editor.chat.sources")}:
                           </span>
-                          {filterCitedSources(message.text, message.citations).map((c, i) => (
+                          {filterCitedSources(message.text, message.citations).map((c, i, visible) => (
                             <span
                               key={`${c.source}-${c.page}-${i}`}
-                              title={c.source}
+                              title={citationLabel(c, message.citations ?? visible)}
                               className="inline-flex max-w-full items-center truncate rounded-full bg-[var(--tp-bg-2)] px-2 py-0.5 text-[11px] text-[var(--tp-t-3)]"
                             >
-                              {c.source}, {t("editor.chat.citationPage")} {c.page}
+                              {citationLabel(c, visible)}, {t("editor.chat.citationPage")} {c.page}
                             </span>
                           ))}
                         </div>

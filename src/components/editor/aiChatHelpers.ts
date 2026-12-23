@@ -144,29 +144,28 @@ export function formatRagExcerpts(
   ragScopeLabel: string,
   ragTokenBudget: number,
 ): { ragContext: string; includedResults: ScoredChunk[]; ragTokens: number } {
-  const excerpts: string[] = [];
   const includedResults: ScoredChunk[] = [];
   const maxTokens = Math.max(0, Math.floor(ragTokenBudget));
-  const buildContext = (parts: string[]) =>
-    `\n<knowledge_base status="found" matches="${parts.length}" scope="${escapeXmlAttr(ragScopeLabel)}">${parts.join("")}\n</knowledge_base>`;
+  let ragContext = "";
+  const buildContext = (rows: ScoredChunk[]) => {
+    const parts = rows.map((r) => {
+      const source = citationLabel(r, rows);
+      return `\n<excerpt source="${escapeXmlAttr(source)}" page="${r.page}" subject="${escapeXmlAttr(r.subject)}" grade="${escapeXmlAttr(r.grade)}" topic="${escapeXmlAttr(r.topic)}">\n[${source}, p.${r.page}]\n${sanitizeExcerptText(r.text)}\n</excerpt>`;
+    });
+    return `\n<knowledge_base status="found" matches="${parts.length}" scope="${escapeXmlAttr(ragScopeLabel)}">${parts.join("")}\n</knowledge_base>`;
+  };
 
   for (const r of results) {
-    const excerpt = `\n<excerpt source="${escapeXmlAttr(r.source)}" page="${r.page}" subject="${escapeXmlAttr(r.subject)}" grade="${escapeXmlAttr(r.grade)}" topic="${escapeXmlAttr(r.topic)}">\n[${r.source}, p.${r.page}]\n${sanitizeExcerptText(r.text)}\n</excerpt>`;
-    const candidateExcerpts = [...excerpts, excerpt];
-    const candidateContext = buildContext(candidateExcerpts);
+    // A second source can qualify an earlier label; budget the final labels.
+    const candidateContext = buildContext([...includedResults, r]);
     if (estimateTokens(candidateContext) > maxTokens) {
       // A shorter, lower-ranked excerpt may still fit intact.
       continue;
     }
-    excerpts.push(excerpt);
+    ragContext = candidateContext;
     includedResults.push(r);
   }
 
-  if (excerpts.length === 0) {
-    return { ragContext: "", includedResults: [], ragTokens: 0 };
-  }
-
-  const ragContext = buildContext(excerpts);
   return {
     ragContext,
     includedResults,
@@ -211,6 +210,22 @@ export function buildRetrievalBlock(
   return "";
 }
 
+export interface RagCitation {
+  source: string;
+  page: number;
+  subject?: string;
+  grade?: string;
+  topic?: string;
+}
+
+export function citationLabel(c: RagCitation, citations: RagCitation[]): string {
+  const ambiguous = citations.some(other => other.source === c.source && other.page === c.page &&
+    (other.grade !== c.grade || other.topic !== c.topic || other.subject !== c.subject));
+  if (!ambiguous) return c.source;
+  const crossSubject = citations.some(other => other.subject !== c.subject && other.source === c.source && other.page === c.page);
+  return [crossSubject && c.subject, c.grade, c.topic, c.source].filter(Boolean).join("/");
+}
+
 /** Escape literal text for use inside a RegExp. */
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -223,28 +238,26 @@ function escapeRegExp(value: string): string {
  */
 export function filterCitedSources(
   answerText: string,
-  citations: Array<{ source: string; page: number }>,
-): Array<{ source: string; page: number }> {
+  citations: RagCitation[],
+): RagCitation[] {
   if (!answerText || citations.length === 0) return citations;
   const cited = citations.filter((c) => {
-    const pattern = new RegExp(
-      `\\[\\s*${escapeRegExp(c.source)}\\s*,\\s*p\\.?\\s*${c.page}\\b`,
-      "i",
+    return [c.source, citationLabel(c, citations)].some(label =>
+      new RegExp(`\\[\\s*${escapeRegExp(label)}\\s*,\\s*p\\.?\\s*${c.page}\\b`, "i").test(answerText),
     );
-    return pattern.test(answerText);
   });
   return cited.length > 0 ? cited : citations;
 }
 
-/** Dedupe retrieved chunks into unique `{ source, page }` citation chips. */
+/** Keep the hierarchy for same-name sources, without retaining chunk text. */
 export function dedupeRagCitations(
   ragResults: ScoredChunk[],
-): Array<{ source: string; page: number }> {
+): RagCitation[] {
   return Array.from(
     new Map(
       ragResults.map((r) => [
         `${r.subject}\u0000${r.grade}\u0000${r.topic}\u0000${r.source}\u0000${r.page}`,
-        { source: r.source, page: r.page },
+        { source: r.source, page: r.page, subject: r.subject, grade: r.grade, topic: r.topic },
       ]),
     ).values(),
   );
