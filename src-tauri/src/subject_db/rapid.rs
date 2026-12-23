@@ -119,6 +119,7 @@ impl Engine {
             return Err("cancelled".into());
         }
         let mut boxes = self.detect(image)?;
+        let tilt = page_tilt(&boxes);
         boxes.sort_by_key(|b| b.rec_width());
         let mut regions = Vec::new();
         let mut region_scores = 0.0;
@@ -170,8 +171,8 @@ impl Engine {
                     continue;
                 }
                 regions.push(Region {
-                    x: (b.cx - b.w / 2.0) as i32,
-                    y: (b.cy - b.h / 2.0) as i32,
+                    x: (b.cx - b.w / 2.0 + tilt * b.cy) as i32,
+                    y: (b.cy - b.h / 2.0 - tilt * b.cx) as i32,
                     width: b.w as i32,
                     height: b.h as i32,
                     text,
@@ -217,6 +218,18 @@ impl Engine {
         }
         components(pixels, shape[3] as usize, shape[2] as usize, w, h)
     }
+}
+
+// A slight tilt can put the far end of a table row below the next row's
+// first cell. Correct only the ordering coordinates, and only if a majority
+// of elongated regions agree. Each crop still uses its own local angle.
+fn page_tilt(boxes: &[Rect]) -> f32 {
+    let mut slopes: Vec<_> = boxes.iter().filter(|b| b.w > 2. * b.h).map(|b| b.slope).collect();
+    if slopes.len() < 4 { return 0.0; }
+    slopes.sort_by(f32::total_cmp);
+    let median = slopes[slopes.len() / 2];
+    let agreeing = slopes.iter().filter(|&&s| (s - median).abs() <= 0.035).count();
+    if median.abs() < 0.01 || agreeing * 2 <= slopes.len() { 0.0 } else { median }
 }
 
 fn decode(scores: &[f32], alphabet: &[String]) -> (String, f32) {
@@ -371,6 +384,14 @@ fn components(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skew_requires_consistent_text_baselines() {
+        let rect = |slope| Rect { cx: 0., cy: 0., w: 100., h: 20., slope };
+        assert_eq!(page_tilt(&[0.08, 0.07, 0.08, 0.09, -0.22].map(rect)), 0.08);
+        assert_eq!(page_tilt(&[-0.12, -0.07, 0.06, 0.13].map(rect)), 0.);
+        assert_eq!(page_tilt(&[0.001, 0., 0., 0.2].map(rect)), 0.);
+    }
 
     #[test]
     fn ctc_blank_separates_repeated_characters() {
