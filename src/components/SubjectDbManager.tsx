@@ -94,7 +94,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   const [recheckPdfs, setRecheckPdfs] = useState(false);
   const [review, setReview] = useState<PdfSource | null>(null);
   const [reviewed, setReviewed] = useState<string | null>(null);
-  const [ocr, setOcr] = useState<{ renderer: boolean; tesseract: boolean; languages: string | null } | null>(null);
+  const [ocr, setOcr] = useState<{ renderer: boolean; poppler: boolean; tesseract: boolean; vision: boolean; languages: string | null } | null>(null);
   useEffect(() => {
     let disposed = false;
     void invoke<NonNullable<typeof ocr>>("subject_db_ocr_status").then((status) => {
@@ -590,8 +590,8 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       {ocr && (
         <details className="mb-2 text-[12px] text-[var(--tp-t-2)]">
           <summary className="cursor-pointer">
-            {ocr.renderer && ocr.tesseract && ocr.languages
-              ? t("subjectDb.ocrReady", { languages: ocr.languages })
+            {ocr.renderer && (ocr.tesseract || ocr.vision) && ocr.languages
+              ? t("subjectDb.ocrReady", { languages: `${ocr.poppler ? "Poppler" : "PDFKit"} · ${ocr.vision ? "Apple Vision" : "Tesseract"} (${ocr.languages})` })
               : t("subjectDb.ocrMissing", { tools: [!ocr.renderer && "Poppler", !ocr.tesseract && "Tesseract", ocr.tesseract && !ocr.languages && "deu/eng"].filter(Boolean).join(", ") })}
           </summary>
           <p className="mt-1 whitespace-pre-line">{t("subjectDb.ocrSetup")}</p>

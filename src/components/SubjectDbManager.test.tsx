@@ -18,7 +18,7 @@ it("previews OCR without writing, then applies only selected pages from the righ
   const initial = useAppStore.getState();
   const text = "Schülerinnen und Schüler üben das Gelernte.";
   mocks.invoke.mockReset().mockImplementation(async (command) => {
-    if (command === "subject_db_ocr_status") return { renderer: true, tesseract: true, languages: "deu+eng" };
+    if (command === "subject_db_ocr_status") return { renderer: true, poppler: false, tesseract: false, vision: true, languages: "de-DE + en-US" };
     if (command === "subject_db_list") return [{ subject: "History", grades: [], files: [
       { name: "A.pdf", chunk_count: 3, is_embedded: true },
       { name: "B.lore", chunk_count: 2, is_embedded: true },
@@ -34,6 +34,7 @@ it("previews OCR without writing, then applies only selected pages from the righ
   try {
     useAppStore.setState({ vaultPath: "/vault", language: "en" });
     await act(async () => root.render(<SubjectDbManager />));
+    expect(container.textContent).toContain("PDFKit · Apple Vision");
     await act(async () => container.querySelector<HTMLButtonElement>('button[title="Expand/collapse"]')!.click());
     expect(buttons("Review OCR")).toHaveLength(1);
     await act(async () => buttons("Review OCR")[0].click());

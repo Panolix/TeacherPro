@@ -45,14 +45,17 @@ fn tool(name: &str) -> Command {
 #[derive(serde::Serialize)]
 pub struct OcrStatus {
     pub renderer: bool,
+    pub poppler: bool,
     pub tesseract: bool,
+    pub vision: bool,
     pub languages: Option<&'static str>,
     #[serde(skip)]
     data: Option<PathBuf>,
 }
 
 pub fn ocr_status() -> OcrStatus {
-    let renderer = tool("pdftoppm").arg("-v").output().is_ok_and(|out| out.status.success());
+    let poppler = tool("pdftoppm").arg("-v").output().is_ok_and(|out| out.status.success());
+    let native = cfg!(target_os = "macos") && Path::new("/usr/bin/osascript").is_file();
     let installed = tool("tesseract").arg("--list-langs").output();
     let tesseract = installed.is_ok();
     let mut languages = installed.ok().filter(|out| out.status.success()).and_then(|out| {
@@ -61,17 +64,38 @@ pub fn ocr_status() -> OcrStatus {
     // Preserve an existing bilingual installation (including custom models).
     let data = if tesseract && languages != Some("deu+eng") { bundled_data() } else { None };
     if data.is_some() { languages = Some("deu+eng"); }
-    OcrStatus { renderer, tesseract, languages, data }
+    let vision = native && languages.is_none();
+    if vision { languages = Some("de-DE + en-US"); }
+    OcrStatus { renderer: poppler || native, poppler, tesseract, vision, languages, data }
 }
 
 impl OcrStatus {
     fn require() -> Result<Self, String> {
         let status = ocr_status();
-        if !status.renderer || !status.tesseract || status.languages.is_none() {
+        if !status.renderer || status.languages.is_none() {
             return Err(format!("OCR tools or languages unavailable. {OCR_INSTALL_GUIDE}"));
         }
         Ok(status)
     }
+
+    fn recognize(&self, path: &Path) -> std::io::Result<std::process::Output> {
+        #[cfg(target_os = "macos")]
+        if self.vision {
+            return apple_script(include_str!("../../scripts/vision-ocr.js")).arg(path).output();
+        }
+        let mut command = tool("tesseract");
+        if let Some(data) = &self.data { command.env("TESSDATA_PREFIX", data); }
+        // Set the runtime variable directly: no system tessdata/configs/tsv needed.
+        command.arg(path).args(["stdout", "-l", self.languages.unwrap_or("deu+eng"),
+            "--psm", "6", "-c", "tessedit_create_tsv=1"]).output()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn apple_script(script: &str) -> Command {
+    let mut command = crate::command_for("/usr/bin/osascript");
+    command.args(["-l", "JavaScript", "-e", script]);
+    command
 }
 
 /// Text content of a single page.
@@ -458,7 +482,7 @@ pub(super) struct ReviewPage {
     pub uncertain: bool,
 }
 
-/// OCR rendered PNGs in `batch_dir` with Tesseract, sorted by page number.
+/// Recognize the rendered PNGs in `batch_dir`, sorted by page number.
 fn ocr_rendered_images(
     batch_dir: &Path,
     tools: &OcrStatus,
@@ -499,23 +523,10 @@ fn ocr_rendered_images(
         };
         if !missing.remove(&page_num) { continue; }
 
-        let mut command = tool("tesseract");
-        if let Some(data) = &tools.data { command.env("TESSDATA_PREFIX", data); }
-        let ocr_output = match command
-            .arg(&img_path)
-            .arg("stdout")
-            .arg("-l")
-            .arg(tools.languages.unwrap_or("deu+eng"))
-            .arg("--psm")
-            .arg("6")
-            // Use the runtime variable: the bundled language data does not
-            // require a system tessdata/configs/tsv file.
-            .args(["-c", "tessedit_create_tsv=1"])
-            .output()
-        {
+        let ocr_output = match tools.recognize(&img_path) {
             Ok(output) => output,
             Err(error) => {
-                eprintln!("Tesseract page {page_num} failed to start: {error}");
+                eprintln!("OCR page {page_num} failed to start: {error}");
                 result.failed_pages.push(page_num);
                 on_page(page_num, total_pages);
                 continue;
@@ -530,7 +541,7 @@ fn ocr_rendered_images(
         if !ocr_output.status.success() {
             let stderr = String::from_utf8_lossy(&ocr_output.stderr);
             // Non-fatal: record failure and keep the rest of the document.
-            eprintln!("Tesseract page {page_num} warning: {stderr}");
+            eprintln!("OCR page {page_num} warning: {stderr}");
             result.failed_pages.push(page_num);
             continue;
         }
@@ -586,11 +597,13 @@ fn ocr_specific_pages(
             if is_cancelled() {
                 return Err("cancelled".to_string());
             }
-            let end = (start + OCR_PAGE_BATCH as u32 - 1).min(run_end);
+            // One PDFKit page per process bounds the lifetime of native bitmaps.
+            let end = if tools.poppler { (start + OCR_PAGE_BATCH as u32 - 1).min(run_end) } else { start };
             let batch_dir = tmp_path.join(format!("batch-{start}"));
             std::fs::create_dir_all(&batch_dir)
                 .map_err(|e| format!("Failed to create OCR batch dir: {e}"))?;
-            let render_output = tool("pdftoppm")
+            let mut render = tool("pdftoppm");
+            render
                 .arg("-png")
                 .arg("-r")
                 .arg("300")
@@ -599,15 +612,19 @@ fn ocr_specific_pages(
                 .arg("-l")
                 .arg(end.to_string())
                 .arg(path)
-                .arg(batch_dir.join("page"))
-                .output()
-                .map_err(|e| format!("Failed to run pdftoppm: {e}"))?;
+                .arg(batch_dir.join("page"));
+            #[cfg(target_os = "macos")]
+            if !tools.poppler {
+                render = apple_script(include_str!("../../scripts/pdf-page.js"));
+                render.arg(path).arg(start.to_string()).arg(batch_dir.join(format!("page-{start}.png")));
+            }
+            let render_output = render.output().map_err(|e| format!("Failed to render PDF: {e}"))?;
             if is_cancelled() {
                 return Err("cancelled".to_string());
             }
             if !render_output.status.success() {
                 let stderr = String::from_utf8_lossy(&render_output.stderr);
-                eprintln!("pdftoppm failed for pages {start}-{end}: {stderr}");
+                eprintln!("PDF rendering failed for pages {start}-{end}: {stderr}");
                 for page in start..=end {
                     output.failed_pages.push(page);
                     on_page(page, total_pages);
@@ -648,7 +665,7 @@ fn ocr_specific_pages(
 
 /// Fallback OCR for scanned PDFs using system CLI tools.
 ///
-/// Requires: `pdftoppm` (poppler) and `tesseract` to be installed.
+/// Prefer Poppler and Tesseract. macOS also has local PDFKit / Vision fallbacks.
 /// Renders pages in small batches to PNG, OCRs them, and deletes each batch so
 /// a long scanned PDF cannot fill the temp drive all at once.
 fn ocr_fallback(
@@ -660,6 +677,20 @@ fn ocr_fallback(
         return Err("cancelled".to_string());
     }
     let tools = OcrStatus::require()?;
+
+    #[cfg(target_os = "macos")]
+    if !tools.poppler {
+        let result = apple_script(include_str!("../../scripts/pdf-page.js"))
+            .arg(path).output().map_err(|e| e.to_string())?;
+        let total = String::from_utf8_lossy(&result.stdout).trim().parse::<usize>()
+            .map_err(|_| "PDFKit could not read the page count.".to_string())?;
+        if !(1..=MAX_OCR_PAGES).contains(&total) {
+            return Err(format!("OCR requires 1–{MAX_OCR_PAGES} pages."));
+        }
+        let targets: Vec<_> = (1..=total as u32).collect();
+        let images = ocr_specific_pages(path, &targets, total as u32, on_page, is_cancelled)?;
+        return Ok((total, images));
+    }
 
     let mut known_pages: Option<usize> = None;
     if let Ok(info) = tool("pdfinfo").arg(path).output() {
