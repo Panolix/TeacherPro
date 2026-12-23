@@ -126,6 +126,47 @@ sudo apt install ./TeacherPro-<version>-linux-amd64.deb
 - **Optional local AI:** disabled by default. Chat/draft GGUF models range from ~2 GB to ~23 GB on disk; allow 8–32+ GB RAM/unified memory depending on the model tier you pick (Settings → AI recommends models for your hardware).
 - **Local data:** lessons, mind maps, exports and trash live in the vault folder you choose. App settings and downloaded AI/embedding models live in the standard OS app-data folder (`com.pano.teacherpro`).
 
+## PDF knowledge bases and OCR
+
+Download a knowledge-base embedding model under **Settings → AI**, then use
+**Databases → Scan & Import**. TeacherPro reads the existing PDF text layer
+first. It can recover image-only pages, scanned pages with short digital
+footers, and failed extraction pages. All processing stays local. Ordinary
+digital PDFs and processed Lore exports work without OCR tools.
+
+The Databases screen shows the available renderer and OCR engine. German and
+English Tesseract language data ship with the app. An existing bilingual
+Tesseract installation takes precedence.
+
+- **macOS:** PDFKit and Apple Vision provide local fallbacks. For bilingual
+  Tesseract and Poppler, optionally run `brew install tesseract poppler`.
+- **Debian/Ubuntu:** `sudo apt install tesseract-ocr poppler-utils`.
+- **Windows:** install Tesseract 5 and Poppler and put the directories containing
+  `tesseract.exe`, `pdftoppm.exe` and `pdfinfo.exe` on `PATH`.
+
+Restart TeacherPro after installing external tools. Check **PDF extraction
+details** after a scan for uncertain pages. The checks can spot encoding damage
+and low recognition confidence, but can miss plausible spelling mistakes.
+
+Use **Review OCR** beside an indexed PDF to compare its original text layer
+with a fresh reading of a physical page or range (up to 300 pages per review).
+Check names, numbers, columns and tables before selecting pages. The preview
+does not write anything. Applying the selection replaces only those pages in
+the search index, including their embeddings. The source PDF is never edited.
+These corrections are index-only: a changed PDF, retry of an incomplete import,
+explicit reprocessing or a model/index rebuild can replace them. Use the
+one-time reprocessing checkbox for older imports **before** reviewing pages.
+
+### Checking extraction quality locally
+
+With the build prerequisites below and OCR available, `npm run verify:ocr`
+creates temporary German/English scans from the shipped method bank and checks
+reading order, table rows, a damaged hidden text layer, physical page numbers,
+and unchanged PDF bytes. `cargo test --manifest-path src-tauri/Cargo.toml
+replay_method_bank -- --nocapture` compares literal and fallback keyword
+matching for 202 generated questions. These checks do not measure chat quality
+or replace a benchmark on real classroom documents.
+
 ## Build from source
 
 Requires Node.js 20.19+, a recent stable Rust toolchain and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).

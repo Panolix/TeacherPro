@@ -10,6 +10,7 @@ pub(super) struct Reading {
 struct Line {
     // Left edge, right edge, text. Large visual gaps separate cells.
     cells: Vec<(i32, i32, String)>,
+    top: i32,
     height: i32,
 }
 
@@ -33,6 +34,10 @@ impl Line {
                 (a.0 - b.0).abs() <= self.height.max(other.height)
             })
     }
+
+    fn follows(&self, previous: &Self) -> bool {
+        self.top - previous.top <= 4 * self.height.max(previous.height)
+    }
 }
 
 fn arrange(lines: &[Line]) -> String {
@@ -42,7 +47,9 @@ fn arrange(lines: &[Line]) -> String {
         let first = &lines[i];
         let mut end = i + 1;
         if first.cells.len() >= 2 {
-            while end < lines.len() && first.aligned(&lines[end]) { end += 1; }
+            while end < lines.len() && first.aligned(&lines[end]) && lines[end].follows(&lines[end - 1]) {
+                end += 1;
+            }
         }
         let run = &lines[i..end];
         let prose = run.len() >= 4 && first.cells.len() == 2 && (0..2).all(|col| {
@@ -62,6 +69,8 @@ fn arrange(lines: &[Line]) -> String {
             // remain fully inside one of the same two columns.
             let gutter = first.cells[1].0;
             while let Some(line) = lines.get(end) {
+                // A distant footer/page number belongs after both columns.
+                if !line.follows(&lines[end - 1]) { break; }
                 let [(x, x2, text)] = &line.cells[..] else { break };
                 if *x2 < gutter && (*x - first.cells[0].0).abs() <= first.height {
                     left.push(text.as_str());
@@ -98,7 +107,7 @@ pub(super) fn read_tsv(tsv: &str) -> Option<Reading> {
         if word.is_empty() { continue; }
         let id = (cols[1], cols[2], cols[3], cols[4]);
         if last != Some(id) {
-            lines.push(Line::default());
+            lines.push(Line { top: cols[7].parse().ok()?, ..Line::default() });
             last = Some(id);
         }
         lines.last_mut()?.push(cols[6].parse().ok()?, cols[8].parse().ok()?, cols[9].parse().ok()?, word);
@@ -131,14 +140,18 @@ mod tests {
     fn separates_prose_columns_and_keeps_an_uneven_tail() {
         let mut lines = Vec::new();
         for n in 1..=5 {
-            let mut line = Line::default();
+            let mut line = Line { top: n * 20, ..Line::default() };
             line.push(5, 200, 12, &format!("left line number {n}"));
             if n < 5 { line.push(300, 200, 12, &format!("right line number {n}")); }
             lines.push(line);
         }
+        let mut footer = Line { top: 900, ..Line::default() };
+        footer.push(5, 60, 12, "Page 2");
+        lines.push(footer);
         let text = arrange(&lines);
         assert!(text.contains("left line number 5\n\nright line number 1"));
-        assert_eq!(text.lines().count(), 10);
+        assert!(text.ends_with("right line number 4\nPage 2"));
+        assert_eq!(text.lines().count(), 11);
     }
 
     #[test]

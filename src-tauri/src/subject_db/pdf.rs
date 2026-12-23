@@ -859,6 +859,46 @@ mod tests {
     use std::ffi::OsStr;
 
     #[test]
+    #[ignore = "Run npm run verify:ocr to generate the bilingual scan fixture"]
+    fn ocr_fixture_replay() {
+        let dir = std::path::PathBuf::from(std::env::var_os("TEACHERPRO_OCR_FIXTURE").unwrap());
+        let path = dir.join("mixed.pdf");
+        let bytes = std::fs::read(&path).unwrap();
+        let expected: Vec<String> = serde_json::from_slice(&std::fs::read(dir.join("expected.json")).unwrap()).unwrap();
+        let result = super::extract_text_with_coverage(&path, &mut |_, _| {}, &|| false).unwrap();
+        eprintln!("{:?}", result.coverage);
+        assert_eq!(result.pages.len(), 4);
+        assert_eq!(result.pages[0].text, "Größe und Überprüfung: keep this existing digital layer.");
+        assert_eq!(result.coverage.ocr_text_pages, 2);
+        assert!(result.coverage.review_pages.contains(&4));
+        let proposals = super::review_pages(&path, 4, Some(4), &mut |_, _| {}, &|| false).unwrap();
+        assert_eq!(proposals[0].page, 4);
+        assert!(proposals[0].original.contains("cid:"));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        for (page, actual, reference) in [
+            (2, &result.pages[1].text, &expected[0]),
+            (3, &result.pages[2].text, &expected[1]),
+            (4, &proposals[0].text, &expected[1]),
+        ] {
+            let actual = actual.split_whitespace().collect::<Vec<_>>().join(" ");
+            let reference = reference.split_whitespace().collect::<Vec<_>>().join(" ");
+            let mut row: Vec<_> = (0..=reference.chars().count()).collect();
+            for (i, a) in actual.chars().enumerate() {
+                let mut diagonal = row[0];
+                row[0] = i + 1;
+                for (j, b) in reference.chars().enumerate() {
+                    let old = row[j + 1];
+                    row[j + 1] = (diagonal + usize::from(a != b)).min(old.min(row[j]) + 1);
+                    diagonal = old;
+                }
+            }
+            let errors = *row.last().unwrap();
+            eprintln!("page {page}: {errors} character edits / {}", row.len() - 1);
+            assert!(errors * 100 < row.len(), "over 1% character error on page {page}: {actual}");
+        }
+    }
+
+    #[test]
     fn parses_page_count_from_pdfinfo_output() {
         let sample = "Title: Example\nPages:          301\nEncrypted:      no\n";
         assert_eq!(parse_pdfinfo_pages(sample), Some(301));
