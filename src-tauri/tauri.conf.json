@@ -53,6 +53,7 @@
     "resources": {
       "resources/engines/": "resources/engines/",
       "resources/tessdata/": "resources/tessdata/",
+      "resources/rapidocr/": "resources/rapidocr/",
       "../LICENSE": "resources/licenses/LICENSE",
       "../NOTICE": "resources/licenses/NOTICE",
       "../COMMERCIAL.md": "resources/licenses/COMMERCIAL.md",
@@ -60,7 +61,7 @@
       "../THIRD_PARTY_LICENSES.md": "resources/licenses/THIRD_PARTY_LICENSES.md",
       "../THIRD_PARTY_NOTICES.txt": "resources/licenses/THIRD_PARTY_NOTICES.txt",
       "../src/assets/fonts/LICENSE.txt": "resources/licenses/fonts-LICENSE.txt",
-      "resources/licenses/llama.cpp-LICENSE.txt": "resources/licenses/llama.cpp-LICENSE.txt"
+      "resources/licenses/": "resources/licenses/"
     },
     "macOS": {
       "signingIdentity": "-"

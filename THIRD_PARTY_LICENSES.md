@@ -49,6 +49,24 @@ bundled in this repository or in the installers.
 
 ## Engines & Libraries
 
+### RapidAI PP-OCRv6 and ONNX Runtime
+
+The desktop release includes the unmodified small text detector and medium
+multilingual recognizer from [RapidAI/RapidOCR v3.10.0](https://www.modelscope.cn/models/RapidAI/RapidOCR),
+based on [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR). Both weights
+are published under Apache-2.0. Copyright belongs to the respective RapidOCR
+and PaddleOCR contributors. Exact download URLs and SHA-256 digests are in
+`resources/rapidocr/models.json`. The build fetches these weights; the app
+does not fetch them at runtime. The installers include `RapidOCR-LICENSE.txt`
+and `PaddleOCR-LICENSE.txt` in `resources/licenses/`.
+
+TeacherPro implements the inference pipeline in Rust and uses the ONNX Runtime
+already used by fastembed. The Python RapidOCR package is not bundled.
+[Microsoft ONNX Runtime 1.31.0](https://github.com/microsoft/onnxruntime/tree/v1.31.0)
+is MIT-licensed; `onnxruntime-LICENSE` and `onnxruntime-ThirdPartyNotices.txt`
+are included alongside the component licenses. The Rust wrappers are listed in
+`THIRD_PARTY_NOTICES.txt`.
+
 ### OCR language data and optional system tools
 
 `resources/tessdata/` contains unmodified `deu.traineddata` and `eng.traineddata`

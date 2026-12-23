@@ -27,6 +27,7 @@
     "qa:method-bank": "node scripts/method-bank-qa-checklist.mjs",
     "build:method-bank": "node scripts/build-method-bank.mjs",
     "fetch:engines": "node scripts/fetch-engines.mjs",
+    "fetch:ocr": "node scripts/fetch-ocr.mjs",
     "release:windows": "powershell -ExecutionPolicy Bypass -File scripts/build-windows-installer.ps1"
   },
   "dependencies": {
