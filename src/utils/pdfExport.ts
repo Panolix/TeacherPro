@@ -1,13 +1,11 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { exists, mkdir, writeFile } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
-import * as htmlToImage from "html-to-image";
 import type {
   Capture,
   Options as HtmlToImageOptions,
   Renderer,
 } from "html-to-image";
-import { jsPDF } from "jspdf";
 
 /**
  * html-to-image silently downscales canvases above this axis limit. PDF
@@ -19,11 +17,20 @@ export const PRINT_PDF_MAX_CANVAS_DIMENSION = 16384;
 const PX_TO_MM = 0.2645833333;
 
 type CreateRenderer = (defaults?: HtmlToImageOptions) => Renderer;
+type HtmlToImageModule = typeof import("html-to-image");
 
-function getCreateRenderer(): CreateRenderer | null {
+let htmlToImageModulePromise: Promise<HtmlToImageModule> | null = null;
+
+function loadHtmlToImage(): Promise<HtmlToImageModule> {
+  if (!htmlToImageModulePromise) {
+    htmlToImageModulePromise = import("html-to-image");
+  }
+  return htmlToImageModulePromise;
+}
+
+function getCreateRenderer(module: Partial<HtmlToImageModule>): CreateRenderer | null {
   try {
-    const candidate = (htmlToImage as { createRenderer?: CreateRenderer })
-      .createRenderer;
+    const candidate = module.createRenderer;
     return typeof candidate === "function" ? candidate : null;
   } catch {
     // Partial test mocks may only expose the legacy toCanvas export.
@@ -40,7 +47,8 @@ async function createHtmlSnapshot(
   element: HTMLElement,
   options: HtmlToImageOptions,
 ): Promise<HtmlSnapshot | null> {
-  const createRenderer = getCreateRenderer();
+  const htmlToImage = await loadHtmlToImage();
+  const createRenderer = getCreateRenderer(htmlToImage);
   if (!createRenderer) {
     return null;
   }
@@ -82,6 +90,7 @@ async function renderLegacyCanvas(
   element: HTMLElement,
   options: HtmlToImageOptions,
 ): Promise<HTMLCanvasElement> {
+  const htmlToImage = await loadHtmlToImage();
   try {
     return await htmlToImage.toCanvas(element, options);
   } catch (error) {
@@ -344,6 +353,7 @@ export async function renderElementToPdfBytes(
       : "portrait"
     : orientation;
 
+  const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({
     orientation: effectiveOrientation,
     unit: "mm",
@@ -463,6 +473,7 @@ async function renderSlicedPdfBytes(
       ? "landscape"
       : "portrait"
     : orientation;
+  const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({
     orientation: effectiveOrientation,
     unit: "mm",

@@ -33,19 +33,15 @@ export default defineConfig(async () => ({
   build: {
     rolldownOptions: {
       output: {
-        // Keep the heavy, independently-versioned vendors out of the entry
-        // chunk. The editor/mindmap chunks also pull these in, but a named
-        // vendor chunk lets the browser cache them across app releases.
+        // Keep the heavy, independently-versioned interactive vendors out of
+        // the entry chunk. PDF rendering libraries are imported on demand by
+        // src/utils/pdfExport.ts so they split into lazy chunks instead of
+        // being statically imported/preloaded at startup.
         codeSplitting: {
           groups: [
             {
               name: "vendor-flow",
               test: /node_modules[\\/]@xyflow[\\/](react|system)/,
-              priority: 20,
-            },
-            {
-              name: "vendor-pdf",
-              test: /node_modules[\\/](jspdf|html-to-image)/,
               priority: 20,
             },
             {
