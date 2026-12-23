@@ -113,7 +113,7 @@ describe("renderElementToPdfBytes", () => {
       const width = parseFloat(host.style.width);
       const height = parseFloat(host.style.height);
       const clone = host.firstElementChild as HTMLElement;
-      const match = clone.style.transform.match(/translateY\(-([\d.]+)px\)/);
+      const match = clone.style.transform.match(/translate\(0px, -?([\d.]+)px\)/);
       expect(match).not.toBeNull();
       const top = parseFloat(match![1]);
       const widthPx = Math.trunc(width * scale);
@@ -148,14 +148,44 @@ describe("renderElementToPdfBytes", () => {
     expect(renderer.dispose).toHaveBeenCalledOnce();
   });
 
+  it.each([[1062, 5300], [6000, 650], [6000, 6000]])("covers %i × %i using integer browser viewport sizes", async (width, height) => {
+    const scale = 3.125;
+    const { renderer } = installRendererMock({ captureWidth: width, captureHeight: height, scale });
+    let area = 0;
+    const origins = new Set<string>();
+    renderer.toCanvas.mockImplementation(async (viewport: HTMLElement) => {
+      const w = parseFloat(viewport.style.width);
+      const h = parseFloat(viewport.style.height);
+      expect([w, h].every(Number.isInteger)).toBe(true);
+      const clone = viewport.firstElementChild as HTMLElement;
+      expect(clone.style.width).toBe(`${width}px`);
+      const [x, y] = clone.style.transform.match(/\d+/g)!.map(Number);
+      expect(x + w).toBeLessThanOrEqual(width);
+      expect(y + h).toBeLessThanOrEqual(height);
+      expect(origins.has(`${x},${y}`)).toBe(false);
+      origins.add(`${x},${y}`);
+      expect(Math.max(w, h) * scale).toBeLessThan(16384);
+      expect(w * h * scale ** 2).toBeLessThan(16_777_216);
+      area += w * h;
+      return fakeCanvas(Math.trunc(w * scale), Math.trunc(h * scale));
+    });
+    const lesson = width === 1062;
+    const bytes = await renderElementToPdfBytes(document.createElement("div"), {
+      scale, orientation: "landscape", marginMm: 5, multiPage: lesson, autoFormat: !lesson,
+    });
+    expect(area).toBe(width * height);
+    expect(pdfText(bytes)).toContain(`/Count ${lesson ? 8 : 1}`);
+  });
+
   it("detects renderer dimension changes and falls back to vertical sections", async () => {
     const scale = 3.125;
     const { capture, renderer } = installRendererMock({
       captureWidth: 1062,
-      captureHeight: 4000,
+      // Within both the axis and area limits so the full capture is tried.
+      captureHeight: 1500,
       scale,
       // Simulates html-to-image silently downscaling a full canvas.
-      fullCanvas: fakeCanvas(2166, 8192),
+      fullCanvas: fakeCanvas(2166, 3060),
     });
 
     const pdfBytes = await renderElementToPdfBytes(document.createElement("div"), {
@@ -168,8 +198,8 @@ describe("renderElementToPdfBytes", () => {
 
     expect(capture.toCanvas).toHaveBeenCalledOnce();
     expect(renderer.toCanvas).toHaveBeenCalled();
-    // 4000 CSS px at 100% width -> ~1058mm -> 6 A4-landscape pages.
-    expect(raw).toMatch(/\/Count 6\b/);
+    // 1500 CSS px at 100% width -> ~397mm -> 2 A4-landscape pages.
+    expect(raw).toMatch(/\/Count 2\b/);
     expect(capture.dispose).toHaveBeenCalledOnce();
     expect(renderer.dispose).toHaveBeenCalledOnce();
   });

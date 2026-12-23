@@ -10,12 +10,12 @@ import type {
 /**
  * html-to-image silently downscales canvases above this axis limit. PDF
  * exports of long lessons must stay at the requested 300 DPI resolution, so
- * oversized documents are captured as vertical sections instead.
+ * oversized documents are captured as bounded tiles instead.
  */
 export const PRINT_PDF_MAX_CANVAS_DIMENSION = 16384;
 
 /**
- * Keep each vertical section comfortably below the per-axis canvas limit:
+ * Keep each tile comfortably below the per-axis canvas limit:
  * 16M pixels is about 64 MiB of RGBA backing store, so long single-page
  * mindmaps do not allocate an almost 16k x 16k canvas in one go.
  */
@@ -270,7 +270,8 @@ export async function renderElementToPdfBytes(
 
     if (
       expectedWidth > PRINT_PDF_MAX_CANVAS_DIMENSION ||
-      expectedHeight > PRINT_PDF_MAX_CANVAS_DIMENSION
+      expectedHeight > PRINT_PDF_MAX_CANVAS_DIMENSION ||
+      expectedWidth * expectedHeight >= PRINT_PDF_MAX_SLICE_PIXELS
     ) {
       useSlicedRender = true;
     } else {
@@ -298,8 +299,14 @@ export async function renderElementToPdfBytes(
             skipFonts: true,
           });
           if (!snapshot) throw error;
-          canvas = await snapshot.capture.toCanvas();
+          try {
+            canvas = await snapshot.capture.toCanvas();
+          } catch (retryError) {
+            disposeSnapshot();
+            throw retryError;
+          }
         } else {
+          disposeSnapshot();
           throw error;
         }
       }
@@ -310,7 +317,7 @@ export async function renderElementToPdfBytes(
       ) {
         // The installed renderer clips/auto-scales canvases above its axis
         // limit. Treat any such dimension change as oversized and capture
-        // bounded vertical sections at the original pixel ratio instead.
+        // bounded tiles at the original pixel ratio instead.
         useSlicedRender = true;
         canvas = null;
       }
@@ -441,6 +448,8 @@ interface SliceRenderOptions {
 
 function createSliceHost(
   element: HTMLElement,
+  fullWidth: number,
+  left: number,
   width: number,
   top: number,
   height: number,
@@ -460,10 +469,10 @@ function createSliceHost(
   viewport.style.overflow = "hidden";
 
   const clone = element.cloneNode(true) as HTMLElement;
-  clone.style.width = `${width}px`;
-  clone.style.minWidth = `${width}px`;
-  clone.style.maxWidth = `${width}px`;
-  clone.style.transform = `translateY(-${top}px)`;
+  clone.style.width = `${fullWidth}px`;
+  clone.style.minWidth = `${fullWidth}px`;
+  clone.style.maxWidth = `${fullWidth}px`;
+  clone.style.transform = `translate(${-left}px, ${-top}px)`;
   clone.style.transformOrigin = "top left";
   clone.style.margin = "0";
 
@@ -515,96 +524,52 @@ async function renderSlicedPdfBytes(
   const imageHeight = cssHeight * pxToMm * scaleToPdf;
   const imageX = marginMm + Math.max(0, (printableWidth - imageWidth) / 2);
 
-  const widthPx = Math.max(1, Math.trunc(cssWidth * scale));
-  const maxSlicePixelsHeight = Math.trunc(
-    (PRINT_PDF_MAX_SLICE_PIXELS - 1) / widthPx,
-  );
-  const maxSliceCssHeight = Math.floor(
-    Math.min(PRINT_PDF_MAX_CANVAS_DIMENSION - 1, maxSlicePixelsHeight) / scale,
-  );
-  if (maxSliceCssHeight < 1) {
-    throw new Error("Requested PDF resolution exceeds the canvas height limit");
+  // clientWidth/clientHeight round CSS pixels. Keep tile boundaries integral
+  // and let PDF clipping handle fractional page breaks. At 3.125x each 8 CSS
+  // pixels also land on a whole raster pixel, avoiding drift at seams.
+  const unit = scale === PRINT_PDF_PIXEL_RATIO ? 8 : 1;
+  const aligned = (limit: number) => Math.floor(limit / scale / unit) * unit;
+  const maxAxis = aligned(PRINT_PDF_MAX_CANVAS_DIMENSION - 1);
+  const tileWidth = Math.min(Math.ceil(cssWidth), maxAxis);
+  const tileHeight = Math.min(maxAxis, aligned((PRINT_PDF_MAX_SLICE_PIXELS - 1) / Math.ceil(tileWidth * scale)));
+  if (tileWidth < 1 || tileHeight < 1 || printableHeight <= 0) {
+    throw new Error("Requested PDF resolution exceeds the canvas limit");
   }
-  const pageSliceCssHeight =
-    multiPage && printableHeight > 0
-      ? printableHeight / (pxToMm * scaleToPdf)
-      : cssHeight;
-  const sliceHeightCss = Math.min(
-    maxSliceCssHeight,
-    Math.max(1, Math.min(pageSliceCssHeight, cssHeight)),
-  );
-
-  const tiles: Array<{
-    topCss: number;
-    heightCss: number;
-    dataUrl: string;
-  }> = [];
-  let topCss = 0;
-  while (topCss < cssHeight - 0.01) {
-    const heightCss = Math.min(sliceHeightCss, cssHeight - topCss);
-    const { host, viewport } = createSliceHost(element, cssWidth, topCss, heightCss);
-    try {
-      const tileCanvas = await renderer.toCanvas(viewport);
-      const expectedTileWidth = Math.trunc(cssWidth * scale);
-      const expectedTileHeight = Math.max(1, Math.trunc(heightCss * scale));
-      if (
-        tileCanvas.width > PRINT_PDF_MAX_CANVAS_DIMENSION ||
-        tileCanvas.height > PRINT_PDF_MAX_CANVAS_DIMENSION ||
-        Math.abs(tileCanvas.width - expectedTileWidth) > 1 ||
-        Math.abs(tileCanvas.height - expectedTileHeight) > 1
-      ) {
-        throw new Error(
-          `PDF section rendered at ${tileCanvas.width}x${tileCanvas.height}, expected ${expectedTileWidth}x${expectedTileHeight}`,
-        );
-      }
-      tiles.push({
-        topCss,
-        heightCss,
-        dataUrl: tileCanvas.toDataURL("image/png", 1.0),
-      });
-    } finally {
-      host.remove();
-    }
-    topCss += sliceHeightCss;
-  }
-
-  let totalPages = 1;
-  if (multiPage && imageHeight > printableHeight) {
-    let remainingHeight = imageHeight - printableHeight;
-    while (remainingHeight > 0) {
-      totalPages += 1;
-      remainingHeight -= printableHeight;
-    }
-  }
-
-  for (let pageIndex = 0; pageIndex < totalPages; pageIndex += 1) {
-    if (pageIndex > 0) pdf.addPage();
-    const pageContentTop = pageIndex * printableHeight;
-    const pageContentBottom = pageContentTop + printableHeight;
-    pdf.saveGraphicsState();
-    try {
-      pdf.rect(marginMm, marginMm, printableWidth, printableHeight, null);
-      pdf.clip();
-      pdf.discardPath();
-      for (const tile of tiles) {
-        const tileTopMm = tile.topCss * pxToMm * scaleToPdf;
-        const tileHeightMm = tile.heightCss * pxToMm * scaleToPdf;
-        if (
-          tileTopMm < pageContentBottom &&
-          tileTopMm + tileHeightMm > pageContentTop
-        ) {
-          pdf.addImage(
-            tile.dataUrl,
-            "PNG",
-            imageX,
-            marginMm + tileTopMm - pageContentTop,
-            imageWidth,
-            tileHeightMm,
-          );
+  const mm = pxToMm * scaleToPdf;
+  const pages = multiPage ? Math.ceil(imageHeight / printableHeight) : 1;
+  for (let i = 1; i < pages; i++) pdf.addPage();
+  for (let top = 0; top < cssHeight; top += tileHeight) {
+    const height = Math.min(tileHeight, Math.ceil(cssHeight - top));
+    for (let left = 0; left < cssWidth; left += tileWidth) {
+      const width = Math.min(tileWidth, Math.ceil(cssWidth - left));
+      const { host, viewport } = createSliceHost(element, cssWidth, left, width, top, height);
+      try {
+        const tile = await renderer.toCanvas(viewport);
+        const w = Math.trunc(width * scale);
+        const h = Math.trunc(height * scale);
+        if (tile.width !== w || tile.height !== h) {
+          throw new Error(`PDF section rendered at ${tile.width}x${tile.height}, expected ${w}x${h}`);
         }
+        const png = tile.toDataURL("image/png");
+        tile.width = tile.height = 0;
+        const first = Math.floor(top * mm / printableHeight);
+        const end = Math.min(pages, Math.ceil((top + height) * mm / printableHeight));
+        for (let page = first; page < end; page++) {
+          pdf.setPage(page + 1);
+          pdf.saveGraphicsState();
+          try {
+            pdf.rect(imageX, marginMm, imageWidth, Math.min(printableHeight, imageHeight - page * printableHeight), null);
+            pdf.clip();
+            pdf.discardPath();
+            pdf.addImage(png, "PNG", imageX + left * mm, marginMm + top * mm - page * printableHeight,
+              width * mm, height * mm, `tile-${left}-${top}`, "FAST");
+          } finally {
+            pdf.restoreGraphicsState();
+          }
+        }
+      } finally {
+        host.remove();
       }
-    } finally {
-      pdf.restoreGraphicsState();
     }
   }
 
