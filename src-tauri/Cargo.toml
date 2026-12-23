@@ -54,3 +54,8 @@ winreg = "0.56"
 # Enables fastembed's custom Metal kernels for the Qwen3 candle backend
 # (Apple Silicon GPU acceleration); ONNX embedding models stay on CPU.
 fastembed = { version = "8", features = ["metal"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

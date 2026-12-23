@@ -950,15 +950,17 @@ export function Editor() {
   useEffect(() => {
     if (!editor || !activeFilePath || !activeFileContent) return;
     if (docDirtyRef.current) return;
-    try {
-      const current = JSON.stringify(editor.getJSON());
-      const incoming = JSON.stringify(activeFileContent.content);
-      if (current !== incoming) {
-        editor.commands.setContent(activeFileContent.content, { emitUpdate: false });
-        latestDocJsonRef.current = activeFileContent.content;
+    if (latestDocJsonRef.current !== activeFileContent.content) {
+      try {
+        const current = JSON.stringify(editor.getJSON());
+        const incoming = JSON.stringify(activeFileContent.content);
+        if (current !== incoming) {
+          editor.commands.setContent(activeFileContent.content, { emitUpdate: false });
+          latestDocJsonRef.current = activeFileContent.content;
+        }
+      } catch {
+        // Ignore comparison/serialization errors; the baseline effect still runs.
       }
-    } catch {
-      // Ignore comparison/serialization errors; the baseline effect still runs.
     }
     setSubject(activeFileContent.metadata.subject || "");
     setClassName(activeFileContent.metadata.className || "");

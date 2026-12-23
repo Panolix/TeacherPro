@@ -65,6 +65,12 @@ pub fn open(vault_path: &str) -> Result<Connection, String> {
         .map_err(|e| e.to_string())?;
     conn.pragma_update(None, "synchronous", "NORMAL")
         .map_err(|e| e.to_string())?;
+    conn.pragma_update(None, "temp_store", "MEMORY")
+        .map_err(|e| e.to_string())?;
+    conn.pragma_update(None, "cache_size", -65536)
+        .map_err(|e| e.to_string())?;
+    conn.pragma_update(None, "mmap_size", 268_435_456)
+        .map_err(|e| e.to_string())?;
     // Required for the vecs ON DELETE CASCADE to fire (SQLite defaults FK off);
     // without it, replaced/deleted docs leave orphan vec blobs behind.
     conn.pragma_update(None, "foreign_keys", "ON")
@@ -82,6 +88,9 @@ pub fn open_read_only(vault_path: &str) -> Result<Connection, String> {
         .map_err(|e| format!("Failed to open SubjectDB index: {e}"))?;
     conn.busy_timeout(std::time::Duration::from_secs(5))
         .map_err(|e| format!("Failed to configure SubjectDB busy timeout: {e}"))?;
+    let _ = conn.execute_batch(
+        "PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536; PRAGMA mmap_size = 268435456;",
+    );
     Ok(conn)
 }
 
@@ -751,11 +760,20 @@ fn vec_to_blob(vec: &[f32]) -> Vec<u8> {
 
 /// Dot product against a little-endian f32 blob, without allocating a Vec.
 fn dot_blob(query: &[f32], blob: &[u8]) -> f32 {
-    query
-        .iter()
-        .zip(blob.as_chunks::<4>().0)
-        .map(|(q, chunk)| q * f32::from_le_bytes(*chunk))
-        .sum()
+    let mut acc = [0.0_f32; 8];
+    let (q_chunks, q_rem) = query.as_chunks::<8>();
+    let (b_chunks, b_rem) = blob.as_chunks::<32>();
+    for (left, bytes) in q_chunks.iter().zip(b_chunks) {
+        let (lanes, _) = bytes.as_chunks::<4>();
+        for lane in 0..8 {
+            acc[lane] += left[lane] * f32::from_le_bytes(lanes[lane]);
+        }
+    }
+    let mut sum: f32 = acc.into_iter().sum();
+    for (left, bytes) in q_rem.iter().zip(b_rem.as_chunks::<4>().0) {
+        sum += left * f32::from_le_bytes(*bytes);
+    }
+    sum
 }
 
 #[cfg(test)]
