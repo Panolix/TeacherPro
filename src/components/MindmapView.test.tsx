@@ -61,6 +61,8 @@ vi.mock("./ui/Button", () => ({
 }));
 
 import { MindmapView } from "./MindmapView";
+import { runCloseFlushers } from "../utils/closeFlush";
+import { finishDocumentClose } from "../utils/closeFlow";
 
 type GraphNode = MindmapData["nodes"][number];
 type GraphEdge = MindmapData["edges"][number];
@@ -215,6 +217,27 @@ afterEach(async () => {
 });
 
 describe("Mindmap save and undo reconciliation", () => {
+  it.each(["manual", "auto"])("waits for failed %s saves before asking to discard", async (mode) => {
+    await mountView(oneNodeGraph);
+    act(() => { useAppStore.getState().mindmapActions?.addNode(); });
+    if (mode === "auto") await advance(1800);
+    else act(() => { useAppStore.getState().mindmapActions?.save(); });
+    const askDiscard = vi.fn(async () => false);
+    const confirm = vi.fn(async () => {});
+    const closing = finishDocumentClose({ acknowledge: async () => {}, flush: runCloseFlushers, askDiscard, confirm });
+    await advance(0);
+    expect(pendingSaves).toHaveLength(1);
+    expect(confirm).not.toHaveBeenCalled();
+    await resolveSave(0, { ok: false });
+    expect(await closing).toBe(false);
+    expect(askDiscard).toHaveBeenCalledOnce();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(flowNodes()).toHaveLength(2);
+    const retry = runCloseFlushers();
+    await resolveSave(1);
+    expect((await retry).ok).toBe(true);
+    expect(diskGraph?.nodes).toHaveLength(2);
+  });
   it("reconciles undo to the previous graph after an in-flight explicit save", async () => {
     await mountView(oneNodeGraph);
     expect(flowNodes()).toHaveLength(1);

@@ -122,17 +122,18 @@ export function MindmapView() {
   // Graphs handed to in-flight saves. The store echoes each saved graph back
   // via activeMindmapContent; every pending echo is recognized so an older
   // save's echo can never roll back newer edits or a newer in-flight save.
+  type PendingWrite = { snapshot: string; path: string; result: Promise<boolean> };
   type PendingMindmapEcho = {
     nodes: Node[];
     edges: Edge[];
     snapshot: string;
-    token: { snapshot: string };
+    token: PendingWrite;
   };
   const pendingEchoesRef = useRef<PendingMindmapEcho[]>([]);
   // Snapshots submitted to the store that have not settled yet. Used to
   // recognize that returning to the previous disk snapshot while a different
   // graph is in flight still needs a follow-up save.
-  const inFlightSnapshotsRef = useRef<Array<{ snapshot: string }>>([]);
+  const inFlightSnapshotsRef = useRef<PendingWrite[]>([]);
   const mindmapGenerationRef = useRef(0);
   // Skip the one autosave-effect pass that runs in the same commit as a load.
   const suppressAutosaveOnceRef = useRef(false);
@@ -171,7 +172,7 @@ export function MindmapView() {
   );
 
   const removePendingEcho = useCallback(
-    (token: { snapshot: string }) => {
+    (token: PendingWrite) => {
       pendingEchoesRef.current = pendingEchoesRef.current.filter(
         (entry) => entry.token !== token,
       );
@@ -179,7 +180,7 @@ export function MindmapView() {
     [],
   );
 
-  const flushMindmapAutosave = useCallback((): Promise<boolean> => {
+  const flushMindmapAutosave = useCallback((manual = false): Promise<boolean> => {
     if (mindmapSaveTimerRef.current !== null) {
       window.clearTimeout(mindmapSaveTimerRef.current);
       mindmapSaveTimerRef.current = null;
@@ -189,34 +190,30 @@ export function MindmapView() {
     // live activeFilePath, which may already point at a different document
     // when this flush runs on a switch/unmount/close.
     const path = mindmapPathRef.current;
-    if (!path || !mindmapDirtyRef.current) {
+    if (!path || (!manual && !mindmapDirtyRef.current && !inFlightSnapshotsRef.current.length)) {
       return Promise.resolve(true);
     }
     const nodesSnapshot = nodesRef.current;
     const edgesSnapshot = edgesRef.current;
     const snapshot = JSON.stringify({ nodes: nodesSnapshot, edges: edgesSnapshot });
-    if (
-      snapshot === mindmapSnapshotRef.current &&
-      !hasConflictingInFlightSnapshot(snapshot)
-    ) {
+    if (!manual && !inFlightSnapshotsRef.current.length && snapshot === mindmapSnapshotRef.current) {
       mindmapDirtyRef.current = false;
       setDocumentSaveState("saved");
       return Promise.resolve(true);
     }
-    // A save of this exact graph is already queued; its completion will
-    // reconcile the baseline/dirty state (and any newer revision).
-    if (inFlightSnapshotsRef.current.some((entry) => entry.snapshot === snapshot)) {
-      return Promise.resolve(true);
+    // Only the last queued write determines the final disk state (A → B → A).
+    // Close/switch must observe its result, including a failed write.
+    const pending = inFlightSnapshotsRef.current;
+    const last = pending[pending.length - 1];
+    if (last?.path === path && last.snapshot === snapshot) {
+      return last.result;
     }
     // Pre-register the echo guard so the store's echo of THIS save is
     // recognized by the sync effect (mirrors handleSave below).
-    const token = { snapshot };
     const generation = mindmapGenerationRef.current;
-    inFlightSnapshotsRef.current.push(token);
-    pendingEchoesRef.current.push({ nodes: nodesSnapshot, edges: edgesSnapshot, snapshot, token });
     const revisionAtStart = mindmapRevisionRef.current;
     setDocumentSaveState("saving");
-    return saveMindmapAtPath(path, nodesSnapshot, edgesSnapshot, { silent: true }).then((ok) => {
+    const result: Promise<boolean> = saveMindmapAtPath(path, nodesSnapshot, edgesSnapshot, { silent: !manual }).then((ok) => {
       inFlightSnapshotsRef.current = inFlightSnapshotsRef.current.filter(
         (entry) => entry !== token,
       );
@@ -226,6 +223,7 @@ export function MindmapView() {
       }
       if (!ok) {
         removePendingEcho(token);
+        mindmapDirtyRef.current = true;
         setDocumentSaveState("error");
         return false;
       }
@@ -238,7 +236,7 @@ export function MindmapView() {
       });
       if (
         mindmapRevisionRef.current !== revisionAtStart ||
-        liveSnapshot !== snapshot
+        liveSnapshot !== snapshot || hasConflictingInFlightSnapshot(snapshot)
       ) {
         mindmapDirtyRef.current = true;
         setDocumentSaveState("dirty");
@@ -255,6 +253,10 @@ export function MindmapView() {
       setDocumentSaveState("saved");
       return true;
     });
+    const token: PendingWrite = { path, snapshot, result };
+    inFlightSnapshotsRef.current.push(token);
+    pendingEchoesRef.current.push({ nodes: nodesSnapshot, edges: edgesSnapshot, snapshot, token });
+    return result;
   }, [
     saveMindmapAtPath,
     setDocumentSaveState,
@@ -729,58 +731,7 @@ export function MindmapView() {
   );
 
   const handleSave = () => {
-    if (!activeFilePath) {
-      return;
-    }
-    if (mindmapSaveTimerRef.current !== null) {
-      window.clearTimeout(mindmapSaveTimerRef.current);
-      mindmapSaveTimerRef.current = null;
-    }
-    const snapshot = JSON.stringify({ nodes, edges });
-    const revisionAtStart = mindmapRevisionRef.current;
-    const token = { snapshot };
-    const generation = mindmapGenerationRef.current;
-    inFlightSnapshotsRef.current.push(token);
-    pendingEchoesRef.current.push({ nodes, edges, snapshot, token });
-    setDocumentSaveState("saving");
-    void saveMindmapAtPath(activeFilePath, nodes, edges).then((ok) => {
-      inFlightSnapshotsRef.current = inFlightSnapshotsRef.current.filter(
-        (entry) => entry !== token,
-      );
-      if (generation !== mindmapGenerationRef.current) {
-        if (!ok) removePendingEcho(token);
-        return;
-      }
-      if (!ok) {
-        removePendingEcho(token);
-        setDocumentSaveState("error");
-        return;
-      }
-      // The completed write is the disk baseline even when newer edits (or
-      // an undo) arrived while it was in flight.
-      mindmapSnapshotRef.current = snapshot;
-      const liveSnapshot = JSON.stringify({
-        nodes: nodesRef.current,
-        edges: edgesRef.current,
-      });
-      if (
-        mindmapRevisionRef.current === revisionAtStart &&
-        liveSnapshot === snapshot
-      ) {
-        mindmapDirtyRef.current = false;
-        setDocumentSaveState("saved");
-      } else {
-        mindmapDirtyRef.current = true;
-        setDocumentSaveState("dirty");
-        if (mindmapSaveTimerRef.current !== null) {
-          window.clearTimeout(mindmapSaveTimerRef.current);
-        }
-        mindmapSaveTimerRef.current = window.setTimeout(() => {
-          mindmapSaveTimerRef.current = null;
-          void flushMindmapAutosave();
-        }, 600);
-      }
-    });
+    if (activeFilePath) void flushMindmapAutosave(true);
   };
 
   const addNodeAt = useCallback((preferredPosition?: { x: number; y: number }) => {
