@@ -704,7 +704,11 @@ async fn process_and_embed_pdf(
         let topic = meta.topic.clone();
         let filename_owned = filename.to_string();
         crate::ai::client::run_blocking(move || {
+            if scan::fingerprint(&path)? != fingerprint {
+                return Err("PDF changed during import; scan again.".into());
+            }
             let conn = store_sqlite::open(&vault_for_empty)?;
+            if scan_cancelled() { return Err("cancelled".into()); }
             store_sqlite::replace_document(
                 &conn,
                 &subject,
@@ -761,6 +765,7 @@ async fn process_and_embed_pdf(
     let filename_owned = filename.to_string();
     crate::ai::client::run_blocking(move || {
         let conn = store_sqlite::open(&vault_for_write)?;
+        if scan_cancelled() { return Err("cancelled".into()); }
         store_sqlite::replace_document(
             &conn,
             &subject,

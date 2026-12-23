@@ -33,7 +33,8 @@ interface Props {
 
 export function OcrReview({ vaultPath, source, progress, onClose, status, initialMode }: Props) {
   const { t } = useTranslation();
-  const [ocrMode, setOcrMode] = useState(initialMode);
+  const [choice, setOcrMode] = useState<OcrMode | null>(null);
+  const ocrMode = choice ?? initialMode;
   const [first, setFirst] = useState("1");
   const [last, setLast] = useState("1");
   const [busy, setBusy] = useState<"preview" | "apply" | null>(null);
@@ -49,7 +50,7 @@ export function OcrReview({ vaultPath, source, progress, onClose, status, initia
     try {
       if (action === "preview") {
         const result = await invoke<Preview>("subject_db_ocr_preview", {
-          vaultPath, source, first: Number(first), last: last ? Number(last) : null, ocrMode,
+          vaultPath, source, first: Number(first), last: last ? Number(last) : null, ocrMode: status ? ocrMode : undefined,
         });
         setPreview(result);
         setIndex(0);

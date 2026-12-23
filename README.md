@@ -138,7 +138,8 @@ The Databases screen shows the available renderer and lets you choose an OCR
 engine for the scan or separately in **Review OCR**. Selecting another engine
 does not reset the index or change the embedding, reranking or chat models.
 
-- **RapidOCR · PP-OCRv6 Medium** runs the same RapidAI small detector and
+- **RapidOCR · PP-OCRv6 Medium** is the default for new scans and OCR reviews
+  when the bundled models are available. It runs the same RapidAI small detector and
   multilingual medium recognizer on macOS, Windows and Linux. The app uses
   native Rust and ONNX Runtime. Release installers include both models
   (about 83 MiB before compression); no Python environment or model download
@@ -146,7 +147,8 @@ does not reset the index or change the embedding, reranking or chat models.
 - **Tesseract** uses a local installation. Both German and English language
   data ship with TeacherPro. An existing bilingual installation takes precedence.
   macOS also offers Apple Vision when Tesseract is unavailable.
-- **Automatic** uses bilingual Tesseract when installed, with PP-OCRv6 as a
+- **Automatic** is selected if the bundled models are absent. It uses bilingual
+  Tesseract when installed, with PP-OCRv6 as a
   second attempt if Tesseract fails or returns no text. On a clean installation
   without Tesseract, it uses PP-OCRv6. Apple Vision is the last fallback on Mac.
   Choose PP-OCRv6 explicitly for the same recognition model on each computer.
@@ -157,16 +159,24 @@ on macOS (Core ML) or Windows (DirectML). This setting only affects OCR.
 Unsupported operators may still run on CPU. Compare results and memory on your
 own hardware before enabling it for long imports.
 
-For the most comparable results, choose the same engine on each computer and
-use the same Poppler version. Without Poppler or PDFKit, TeacherPro can read
-simple, upright, full-page image scans directly at their original resolution.
-For rotated pages, tiles, overlays, or other complex layouts, use a renderer:
+PDFium is used for knowledge-base OCR and page review. Lesson attachments,
+material previews and mind maps still display the original PDF in the system
+webview. OCR does not change those previews or rewrite archived files.
 
-- **macOS:** PDFKit and Apple Vision provide local fallbacks. For bilingual
-  Tesseract and Poppler, optionally run `brew install tesseract poppler`.
-- **Debian/Ubuntu:** `sudo apt install poppler-utils` (optionally `tesseract-ocr`).
-- **Windows:** install Poppler and put the directory containing `pdftoppm.exe`
-  and `pdfinfo.exe` on `PATH`. Optionally install Tesseract 5.
+**No separate PDF renderer is required.** TeacherPro can render rotated pages,
+multiple scan tiles and overlays locally at 300 DPI. TeacherPro includes PDFium
+on macOS arm64, Windows x64 and Linux x64. If PDFium is unavailable or cannot
+open a document, TeacherPro can use installed Poppler or macOS PDFKit.
+The built-in path processes one page at a time and passes
+the bitmap directly to PP-OCRv6. The 64-megapixel page limit protects memory;
+check the extraction report for pages that could not be rendered.
+
+Optional system tools:
+
+- **macOS:** `brew install tesseract poppler`.
+- **Debian/Ubuntu:** `sudo apt install poppler-utils tesseract-ocr`.
+- **Windows:** add the folders containing `pdftoppm.exe`, `pdfinfo.exe` or
+  `tesseract.exe` to `PATH` if you want to use those tools.
 
 Restart TeacherPro after installing external tools. Check **PDF extraction
 details** after a scan for uncertain pages. The checks can spot encoding damage
@@ -210,11 +220,16 @@ git clone https://github.com/Panolix/TeacherPro.git
 cd TeacherPro
 npm install
 npm run fetch:engines   # downloads the pinned llama-server build (not committed)
+npm run fetch:pdfium    # verifies and extracts the native renderer and notices
 npm run fetch:ocr       # verifies or downloads the two pinned PP-OCRv6 files
 
 npm run tauri dev       # development
 npm run tauri build     # platform bundles in src-tauri/target/release/bundle/
 ```
+
+The desktop build verifies the native PDFium library, its notices and both
+OCR models locally before packaging. Build on the target OS and architecture
+so the downloaded library matches the application.
 
 The canonical Windows installer can be packaged locally with `npm run release:windows`.
 
@@ -240,7 +255,7 @@ npm test
 
 ## Third-party models
 
-Model weights are not bundled with the app. They are downloaded at runtime from their official Hugging Face repositories under their respective licenses:
+The OCR weights ship with the app. Chat, embedding and reranking weights are downloaded on demand from their official Hugging Face repositories under their respective licenses:
 
 - Chat and draft models: GGUF builds (Qwen, Gemma, Ministral, …); each model's license is listed in the app's model catalog.
 - Knowledge-base embedding models (all downloaded on demand; CPU-only for ONNX models, Apple Silicon Metal GPU for Qwen3-Embedding 0.6B):

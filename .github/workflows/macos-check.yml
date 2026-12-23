@@ -33,6 +33,8 @@ jobs:
 
       - name: Fetch bundled llama-server engine
         run: npm run fetch:engines
+      - name: Fetch pinned PDFium renderer
+        run: npm run fetch:pdfium
 
       - name: Compile native Preview print script
         run: osacompile -o "$RUNNER_TEMP/teacherpro-print.scpt" src-tauri/scripts/print-preview.applescript

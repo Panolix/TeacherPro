@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "TeacherPro",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "identifier": "com.pano.teacherpro",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "node scripts/verify-ocr-assets.mjs && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -54,6 +54,7 @@
       "resources/engines/": "resources/engines/",
       "resources/tessdata/": "resources/tessdata/",
       "resources/rapidocr/": "resources/rapidocr/",
+      "resources/pdfium/": "resources/pdfium/",
       "../LICENSE": "resources/licenses/LICENSE",
       "../NOTICE": "resources/licenses/NOTICE",
       "../COMMERCIAL.md": "resources/licenses/COMMERCIAL.md",

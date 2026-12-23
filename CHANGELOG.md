@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0] - 2026-12-23
+
+- Bundle PDFium and PP-OCRv6 for offline scans. Add page-level OCR review, selective corrections and import coverage reporting.
+- Improve table and column ordering, bilingual knowledge-base search, citations, and recovery of sparse and rotated pages.
+- Protect pending lesson and mind-map saves, warn about material links before renaming, and confirm affected Lore books before resetting an index.
+- Improve large PDF export, calendar updates and AI context handling. See the [release notes](docs/releases/v1.4.0.md) for upgrade guidance.
+
 ## [1.2.2] - 2026-12-22
 
 ### Changed

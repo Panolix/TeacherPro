@@ -1,0 +1,20 @@
+{
+  "darwin-arm64": {
+    "url": "https://files.pythonhosted.org/packages/34/56/8e55c332025b3eff83ed8807157aea0a0e7c5c19ead960abbdc9229f757a/pypdfium2-5.16.0-py3-none-macosx_13_0_arm64.whl",
+    "archive": "c5da8b7dda11331208dc5678f06184ed87444078dd3cdc9830aa56c4f9c427cc",
+    "file": "libpdfium.dylib",
+    "sha256": "dcd603741402aab9cb2b71ee7d1857adf3b45b2d88a1c1bd53df8d654ce3a92d"
+  },
+  "linux-x64": {
+    "url": "https://files.pythonhosted.org/packages/20/28/d021e6719da9ebceb75703cf14f7a497aca52e6540061cee6c3194108fd5/pypdfium2-5.16.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+    "archive": "0e3db86fab2a61f32fee081bad893fd7935bf2ff48f1dadd4d38d53d27058e75",
+    "file": "libpdfium.so",
+    "sha256": "4c90e31276e9a7121ebe4c2a36b24d24cc18fea30ea1012e42e4e07ba138a2b0"
+  },
+  "win32-x64": {
+    "url": "https://files.pythonhosted.org/packages/9d/52/65bdecbc4f7114ec841e10d919226f2e159aee0437ca8f0453d3292389ab/pypdfium2-5.16.0-py3-none-win_amd64.whl",
+    "archive": "20b6c37a2e88c2f8a446f4c64fa782fb55851202026bff743583be7ea7be47dc",
+    "file": "pdfium.dll",
+    "sha256": "8ce04d95762c702e1ca4ad22dc32cb3fbc196db80d77dfc9b5682059cb127eaa"
+  }
+}

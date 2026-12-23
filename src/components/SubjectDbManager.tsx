@@ -96,7 +96,8 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   const [review, setReview] = useState<PdfSource | null>(null);
   const [reviewed, setReviewed] = useState<string | null>(null);
   const [ocr, setOcr] = useState<OcrStatus | null>(null);
-  const [ocrMode, setOcrMode] = useState<OcrMode>("auto");
+  const [ocrChoice, setOcrChoice] = useState<OcrMode | null>(null);
+  const ocrMode = ocrChoice ?? (ocr?.rapid ? "rapid" : "auto");
   useEffect(() => {
     let disposed = false;
     void invoke<OcrStatus>("subject_db_ocr_status").then((status) => {
@@ -225,7 +226,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         vaultPath,
         confirmedLoreBooks,
         recheckPdfs,
-        ocrMode,
+        ocrMode: ocr ? ocrMode : undefined,
       });
       setRecheckPdfs(false);
       setImportResult(result);
@@ -594,13 +595,13 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         <details className="mb-2 text-[12px] text-[var(--tp-t-2)]">
           <summary className="cursor-pointer">
             {!ocr.rapid && !ocr.languages ? t("subjectDb.ocrMissing", { tools: "Tesseract / PP-OCRv6" })
-              : !ocr.renderer ? t("subjectDb.ocrEmbedded")
-              : t("subjectDb.ocrReady", { languages: [ocr.poppler ? "Poppler" : "PDFKit", ocr.languages && `${ocr.vision ? "Apple Vision" : "Tesseract"} (${ocr.languages})`, ocr.rapid && "PP-OCRv6"].filter(Boolean).join(" · ") })}
+              : ocr.renderer === "Embedded" ? t("subjectDb.ocrEmbedded")
+              : t("subjectDb.ocrReady", { languages: [ocr.renderer === "Bundled" ? t("subjectDb.ocrBundled") : ocr.renderer, ocr.languages && `${ocr.vision ? "Apple Vision" : "Tesseract"} (${ocr.languages})`, ocr.rapid && "PP-OCRv6"].filter(Boolean).join(" · ") })}
           </summary>
           <p className="mt-1 whitespace-pre-line">{t("subjectDb.ocrSetup")}</p>
         </details>
       )}
-      <OcrEngineSelect status={ocr} value={ocrMode} onChange={setOcrMode} disabled={!!importing} />
+      <OcrEngineSelect status={ocr} value={ocrMode} onChange={setOcrChoice} disabled={!!importing} />
       <label className="mb-3 flex items-center gap-2 text-[12px] text-[var(--tp-t-2)]">
         <input type="checkbox" checked={recheckPdfs} disabled={importing !== null}
           onChange={(e) => setRecheckPdfs(e.target.checked)} />

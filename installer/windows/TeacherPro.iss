@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.3.0"
+  #define AppVersion "1.4.0"
 #endif
 #ifndef StageDir
   #define StageDir "..\..\dist\TeacherPro-" + AppVersion + "-windows-x64"

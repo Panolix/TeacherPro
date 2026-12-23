@@ -6,6 +6,8 @@ use std::sync::OnceLock;
 mod layout;
 #[path = "rapid.rs"]
 mod rapid;
+#[path = "render.rs"]
+mod render;
 
 static TESSDATA: OnceLock<PathBuf> = OnceLock::new();
 
@@ -44,11 +46,28 @@ fn tool(name: &str) -> Command {
     crate::command_for(name)
 }
 
+#[derive(Clone, Copy, PartialEq, serde::Serialize)]
+enum Renderer {
+    Poppler,
+    #[cfg(target_os = "macos")]
+    PDFKit,
+    Bundled,
+    Embedded,
+}
+
+fn system_renderer() -> Renderer {
+    if tool("pdftoppm").arg("-v").output().is_ok_and(|out| out.status.success()) {
+        return Renderer::Poppler;
+    }
+    #[cfg(target_os = "macos")]
+    if Path::new("/usr/bin/osascript").is_file() { return Renderer::PDFKit; }
+    Renderer::Embedded
+}
+
 #[derive(serde::Serialize)]
 pub struct OcrStatus {
     pub rapid: bool,
-    pub renderer: bool,
-    pub poppler: bool,
+    renderer: Renderer,
     pub tesseract: bool,
     pub vision: bool,
     pub languages: Option<&'static str>,
@@ -57,7 +76,6 @@ pub struct OcrStatus {
 }
 
 pub fn ocr_status() -> OcrStatus {
-    let poppler = tool("pdftoppm").arg("-v").output().is_ok_and(|out| out.status.success());
     let native = cfg!(target_os = "macos") && Path::new("/usr/bin/osascript").is_file();
     let installed = tool("tesseract").arg("--list-langs").output();
     let tesseract = installed.is_ok();
@@ -69,14 +87,15 @@ pub fn ocr_status() -> OcrStatus {
     if data.is_some() { languages = Some("deu+eng"); }
     let vision = native && languages.is_none();
     if vision { languages = Some("de-DE + en-US"); }
-    OcrStatus { rapid: rapid::available(), renderer: poppler || native, poppler, tesseract, vision, languages, data }
+    let renderer = if render::available() { Renderer::Bundled } else { system_renderer() };
+    OcrStatus { rapid: rapid::available(), renderer, tesseract, vision, languages, data }
 }
 
 #[derive(Clone, Copy, Default, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OcrMode {
-    #[default]
     Auto,
+    #[default]
     Rapid,
     System,
 }
@@ -92,24 +111,55 @@ pub struct OcrRun {
 
 impl OcrRun {
     pub fn new(mode: Option<OcrMode>) -> Self {
-        Self { mode: mode.unwrap_or_default(), ..Default::default() }
+        let mode = mode.unwrap_or_else(|| if rapid::available() { OcrMode::Rapid } else { OcrMode::Auto });
+        Self { mode, ..Default::default() }
     }
 
     fn require(&self) -> Result<&OcrStatus, String> {
         let status = self.status.get_or_init(ocr_status);
+        if self.mode == OcrMode::Rapid && !status.rapid { return Err("PP-OCRv6 models unavailable".into()); }
         if status.languages.is_none() && (!status.rapid || self.mode == OcrMode::System) {
             return Err(format!("OCR tools or languages unavailable. {OCR_INSTALL_GUIDE}"));
         }
-        if self.mode == OcrMode::Rapid && !status.rapid { return Err("PP-OCRv6 models unavailable".into()); }
         Ok(status)
     }
 
     fn rapid(&self, path: &Path, cancelled: &dyn Fn() -> bool) -> Result<layout::Reading, String> {
-        let engine = self.engine.get_or_init(|| rapid::Engine::open().map(std::sync::Mutex::new))
-            .as_ref().map_err(Clone::clone)?;
         if cancelled() { return Err("cancelled".into()); }
         let image = image::open(path).map_err(|e| e.to_string())?.into_rgb8();
-        engine.lock().map_err(|_| "OCR session unavailable")?.read(&image, cancelled)
+        self.rapid_image(&image, cancelled)
+    }
+
+    fn rapid_image(&self, image: &image::RgbImage, cancelled: &dyn Fn() -> bool) -> Result<layout::Reading, String> {
+        if cancelled() { return Err("cancelled".into()); }
+        let engine = self.engine.get_or_init(|| rapid::Engine::open().map(std::sync::Mutex::new))
+            .as_ref().map_err(Clone::clone)?;
+        engine.lock().map_err(|_| "OCR session unavailable")?.read(image, cancelled)
+    }
+
+    // Respect the displayed orientation first. Some scans carry an erroneous
+    // /Rotate entry; retry just that rotation if the first reading is weak.
+    fn rapid_page(&self, page: render::Raster, cancelled: &dyn Fn() -> bool) -> Result<layout::Reading, String> {
+        let first = self.rapid_image(&page.image, cancelled)?;
+        let letters = |text: &str| text.chars().filter(|c| c.is_alphanumeric()).count();
+        if page.rotation == 0 || (first.confidence >= 85. && letters(&first.text) >= 10) {
+            return Ok(first);
+        }
+        if cancelled() { return Err("cancelled".into()); }
+        let upright = match page.rotation {
+            90 => image::imageops::rotate270(&page.image),
+            180 => image::imageops::rotate180(&page.image),
+            270 => image::imageops::rotate90(&page.image),
+            _ => return Ok(first),
+        };
+        drop(page);
+        match self.rapid_image(&upright, cancelled) {
+            Ok(other) if other.confidence >= 75. && letters(&other.text) >= 10
+                && letters(&other.text) >= letters(&first.text)
+                && (first.text.is_empty() || other.confidence >= first.confidence + 8.) => Ok(other),
+            Err(e) if e == "cancelled" => Err(e),
+            _ => Ok(first),
+        }
     }
 
     fn read(&self, path: &Path, cancelled: &dyn Fn() -> bool) -> Result<layout::Reading, String> {
@@ -196,10 +246,7 @@ pub struct PdfExtractionResult {
 const MAX_PDF_BYTES: u64 = 1024 * 1024 * 1024;
 pub(super) const MAX_OCR_PAGES: usize = 300;
 const MIN_EXTRACTED_TEXT_CHARS: usize = 50;
-const OCR_INSTALL_GUIDE: &str = "Check the OCR engine and PDF renderer.\n\
-macOS: brew install tesseract poppler\n\
-Linux: sudo apt install tesseract-ocr poppler-utils\n\
-Windows: add Tesseract and Poppler (pdftoppm, pdfinfo) to PATH.";
+const OCR_INSTALL_GUIDE: &str = "Check the page and selected OCR engine. TeacherPro includes a PDF renderer and PP-OCRv6. Tesseract and Poppler are optional.";
 
 fn extracted_text_is_sufficient<'a>(pages: impl IntoIterator<Item = &'a str>) -> bool {
     pages.into_iter().flat_map(|page| page.trim().chars())
@@ -503,6 +550,15 @@ impl OcrImagesResult {
     }
 }
 
+// A file recovered by PDFium may not open with the digital text extractor.
+// Review and apply must agree on the physical page count in that case.
+pub(super) fn review_document(path: &Path) -> Result<(Option<pdf_oxide::PdfDocument>, usize), String> {
+    match pdf_oxide::PdfDocument::open(path).and_then(|doc| doc.page_count().map(|count| (doc, count))) {
+        Ok((doc, count)) => Ok((Some(doc), count)),
+        Err(_) => Ok((None, render::Document::open(path)?.page_count()?)),
+    }
+}
+
 /// Explicit review also processes pages whose existing text layer looks valid.
 /// Return a proposal only; the caller decides which physical pages to apply.
 pub(super) fn review_pages(
@@ -516,8 +572,8 @@ pub(super) fn review_pages(
     if path.metadata().map_err(|e| e.to_string())?.len() > MAX_PDF_BYTES {
         return Err("PDF exceeds the 1 GiB import limit.".into());
     }
-    let doc = pdf_oxide::PdfDocument::open(path).map_err(|e| e.to_string())?;
-    let count = doc.page_count().map_err(|e| e.to_string())? as u32;
+    let (doc, count) = review_document(path)?;
+    let count = count as u32;
     let last = last.unwrap_or(count);
     if first == 0 || first > last || last > count || last - first >= MAX_OCR_PAGES as u32 {
         return Err(format!("Select 1–{MAX_OCR_PAGES} pages within PDF pages 1–{count}."));
@@ -529,7 +585,7 @@ pub(super) fn review_pages(
     let mut pages = Vec::new();
     for page in targets {
         if cancelled() { return Err("cancelled".into()); }
-        let original = doc.extract_text((page - 1) as usize).unwrap_or_default();
+        let original = doc.as_ref().and_then(|d| d.extract_text((page - 1) as usize).ok()).unwrap_or_default();
         let text = recognized.remove(&page).unwrap_or_default();
         // High word confidence alone does not rule out an entire missing column.
         let shortfall = text.split_whitespace().count() * 4 < original.split_whitespace().count() * 3;
@@ -663,20 +719,47 @@ fn ocr_specific_pages(
     let tmp_dir = tempfile::tempdir().map_err(|e| format!("Failed to create temp dir: {e}"))?;
     let tmp_path = tmp_dir.path();
     let mut output = OcrImagesResult::default();
-    if !tools.renderer {
-        let doc = pdf_oxide::PdfDocument::open(path).map_err(|e| e.to_string())?;
+    let mut renderer = tools.renderer;
+    let doc = if renderer == Renderer::Bundled {
+        match render::Document::open(path) {
+            Ok(doc) => Some(doc),
+            Err(error) => {
+                eprintln!("PDFium could not open PDF: {error}");
+                renderer = system_renderer();
+                None
+            }
+        }
+    } else { None };
+    if matches!(renderer, Renderer::Bundled | Renderer::Embedded) {
+        let mut fallback = None;
         for page in sorted {
             if is_cancelled() { return Err("cancelled".into()); }
             let image = tmp_path.join(format!("page-{page}.png"));
-            let reading = embedded_scan(&doc, (page - 1) as usize, &image)
-                .and_then(|()| run.read(&image, is_cancelled));
+            let index = (page - 1) as usize;
+            let reading = (|| {
+                if let Some(doc) = &doc {
+                    match doc.render(index) {
+                        Ok(bitmap) => {
+                            if is_cancelled() { return Err("cancelled".into()); }
+                            if run.mode == OcrMode::Rapid { return run.rapid_page(bitmap, is_cancelled); }
+                            bitmap.image.save(&image).map_err(|e| e.to_string())?;
+                            return run.read(&image, is_cancelled);
+                        }
+                        Err(error) => eprintln!("Bundled PDF renderer, page {page}: {error}"),
+                    }
+                }
+                let source = fallback.get_or_insert_with(|| pdf_oxide::PdfDocument::open(path).map_err(|e| e.to_string()));
+                embedded_scan(source.as_ref().map_err(Clone::clone)?, index, &image)?;
+                run.read(&image, is_cancelled)
+            })();
             let _ = std::fs::remove_file(&image);
             on_page(page, total_pages);
+            if is_cancelled() { return Err("cancelled".into()); }
             match reading {
                 Ok(reading) => output.record(page, reading),
                 Err(e) if e == "cancelled" => return Err(e),
                 Err(e) => {
-                    eprintln!("Embedded scan {page}: {e}");
+                    eprintln!("Local OCR page {page}: {e}");
                     output.failed_pages.push(page);
                 }
             }
@@ -699,7 +782,7 @@ fn ocr_specific_pages(
                 return Err("cancelled".to_string());
             }
             // One PDFKit page per process bounds the lifetime of native bitmaps.
-            let end = if tools.poppler { (start + OCR_PAGE_BATCH as u32 - 1).min(run_end) } else { start };
+            let end = if renderer == Renderer::Poppler { (start + OCR_PAGE_BATCH as u32 - 1).min(run_end) } else { start };
             let batch_dir = tmp_path.join(format!("batch-{start}"));
             std::fs::create_dir_all(&batch_dir)
                 .map_err(|e| format!("Failed to create OCR batch dir: {e}"))?;
@@ -715,7 +798,7 @@ fn ocr_specific_pages(
                 .arg(path)
                 .arg(batch_dir.join("page"));
             #[cfg(target_os = "macos")]
-            if !tools.poppler {
+            if renderer == Renderer::PDFKit {
                 render = apple_script(include_str!("../../scripts/pdf-page.js"));
                 render.arg(path).arg(start.to_string()).arg(batch_dir.join(format!("page-{start}.png")));
             }
@@ -764,11 +847,8 @@ fn ocr_specific_pages(
     Ok(output)
 }
 
-/// Fallback OCR for scanned PDFs using system CLI tools.
-///
-/// Prefer Poppler and Tesseract. macOS also has local PDFKit / Vision fallbacks.
-/// Renders pages in small batches to PNG, OCRs them, and deletes each batch so
-/// a long scanned PDF cannot fill the temp drive all at once.
+/// The text extractor could not open the PDF. Use an independent parser to
+/// count pages before rendering, keeping the same OCR limit on every platform.
 fn ocr_fallback(
     path: &Path,
     run: &OcrRun,
@@ -778,10 +858,27 @@ fn ocr_fallback(
     if is_cancelled() {
         return Err("cancelled".to_string());
     }
-    if !run.require()?.renderer { return Err(OCR_INSTALL_GUIDE.into()); }
+    let mut renderer = run.require()?.renderer;
+    if renderer == Renderer::Bundled {
+        match render::Document::open(path).and_then(|doc| doc.page_count()) {
+            Ok(total) => {
+                if !(1..=MAX_OCR_PAGES).contains(&total) {
+                    return Err(format!("OCR requires 1–{MAX_OCR_PAGES} pages."));
+                }
+                let targets: Vec<_> = (1..=total as u32).collect();
+                let images = ocr_specific_pages(path, run, &targets, total as u32, on_page, is_cancelled)?;
+                return Ok((total, images));
+            }
+            Err(error) => {
+                renderer = system_renderer();
+                if renderer == Renderer::Embedded { return Err(error); }
+            }
+        }
+    }
+    if renderer == Renderer::Embedded { return Err("Cannot open PDF for rendering.".into()); }
 
     #[cfg(target_os = "macos")]
-    if !run.require()?.poppler {
+    if renderer == Renderer::PDFKit {
         let result = apple_script(include_str!("../../scripts/pdf-page.js"))
             .arg(path).output().map_err(|e| e.to_string())?;
         let total = String::from_utf8_lossy(&result.stdout).trim().parse::<usize>()
@@ -961,20 +1058,138 @@ mod tests {
     use std::ffi::OsStr;
 
     #[test]
-    #[ignore = "Requires npm run fetch:ocr; run by each release platform"]
-    fn pinned_ocr_model_smoke() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ocr-bilingual.pdf");
-        let run = super::OcrRun::new(Some(super::OcrMode::Rapid));
-        // No Poppler, Tesseract, PDFKit or Vision: exercise only shipped files.
+    fn missing_rapid_models_do_not_silently_switch_engines() {
+        for languages in [None, Some("deu+eng")] {
+            let run = super::OcrRun::new(Some(super::OcrMode::Rapid));
+            assert!(run.status.set(super::OcrStatus {
+                rapid: false, renderer: super::Renderer::Bundled, tesseract: languages.is_some(),
+                vision: false, languages, data: None,
+            }).is_ok());
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ocr-bilingual.pdf");
+            let result = super::extract_text_with_coverage(&path, &run, &mut |_, _| unreachable!(), &|| false);
+            assert!(result.err().unwrap().contains("PP-OCRv6 models unavailable"));
+            assert!(run.engine.get().is_none());
+        }
+    }
+
+    fn bundled_only(run: &super::OcrRun) {
         assert!(run.status.set(super::OcrStatus {
-            rapid: super::rapid::available(), renderer: false, poppler: false,
+            rapid: super::rapid::available(), renderer: super::Renderer::Bundled,
             tesseract: false, vision: false, languages: None, data: None,
         }).is_ok());
+    }
+
+    #[test]
+    #[ignore = "Set TEACHERPRO_TEST_PDF to a local PDF; optional comma-separated TEACHERPRO_REVIEW_PAGES"]
+    fn local_pdf_replay() {
+        let path = std::path::PathBuf::from(std::env::var_os("TEACHERPRO_TEST_PDF").unwrap());
+        let original = super::super::scan::fingerprint(&path).unwrap();
+        if std::env::var_os("TEACHERPRO_RENDER_ALL").is_some() {
+            let timer = std::time::Instant::now();
+            let doc = super::render::Document::open(&path).unwrap();
+            let count = doc.page_count().unwrap();
+            assert!((1..=super::MAX_OCR_PAGES).contains(&count));
+            let mut pixels = 0u64;
+            let mut empty = Vec::new();
+            for index in 0..count {
+                let page = doc.render(index).unwrap().image;
+                pixels += u64::from(page.width()) * u64::from(page.height());
+                if page.as_raw().iter().all(|&v| v > 240) { empty.push(index + 1); }
+            }
+            eprintln!("Rendered {count} pages, {pixels} pixels in {:?}; nearly white: {empty:?}", timer.elapsed());
+            assert_eq!(original, super::super::scan::fingerprint(&path).unwrap());
+            return;
+        }
+        let run = super::OcrRun::new(None);
+        assert!(run.mode == super::OcrMode::Rapid);
+        if std::env::var_os("TEACHERPRO_TEST_BUNDLED").is_some() { bundled_only(&run); }
+        let mut targeted = Vec::new();
+        let result = super::extract_text_with_coverage(&path, &run, &mut |p, _| targeted.push(p), &|| false).unwrap();
+        eprintln!("{:?}; OCR targets: {targeted:?}", result.coverage);
+        let meta = super::super::FolderMeta { subject: "Test".into(), grade: "9".into(), topic: "Replay".into() };
+        let chunks = super::super::chunk::chunk_pages(&result.pages, &meta, "sample.pdf");
+        let pages: std::collections::BTreeSet<_> = chunks.iter().map(|c| c.page).collect();
+        let skipped: Vec<_> = (1..=result.coverage.physical_pages as u32).filter(|p| !pages.contains(p)).collect();
+        eprintln!("{} chunks on {} physical pages; pages without chunks: {skipped:?}", chunks.len(), pages.len());
+        assert!(!chunks.is_empty());
+        assert_eq!(result.coverage.ocr_failed_pages, 0);
+        let system = super::OcrRun::new(Some(super::OcrMode::System));
+        for number in std::env::var("TEACHERPRO_REVIEW_PAGES").unwrap_or_default().split(',').filter(|s| !s.is_empty()) {
+            let page = number.trim().parse().unwrap();
+            let proposal = super::review_pages(&path, &run, page, Some(page), &mut |_, _| {}, &|| false).unwrap().remove(0);
+            eprintln!("Page {page}: {} original chars, {} OCR chars, uncertain: {}", proposal.original.chars().count(), proposal.text.chars().count(), proposal.uncertain);
+            assert_eq!(proposal.page, page);
+            assert!(!proposal.text.trim().is_empty());
+            if std::env::var_os("TEACHERPRO_COMPARE_SYSTEM").is_some() {
+                let other = super::review_pages(&path, &system, page, Some(page), &mut |_, _| {}, &|| false).unwrap().remove(0);
+                // Diagnostic only: a PDF's text layer may itself have OCR errors.
+                // Count duplicates separately and avoid logging private text.
+                let words = |text: &str| {
+                    let mut counts = std::collections::HashMap::new();
+                    for word in text.to_lowercase().split(|c: char| !matches!(c, 'a'..='z' | 'ä' | 'ö' | 'ü' | 'ß')).filter(|s| !s.is_empty()) {
+                        *counts.entry(word.to_owned()).or_insert(0usize) += 1;
+                    }
+                    counts
+                };
+                let reference = words(&proposal.original);
+                for (label, text) in [("Rapid", &proposal.text), ("System", &other.text)] {
+                    let found = words(text);
+                    let matched: usize = reference.iter().map(|(word, n)| n.min(found.get(word).unwrap_or(&0))).sum();
+                    eprintln!("{label}: {matched}/{} word occurrences matched, {} total recognized", reference.values().sum::<usize>(), found.values().sum::<usize>());
+                }
+            }
+        }
+        assert_eq!(original, super::super::scan::fingerprint(&path).unwrap());
+    }
+
+    #[test]
+    #[ignore = "Requires npm run fetch:ocr; run by each release platform"]
+    fn pinned_ocr_model_smoke() {
+        let installed = std::env::var_os("TEACHERPRO_TEST_RESOURCES").map(std::path::PathBuf::from);
+        if let Some(root) = &installed {
+            super::set_tessdata_dir(root.join("tessdata"));
+            assert_eq!(super::render::directory().unwrap(), root.join("pdfium"));
+            assert_eq!(super::bundled_data(), Some(root.join("tessdata")));
+            assert_eq!(super::rapid::directory(), Some(root.join("rapidocr")));
+        }
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ocr-bilingual.pdf");
+        let bytes = std::fs::read(&path).unwrap();
+        let run = super::OcrRun::new(None);
+        assert!(run.mode == super::OcrMode::Rapid);
+        // No Poppler, Tesseract, PDFKit or Vision: exercise only shipped files.
+        bundled_only(&run);
+        let raster = super::render::Document::open(&path).unwrap().render(0).unwrap();
         let result = super::extract_text_with_coverage(&path, &run, &mut |_, _| {}, &|| false).unwrap();
         assert_eq!(result.coverage.digital_text_pages, 0);
         assert_eq!(result.coverage.ocr_text_pages, 1);
         let text = result.pages[0].text.split_whitespace().collect::<Vec<_>>().join(" ");
         assert_eq!(text, "Übung 4: Größe und Gewicht Compare height and weight.");
+        for (rotation, image) in [
+            (90, image::imageops::rotate90(&raster.image)),
+            (180, image::imageops::rotate180(&raster.image)),
+            (270, image::imageops::rotate270(&raster.image)),
+        ] {
+            let result = run.rapid_page(super::render::Raster { image, rotation }, &|| false).unwrap();
+            assert_eq!(result.text.split_whitespace().collect::<Vec<_>>().join(" "), text, "rotation {rotation}");
+        }
+        // Cancellation from the final progress callback must discard the result
+        // even when there is no next page to check the flag.
+        let cancelled = std::cell::Cell::new(false);
+        let result = super::extract_text_with_coverage(&path, &run,
+            &mut |_, _| cancelled.set(true), &|| cancelled.get());
+        assert_eq!(result.err().as_deref(), Some("cancelled"));
+        if installed.is_some() {
+            drop(run);
+            let rendered = super::OcrRun::new(Some(super::OcrMode::Rapid));
+            let mut status = super::ocr_status();
+            status.renderer = super::system_renderer();
+            assert!(status.renderer != super::Renderer::Embedded, "Expected Poppler or PDFKit in the release job");
+            assert!(rendered.status.set(status).is_ok());
+            let result = super::extract_text_with_coverage(&path, &rendered, &mut |_, _| {}, &|| false).unwrap();
+            assert_eq!(result.coverage.ocr_text_pages, 1);
+            assert_eq!(result.pages[0].text.split_whitespace().collect::<Vec<_>>().join(" "), text);
+        }
+        assert_eq!(std::fs::read(path).unwrap(), bytes);
     }
 
     fn edits(actual: &str, reference: &str) -> usize {
@@ -1025,20 +1240,27 @@ mod tests {
     #[test]
     #[ignore = "Run npm run verify:ocr to generate the bilingual scan fixture"]
     fn ocr_fixture_replay() {
+        let mut embed = std::env::var_os("TEACHERPRO_TEST_GRANITE").map(|dir| {
+            let mut embed = crate::ai::embeddings::replay_embedder(std::path::Path::new(&dir));
+            assert_eq!(embed(vec!["Größe und Gewicht".into()]).len(), 1);
+            embed
+        });
         let dir = std::path::PathBuf::from(std::env::var_os("TEACHERPRO_OCR_FIXTURE").unwrap());
         let path = dir.join("mixed.pdf");
         let bytes = std::fs::read(&path).unwrap();
         let expected: Vec<String> = serde_json::from_slice(&std::fs::read(dir.join("expected.json")).unwrap()).unwrap();
         let mode = match std::env::var("TEACHERPRO_TEST_OCR").as_deref() {
-            Ok("rapid") => super::OcrMode::Rapid,
-            Ok("system") => super::OcrMode::System,
-            _ => super::OcrMode::Auto,
+            Ok("rapid") => Some(super::OcrMode::Rapid),
+            Ok("system") => Some(super::OcrMode::System),
+            Ok("auto") => Some(super::OcrMode::Auto),
+            _ => None,
         };
-        let run = super::OcrRun::new(Some(mode));
-        if std::env::var_os("TEACHERPRO_TEST_EMBEDDED").is_some() {
+        let run = super::OcrRun::new(mode);
+        if std::env::var_os("TEACHERPRO_TEST_BUNDLED").is_some() {
+            bundled_only(&run);
+        } else if std::env::var_os("TEACHERPRO_TEST_EMBEDDED").is_some() {
             let mut status = super::ocr_status();
-            status.renderer = false;
-            status.poppler = false;
+            status.renderer = super::Renderer::Embedded;
             status.tesseract = false;
             status.vision = false;
             status.languages = None;
@@ -1046,6 +1268,15 @@ mod tests {
         }
         let result = super::extract_text_with_coverage(&path, &run, &mut |_, _| {}, &|| false).unwrap();
         eprintln!("{:?}", result.coverage);
+        if let Some(embed) = &mut embed {
+            let meta = super::super::FolderMeta { subject: "History".into(), grade: "9".into(), topic: "Europe".into() };
+            let chunks = super::super::chunk::chunk_pages(&result.pages, &meta, "mixed.pdf");
+            let vectors = embed(chunks.iter().map(|c| c.text.clone()).collect());
+            let rows = super::super::index_rows(chunks, vectors).unwrap();
+            assert!(!rows.is_empty());
+            assert!(rows.iter().all(|r| !r.3.is_empty() && r.3.iter().all(|v| v.is_finite())));
+            eprintln!("Granite: {} chunks, {} dimensions", rows.len(), rows[0].3.len());
+        }
         assert_eq!(result.pages.len(), 4);
         assert_eq!(result.pages[0].text, "Größe und Überprüfung: keep this existing digital layer.");
         assert_eq!(result.coverage.ocr_text_pages, 2);

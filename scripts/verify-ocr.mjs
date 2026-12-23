@@ -61,7 +61,8 @@ try {
   }
   writeFileSync(join(dir, "mixed.pdf"), Buffer.from(mixed.output("arraybuffer")));
   writeFileSync(join(dir, "expected.json"), JSON.stringify([columns.join(" ") + " Page 2", rows.join(" ")]));
-  execFileSync("cargo", ["test", "--locked", "--lib", ...(compare ? ["--release"] : []), "--manifest-path", "src-tauri/Cargo.toml", compare ? "ocr_engine_comparison" : "ocr_fixture_replay", "--", "--ignored", "--nocapture"], {
+  const release = compare || process.env.TEACHERPRO_TEST_GRANITE;
+  execFileSync("cargo", ["test", "--locked", "--lib", ...(release ? ["--release"] : []), "--manifest-path", "src-tauri/Cargo.toml", compare ? "ocr_engine_comparison" : "ocr_fixture_replay", "--", "--ignored", "--nocapture"], {
     env: { ...process.env, TEACHERPRO_OCR_FIXTURE: dir }, stdio: "inherit",
   });
 } finally {

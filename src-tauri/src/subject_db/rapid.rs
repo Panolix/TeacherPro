@@ -1,6 +1,6 @@
 //! Native inference for RapidAI's PP-OCRv6 small detector and medium
 //! multilingual CTC recognizer. All platforms use the same weights and decoder.
-use super::layout::{read_regions, Reading, Region};
+use super::layout::{read_page, Reading, Region};
 use image::RgbImage;
 use ort::{session::Session, value::Tensor};
 use sha2::{Digest, Sha256};
@@ -17,7 +17,7 @@ fn manifest() -> [Model; 2] {
         .expect("bundled OCR manifest")
 }
 
-fn directory() -> Option<PathBuf> {
+pub(super) fn directory() -> Option<PathBuf> {
     let models = manifest();
     let installed = |p: &PathBuf| models.iter().all(|m| p.join(&m.file).is_file());
     let packaged = super::TESSDATA
@@ -182,7 +182,7 @@ impl Engine {
         // Include discarded regions in the page score so a few good lines
         // cannot mask a page of uncertain readings.
         Ok(Reading {
-            text: read_regions(regions),
+            text: read_page(image, regions, tilt),
             confidence: region_scores / boxes.len().max(1) as f32,
         })
     }

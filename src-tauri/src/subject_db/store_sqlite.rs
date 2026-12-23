@@ -971,6 +971,9 @@ mod tests {
         replace_document(&conn, "History", "9", "Rome", "a.pdf", &[row("Original", 1), row("Typo", 2)], "abc").unwrap();
         let lookup = |q: &str| fts_search_precise(&conn, "History", None, None, None, q, 5).unwrap();
         let id = lookup("Original")[0].row.chunk_id;
+        let original_vector = || conn.query_row("SELECT vec FROM vecs WHERE chunk_id=?1", [id],
+            |r| r.get::<_, Vec<u8>>(0)).unwrap();
+        let before = original_vector();
         let edit = [row("Überprüfung", 2)];
         assert!(replace_reviewed_pages(&conn, &meta, "a.pdf", "stale", &edit).is_err());
         assert_eq!(lookup("Typo").len(), 1);
@@ -978,6 +981,7 @@ mod tests {
         assert!(lookup("Typo").is_empty());
         assert_eq!(lookup("Überprüfung")[0].row.page, 2);
         assert_eq!(lookup("Original")[0].row.chunk_id, id);
+        assert_eq!(original_vector(), before);
         assert_eq!(dense_search(&conn, "History", None, None, None, &[1.0, 0.0], 5).unwrap().len(), 2);
     }
 

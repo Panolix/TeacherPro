@@ -469,7 +469,14 @@ pub fn ensure_embedder_for(app: &tauri::AppHandle, embedder_id: &str) -> Result<
     }
 
     let dir = emb_models_dir(app)?.join(spec.subdir);
-    if !all_assets_present(spec, &dir) {
+    let loaded = load_embedder(spec, &dir)?;
+    *lock_unpoisoned(embed_model_static()) = Some(loaded);
+    cleanup_legacy_files(app);
+    Ok(())
+}
+
+fn load_embedder(spec: &EmbedderSpec, dir: &Path) -> Result<LoadedEmbedder, String> {
+    if !all_assets_present(spec, dir) {
         return Err(format!(
             "The knowledge-base embedding model \"{}\" is not downloaded. Download it under Settings → AI → Knowledge-base models.",
             spec.name
@@ -530,9 +537,18 @@ pub fn ensure_embedder_for(app: &tauri::AppHandle, embedder_id: &str) -> Result<
         }
     };
 
-    *lock_unpoisoned(embed_model_static()) = Some(loaded);
-    cleanup_legacy_files(app);
-    Ok(())
+    Ok(loaded)
+}
+
+// Keep a real session resident across the OCR replay without app state,
+// downloads, cache changes or legacy-file cleanup in the supplied directory.
+#[cfg(test)]
+pub(crate) fn replay_embedder(dir: &Path) -> impl FnMut(Vec<String>) -> Vec<Vec<f32>> {
+    let spec = find_embedder(DEFAULT_EMBEDDER_ID).unwrap();
+    let LoadedEmbedder::Onnx { mut model, .. } = load_embedder(spec, dir).unwrap() else {
+        panic!("OCR replay requires the Granite ONNX embedder");
+    };
+    move |texts| model.embed(texts, Some(32)).unwrap()
 }
 
 fn embed_loaded(

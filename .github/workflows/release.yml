@@ -133,6 +133,8 @@ jobs:
         run: npm run fetch:engines
       - name: Fetch and verify bilingual OCR models
         run: npm run fetch:ocr
+      - name: Fetch pinned PDFium renderer and licenses
+        run: npm run fetch:pdfium
       - name: Compile native Preview print script
         if: matrix.platform == 'macos-latest'
         run: osacompile -o "$RUNNER_TEMP/teacherpro-print.scpt" src-tauri/scripts/print-preview.applescript
@@ -193,9 +195,21 @@ jobs:
           if [ ${#dmgs[@]} -eq 0 ]; then echo "No DMG found"; exit 1; fi
           dmg="${dmgs[0]}"
           bash src-tauri/scripts/fix-dmg-volume-icon.sh "$dmg"
+          mount="$(mktemp -d "$RUNNER_TEMP/teacherpro-mount.XXXXXX")"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          node scripts/verify-installed-ocr.mjs "$mount/TeacherPro.app/Contents/Resources/resources"
+          hdiutil detach "$mount"
+          trap - EXIT
           out="TeacherPro-${VERSION}-macos-arm64.dmg"
           cp "$dmg" "$out"
           gh release upload "$TAG" "$out" --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Verify installed Debian OCR resources with and without Poppler
+        if: matrix.platform == 'ubuntu-24.04'
+        run: |
+          sudo apt-get install -y poppler-utils ./src-tauri/target/release/bundle/deb/*.deb
+          node scripts/verify-installed-ocr.mjs /usr/lib/TeacherPro/resources
 
       - name: Upload standardized Linux package
         if: matrix.platform == 'ubuntu-24.04'
@@ -234,6 +248,18 @@ jobs:
           VERSION: ${{ needs.create-release.outputs.version }}
         run: |
           powershell -ExecutionPolicy Bypass -File scripts/build-windows-installer.ps1 -Version $env:VERSION -SkipBuild
+
+      - name: Verify installed Windows OCR resources with and without Poppler
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          choco install poppler -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Poppler installation failed' }
+          $setup = Get-Item release-assets/TeacherPro-*-windows-x64-setup.exe
+          $dest = Join-Path $env:RUNNER_TEMP 'TeacherPro smoke'
+          $proc = Start-Process $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "`"/DIR=$dest`"" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "TeacherPro installation failed: $($proc.ExitCode)" }
+          node scripts/verify-installed-ocr.mjs (Join-Path $dest 'resources')
 
       - name: Publish standardized Windows installer
         if: matrix.platform == 'windows-latest'

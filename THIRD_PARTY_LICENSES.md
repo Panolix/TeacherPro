@@ -67,6 +67,17 @@ is MIT-licensed; `onnxruntime-LICENSE` and `onnxruntime-ThirdPartyNotices.txt`
 are included alongside the component licenses. The Rust wrappers are listed in
 `THIRD_PARTY_NOTICES.txt`.
 
+### PDFium
+
+TeacherPro ships [PDFium](https://pdfium.googlesource.com/pdfium/) build
+8216 (BSD-style license) through the `pdfium-render` Rust bindings. The
+unmodified native library and accompanying `BUILD_LICENSES` notices come from
+the [pypdfium2 5.16.0 distributions](https://pypi.org/project/pypdfium2/5.16.0/).
+The application does not require or ship the Python package. Build inputs and
+SHA-256 digests for both archives and extracted binaries are recorded in
+`src-tauri/resources/pdfium/builds.json`. The full upstream license collection
+is included as `resources/pdfium/LICENSES.txt`.
+
 ### OCR language data and optional system tools
 
 `resources/tessdata/` contains unmodified `deu.traineddata` and `eng.traineddata`

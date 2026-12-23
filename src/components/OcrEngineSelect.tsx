@@ -2,8 +2,7 @@ import { useTranslation } from "../i18n/useTranslation";
 
 export type OcrMode = "auto" | "rapid" | "system";
 export interface OcrStatus {
-  renderer: boolean;
-  poppler: boolean;
+  renderer: "Poppler" | "PDFKit" | "Bundled" | "Embedded";
   tesseract: boolean;
   vision: boolean;
   rapid: boolean;
