@@ -176,6 +176,7 @@ pub fn run() {
             confirm_close_window,
             cancel_close_window,
             subject_db::subject_db_list,
+            subject_db::subject_db_ocr_status,
             subject_db::subject_db_scan_import,
             subject_db::subject_db_reset_preview,
             subject_db::subject_db_add_pdfs,

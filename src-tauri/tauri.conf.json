@@ -52,6 +52,7 @@
     "licenseFile": "../LICENSE",
     "resources": {
       "resources/engines/": "resources/engines/",
+      "resources/tessdata/": "resources/tessdata/",
       "../LICENSE": "resources/licenses/LICENSE",
       "../NOTICE": "resources/licenses/NOTICE",
       "../COMMERCIAL.md": "resources/licenses/COMMERCIAL.md",

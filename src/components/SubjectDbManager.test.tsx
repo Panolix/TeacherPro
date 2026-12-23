@@ -21,6 +21,7 @@ it("stops on failed or declined previews and only sends explicitly approved book
     .mockResolvedValue({ needsReset: true, loreBooks: books });
   mocks.ask.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   mocks.invoke.mockImplementation(async (command) => {
+    if (command === "subject_db_ocr_status") return { renderer: false, tesseract: true, languages: "deu+eng" };
     if (command === "subject_db_reset_preview") return preview();
     if (command === "subject_db_scan_import") return { total_chunks: 0, processed_files: 0, errors: [],
       coverage: [["History/A.pdf", { physical_pages: 12, digital_text_pages: 8, extraction_failed_pages: 1, ocr_text_pages: 3, ocr_failed_pages: 1, no_text_pages: 0 }]] };
@@ -29,6 +30,7 @@ it("stops on failed or declined previews and only sends explicitly approved book
   try {
     useAppStore.setState({ vaultPath: "/vault", language: "en" });
     await act(async () => root.render(<SubjectDbManager />));
+    expect(container.textContent).toContain("Optional OCR unavailable: Poppler");
     const scan = () => act(async () => {
       const button = Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("Scan"));
       expect(button).toBeDefined();

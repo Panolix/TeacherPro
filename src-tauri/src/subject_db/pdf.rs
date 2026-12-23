@@ -1,4 +1,75 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::OnceLock;
+
+static TESSDATA: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn set_tessdata_dir(path: PathBuf) {
+    let _ = TESSDATA.set(path);
+}
+
+fn bundled_data() -> Option<PathBuf> {
+    let valid = |path: &PathBuf| path.join("deu.traineddata").is_file() && path.join("eng.traineddata").is_file();
+    if let Some(dir) = TESSDATA.get().filter(|dir| valid(dir)) {
+        return Some(dir.clone());
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = option_env!("CARGO_MANIFEST_DIR") {
+        return Some(Path::new(dir).join("resources/tessdata")).filter(valid);
+    }
+    None
+}
+
+fn tool(name: &str) -> Command {
+    // Desktop launchers often omit the Homebrew prefix from PATH.
+    #[cfg(target_os = "macos")]
+    if !std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|p| p.join(name).is_file())) {
+        for root in ["/opt/homebrew/bin", "/usr/local/bin"] {
+            let candidate = Path::new(root).join(name);
+            if candidate.is_file() { return crate::command_for(candidate); }
+        }
+    }
+    #[cfg(windows)]
+    if name == "tesseract" {
+        if let Some(dir) = std::env::var_os("ProgramFiles") {
+            let candidate = Path::new(&dir).join("Tesseract-OCR/tesseract.exe");
+            if candidate.is_file() { return crate::command_for(candidate); }
+        }
+    }
+    crate::command_for(name)
+}
+
+#[derive(serde::Serialize)]
+pub struct OcrStatus {
+    pub renderer: bool,
+    pub tesseract: bool,
+    pub languages: Option<&'static str>,
+    #[serde(skip)]
+    data: Option<PathBuf>,
+}
+
+pub fn ocr_status() -> OcrStatus {
+    let renderer = tool("pdftoppm").arg("-v").output().is_ok_and(|out| out.status.success());
+    let installed = tool("tesseract").arg("--list-langs").output();
+    let tesseract = installed.is_ok();
+    let mut languages = installed.ok().filter(|out| out.status.success()).and_then(|out| {
+        choose_tesseract_language(&format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    });
+    // Preserve an existing bilingual installation (including custom models).
+    let data = if tesseract && languages != Some("deu+eng") { bundled_data() } else { None };
+    if data.is_some() { languages = Some("deu+eng"); }
+    OcrStatus { renderer, tesseract, languages, data }
+}
+
+impl OcrStatus {
+    fn require() -> Result<Self, String> {
+        let status = ocr_status();
+        if !status.renderer || !status.tesseract || status.languages.is_none() {
+            return Err(format!("OCR tools or languages unavailable. {OCR_INSTALL_GUIDE}"));
+        }
+        Ok(status)
+    }
+}
 
 /// Text content of a single page.
 #[derive(Debug, Clone)]
@@ -329,7 +400,7 @@ struct OcrImagesResult {
 /// OCR rendered PNGs in `batch_dir` with Tesseract, sorted by page number.
 fn ocr_rendered_images(
     batch_dir: &Path,
-    language: &str,
+    tools: &OcrStatus,
     first_page_hint: u32,
     last_page: u32,
     total_pages: u32,
@@ -367,11 +438,13 @@ fn ocr_rendered_images(
         };
         if !missing.remove(&page_num) { continue; }
 
-        let ocr_output = match crate::command_for("tesseract")
+        let mut command = tool("tesseract");
+        if let Some(data) = &tools.data { command.env("TESSDATA_PREFIX", data); }
+        let ocr_output = match command
             .arg(&img_path)
             .arg("stdout")
             .arg("-l")
-            .arg(language) // German first when available, English fallback
+            .arg(tools.languages.unwrap_or("deu+eng"))
             .arg("--psm")
             .arg("6") // Assume uniform text block
             .output()
@@ -424,10 +497,7 @@ fn ocr_specific_pages(
     if is_cancelled() {
         return Err("cancelled".to_string());
     }
-    if !command_exists("pdftoppm") || !command_exists("tesseract") {
-        return Err(format!("OCR tools not found. {OCR_INSTALL_GUIDE}"));
-    }
-    let language = tesseract_language_arg();
+    let tools = OcrStatus::require()?;
     let mut sorted = page_numbers.to_vec();
     sorted.sort_unstable();
     sorted.dedup();
@@ -453,7 +523,7 @@ fn ocr_specific_pages(
             let batch_dir = tmp_path.join(format!("batch-{start}"));
             std::fs::create_dir_all(&batch_dir)
                 .map_err(|e| format!("Failed to create OCR batch dir: {e}"))?;
-            let render_output = crate::command_for("pdftoppm")
+            let render_output = tool("pdftoppm")
                 .arg("-png")
                 .arg("-r")
                 .arg("300")
@@ -481,7 +551,7 @@ fn ocr_specific_pages(
             }
             let batch = ocr_rendered_images(
                 &batch_dir,
-                &language,
+                &tools,
                 start,
                 end,
                 total_pages,
@@ -521,17 +591,10 @@ fn ocr_fallback(
     if is_cancelled() {
         return Err("cancelled".to_string());
     }
-    // Check if required tools are available
-    if !command_exists("pdftoppm") || !command_exists("tesseract") {
-        return Err(format!("OCR tools not found. {OCR_INSTALL_GUIDE}"));
-    }
-
-    // Pick a language pack that is actually installed. The old hardcoded
-    // `-l deu+eng` made every page fail on the common English-only installs.
-    let language = tesseract_language_arg();
+    let tools = OcrStatus::require()?;
 
     let mut known_pages: Option<usize> = None;
-    if let Ok(info) = crate::command_for("pdfinfo").arg(path).output() {
+    if let Ok(info) = tool("pdfinfo").arg(path).output() {
         if info.status.success() {
             let info_text = String::from_utf8_lossy(&info.stdout);
             if let Some(pages) = parse_pdfinfo_pages(&info_text) {
@@ -563,7 +626,7 @@ fn ocr_fallback(
             let batch_dir = tmp_path.join(format!("batch-{start}"));
             std::fs::create_dir_all(&batch_dir)
                 .map_err(|e| format!("Failed to create OCR batch dir: {e}"))?;
-            let render_output = crate::command_for("pdftoppm")
+            let render_output = tool("pdftoppm")
                 .arg("-png")
                 .arg("-r")
                 .arg("300")
@@ -584,7 +647,7 @@ fn ocr_fallback(
             }
             let batch = ocr_rendered_images(
                 &batch_dir,
-                &language,
+                &tools,
                 start as u32,
                 end as u32,
                 total_u32,
@@ -603,7 +666,7 @@ fn ocr_fallback(
     if is_cancelled() {
         return Err("cancelled".to_string());
     }
-    let render_output = crate::command_for("pdftoppm")
+    let render_output = tool("pdftoppm")
         .arg("-png")
         .arg("-r")
         .arg("300") // 300 DPI for good OCR
@@ -638,7 +701,7 @@ fn ocr_fallback(
     }
     let images = ocr_rendered_images(
         tmp_path,
-        &language,
+        &tools,
         1,
         image_count as u32,
         image_count as u32,
@@ -670,26 +733,6 @@ fn choose_tesseract_language(list_output: &str) -> Option<&'static str> {
     }
 }
 
-/// Query Tesseract once per OCR run. If the query fails (older build,
-/// unusual output), keep the historical `deu+eng` default so behaviour does
-/// not regress on installations where the list is unavailable.
-fn tesseract_language_arg() -> String {
-    let output = match crate::command_for("tesseract").arg("--list-langs").output() {
-        Ok(output) if output.status.success() => output,
-        _ => return "deu+eng".to_string(),
-    };
-
-    // Depending on the Tesseract build/version the list is printed to stdout
-    // or stderr, so inspect both.
-    let mut languages = String::from_utf8_lossy(&output.stdout).into_owned();
-    languages.push('\n');
-    languages.push_str(&String::from_utf8_lossy(&output.stderr));
-
-    choose_tesseract_language(&languages)
-        .unwrap_or("eng")
-        .to_string()
-}
-
 fn parse_pdfinfo_pages(output: &str) -> Option<usize> {
     output.lines().find_map(|line| {
         line.strip_prefix("Pages:")
@@ -705,14 +748,6 @@ fn page_number_from_filename(name: &std::ffi::OsStr) -> u32 {
         .and_then(|s| s.split('.').next())
         .and_then(|s| s.parse::<u32>().ok())
         .unwrap_or(0)
-}
-
-fn command_exists(cmd: &str) -> bool {
-    crate::command_for(if cfg!(windows) { "where" } else { "which" })
-        .arg(cmd)
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
 }
 
 #[cfg(test)]

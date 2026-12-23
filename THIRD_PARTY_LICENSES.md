@@ -49,6 +49,20 @@ bundled in this repository or in the installers.
 
 ## Engines & Libraries
 
+### OCR language data and optional system tools
+
+`resources/tessdata/` contains unmodified `deu.traineddata` and `eng.traineddata`
+from [Tesseract tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd),
+licensed under Apache-2.0. The upstream `LICENSE` accompanies the files.
+SHA-256 for this revision:
+
+- `deu.traineddata`: `19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d`
+- `eng.traineddata`: `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2`
+
+TeacherPro invokes separately installed [Tesseract](https://github.com/tesseract-ocr/tesseract)
+and [Poppler](https://poppler.freedesktop.org/) utilities for OCR. Their executables
+and native dependencies are not distributed in the installers.
+
 ### llama.cpp / llama-server
 - License: MIT — <https://github.com/ggml-org/llama.cpp/blob/master/LICENSE>
 - Pinned build: `b13368` in `scripts/engine-config.json`.

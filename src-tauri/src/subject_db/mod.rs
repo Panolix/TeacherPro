@@ -784,7 +784,16 @@ async fn process_and_embed_pdf(
 static APP_HANDLE: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
 
 pub fn init_subject_db(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    if let Ok(dir) = app.path().resource_dir() {
+        pdf::set_tessdata_dir(dir.join("resources/tessdata"));
+    }
     let _ = APP_HANDLE.set(app.clone());
+}
+
+#[tauri::command]
+pub async fn subject_db_ocr_status() -> Result<pdf::OcrStatus, String> {
+    crate::ai::client::run_blocking(|| Ok(pdf::ocr_status())).await
 }
 
 // ── subject_db_add_pdfs ──────────────────────────────────────

@@ -90,6 +90,14 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   const [importing, setImporting] = useState<"scan" | "lore" | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [recheckPdfs, setRecheckPdfs] = useState(false);
+  const [ocr, setOcr] = useState<{ renderer: boolean; tesseract: boolean; languages: string | null } | null>(null);
+  useEffect(() => {
+    let disposed = false;
+    void invoke<NonNullable<typeof ocr>>("subject_db_ocr_status").then((status) => {
+      if (!disposed) setOcr(status);
+    }).catch(() => { /* OCR is optional; digital PDF imports remain available. */ });
+    return () => { disposed = true; };
+  }, []);
   const incomplete = importResult?.coverage?.filter(([, report]) => report.ocr_failed_pages > 0) ?? [];
   const [error, setError] = useState<string | null>(null);
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
@@ -557,6 +565,16 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         </div>
       )}
 
+      {ocr && (
+        <details className="mb-2 text-[12px] text-[var(--tp-t-2)]">
+          <summary className="cursor-pointer">
+            {ocr.renderer && ocr.tesseract && ocr.languages
+              ? t("subjectDb.ocrReady", { languages: ocr.languages })
+              : t("subjectDb.ocrMissing", { tools: [!ocr.renderer && "Poppler", !ocr.tesseract && "Tesseract", ocr.tesseract && !ocr.languages && "deu/eng"].filter(Boolean).join(", ") })}
+          </summary>
+          <p className="mt-1 whitespace-pre-line">{t("subjectDb.ocrSetup")}</p>
+        </details>
+      )}
       <label className="mb-3 flex items-center gap-2 text-[12px] text-[var(--tp-t-2)]">
         <input type="checkbox" checked={recheckPdfs} disabled={importing !== null}
           onChange={(e) => setRecheckPdfs(e.target.checked)} />
