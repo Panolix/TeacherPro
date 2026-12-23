@@ -516,6 +516,7 @@ pub async fn subject_db_scan_import(
     vault_path: String,
     confirmed_lore_books: Vec<store_sqlite::VirtualDocumentRef>,
     recheck_pdfs: Option<bool>,
+    ocr_mode: Option<pdf::OcrMode>,
 ) -> Result<ImportResult, String> {
     let _write_guard = WRITE_LOCK.lock().await;
     SCAN_CANCEL.store(false, Ordering::Relaxed);
@@ -561,6 +562,7 @@ pub async fn subject_db_scan_import(
     let mut errors: Vec<String> = Vec::new();
     let mut cancelled = false;
     let mut coverage = Vec::new();
+    let ocr = std::sync::Arc::new(pdf::OcrRun::new(ocr_mode));
 
     for doc in documents {
         if scan_cancelled() {
@@ -572,7 +574,7 @@ pub async fn subject_db_scan_import(
             "subject": &doc.meta.subject, "grade": &doc.meta.grade, "topic": &doc.meta.topic,
         }));
         match process_and_embed_pdf(
-            &doc.path, &doc.filename, &doc.meta, &vault_path, &embedder_id,
+            &doc, ocr.clone(), &vault_path, &embedder_id,
             recheck_pdfs.unwrap_or(false), &mut coverage,
         ).await {
             Ok(Some(count)) => {
@@ -603,9 +605,8 @@ pub async fn subject_db_scan_import(
 
 /// Extract text → chunk → embed a single PDF file (fastembed in-process).
 async fn process_and_embed_pdf(
-    path: &Path,
-    filename: &str,
-    meta: &FolderMeta,
+    doc: &scan::PdfDocument,
+    ocr: std::sync::Arc<pdf::OcrRun>,
     vault_path: &str,
     embedder_id: &str,
     recheck: bool,
@@ -614,7 +615,9 @@ async fn process_and_embed_pdf(
     if scan_cancelled() {
         return Err("cancelled".to_string());
     }
-    let path = checked_db_target(vault_path, path)?;
+    let filename = doc.filename.as_str();
+    let meta = &doc.meta;
+    let path = checked_db_target(vault_path, &doc.path)?;
     let file_for_hash = path.clone();
     let fingerprint = crate::ai::client::run_blocking(move || scan::fingerprint(&file_for_hash)).await?;
     if scan_cancelled() {
@@ -641,6 +644,7 @@ async fn process_and_embed_pdf(
     let extraction = crate::ai::client::run_blocking(move || {
         pdf::extract_text_with_coverage(
             &file_for_extract,
+            &ocr,
             &mut |page, total_pages| {
                 if let Some(app) = APP_HANDLE.get() {
                     let _ = app.emit("subject-db-progress", serde_json::json!({

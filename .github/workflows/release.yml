@@ -131,6 +131,8 @@ jobs:
 
       - name: Fetch bundled llama-server engine
         run: npm run fetch:engines
+      - name: Fetch and verify bilingual OCR models
+        run: npm run fetch:ocr
       - name: Compile native Preview print script
         if: matrix.platform == 'macos-latest'
         run: osacompile -o "$RUNNER_TEMP/teacherpro-print.scpt" src-tauri/scripts/print-preview.applescript
@@ -153,6 +155,9 @@ jobs:
         run: npm test
       - name: Rust unit tests
         run: cargo test --locked
+        working-directory: src-tauri
+      - name: Verify pinned PP-OCRv6 models on an image-only PDF
+        run: cargo test --locked --lib pinned_ocr_model_smoke -- --ignored
         working-directory: src-tauri
       - name: Rust clippy
         run: cargo clippy --locked --all-targets -- -D warnings

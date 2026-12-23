@@ -57,13 +57,14 @@ impl Source {
 #[tauri::command]
 pub async fn subject_db_ocr_preview(
     app: tauri::AppHandle, vault_path: String, source: Source, first: u32, last: Option<u32>,
+    ocr_mode: Option<pdf::OcrMode>,
 ) -> Result<Preview, String> {
     let _guard = WRITE_LOCK.lock().await;
     SCAN_CANCEL.store(false, Ordering::Relaxed);
     run_blocking(move || {
         let vault = crate::validated_vault_path(&vault_path)?.to_string_lossy().into_owned();
         let (path, _, fingerprint) = source.resolve(&vault)?;
-        let pages = pdf::review_pages(&path, first, last, &mut |page, total| {
+        let pages = pdf::review_pages(&path, &pdf::OcrRun::new(ocr_mode), first, last, &mut |page, total| {
             let _ = app.emit("subject-db-progress", serde_json::json!({
                 "phase": "ocr", "filename": source.filename, "page": page, "totalPages": total,
             }));

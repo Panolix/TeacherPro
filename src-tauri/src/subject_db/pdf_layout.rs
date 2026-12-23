@@ -6,6 +6,37 @@ pub(super) struct Reading {
     pub confidence: f32,
 }
 
+pub(super) struct Region {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub text: String,
+}
+
+/// Recognition batches are grouped by width, so restore visual rows before
+/// applying the same column and table rules used by Tesseract and Vision.
+pub(super) fn read_regions(mut regions: Vec<Region>) -> String {
+    regions.sort_by_key(|r| r.y + r.height / 2);
+    let mut lines = Vec::new();
+    let mut rest = regions.as_mut_slice();
+    while let Some(first) = rest.first() {
+        let center = first.y + first.height / 2;
+        let n = rest.iter().take_while(|r| {
+            r.y + r.height / 2 - center <= first.height.min(r.height) / 2
+        }).count();
+        let (row, next) = rest.split_at_mut(n);
+        row.sort_by_key(|r| r.x);
+        let mut line = Line { top: row[0].y, ..Line::default() };
+        for r in row {
+            line.push(r.x, r.width, r.height, &r.text);
+        }
+        lines.push(line);
+        rest = next;
+    }
+    arrange(&lines)
+}
+
 #[derive(Default)]
 struct Line {
     // Left edge, right edge, text. Large visual gaps separate cells.
@@ -135,6 +166,17 @@ pub(super) fn suspicious(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recognition_batches_reassemble_as_rows_instead_of_width_order() {
+        let region = |x, y, s: &str| Region {
+            x, y, width: 42, height: 12, text: s.into(),
+        };
+        let result = read_regions(vec![region(120, 60, "Paris"), region(0, 40, "Italien"),
+            region(120, 21, "Stadt"), region(0, 20, "Land"), region(0, 61, "Frankreich"),
+            region(120, 42, "Rom")]);
+        assert_eq!(result, "Land\tStadt\nItalien\tRom\nFrankreich\tParis");
+    }
 
     #[test]
     fn separates_prose_columns_and_keeps_an_uneven_tail() {
