@@ -21,6 +21,18 @@ const TIME_SUGGESTIONS = [
   "60 min",
 ];
 
+const SLASH_QUERY_PATTERN = /(?:^|\s)\/([\p{L}\p{M}\p{N}_-]*)$/u;
+
+function normalizeSlashText(value: string): string {
+  return value.normalize("NFC").toLowerCase();
+}
+
+/** Extract an in-progress `/query` at the end of text, accepting German letters and combining marks. */
+export function extractSlashQuery(textBefore: string): string | null {
+  const match = textBefore.match(SLASH_QUERY_PATTERN);
+  return match ? (match[1] ?? "") : null;
+}
+
 /** Clamp the slash popover coordinates inside the current viewport. */
 export function clampSlashMenuPosition(
   left: number,
@@ -42,10 +54,12 @@ export function getSlashSuggestionsForType(
   requiredType: SlashMenuState["requiredType"] | string,
   query: string,
 ): MethodBankItem[] {
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = normalizeSlashText(query.trim());
   if (requiredType === "time") {
     const filtered = normalizedQuery
-      ? TIME_SUGGESTIONS.filter((time) => time.includes(normalizedQuery))
+      ? TIME_SUGGESTIONS.filter((time) =>
+          normalizeSlashText(time).includes(normalizedQuery),
+        )
       : TIME_SUGGESTIONS;
     return filtered.slice(0, 12).map((time) => ({
       id: `time-${time.replace(/\s/g, "")}`,
@@ -57,21 +71,44 @@ export function getSlashSuggestionsForType(
     }));
   }
 
-  return methodBankItems
-    .filter((entry) => {
-      if (entry.type !== requiredType) {
-        return false;
-      }
-      if (!normalizedQuery) {
-        return true;
-      }
-      return (
-        entry.title.toLowerCase().includes(normalizedQuery) ||
-        entry.summary.toLowerCase().includes(normalizedQuery) ||
-        entry.description.toLowerCase().includes(normalizedQuery)
-      );
-    })
-    .slice(0, 30);
+  const candidates: Array<{
+    entry: MethodBankItem;
+    rank: number;
+    originalIndex: number;
+  }> = [];
+  methodBankItems.forEach((entry, originalIndex) => {
+    if (entry.type !== requiredType) {
+      return;
+    }
+    if (!normalizedQuery) {
+      candidates.push({ entry, rank: 0, originalIndex });
+      return;
+    }
+    const title = normalizeSlashText(entry.title);
+    const summary = normalizeSlashText(entry.summary);
+    const description = normalizeSlashText(entry.description);
+    let rank: number;
+    if (title === normalizedQuery) {
+      rank = 0;
+    } else if (title.startsWith(normalizedQuery)) {
+      rank = 1;
+    } else if (title.includes(normalizedQuery)) {
+      rank = 2;
+    } else if (
+      summary.includes(normalizedQuery) ||
+      description.includes(normalizedQuery)
+    ) {
+      rank = 3;
+    } else {
+      return;
+    }
+    candidates.push({ entry, rank, originalIndex });
+  });
+
+  return candidates
+    .sort((a, b) => a.rank - b.rank || a.originalIndex - b.originalIndex)
+    .slice(0, 30)
+    .map(({ entry }) => entry);
 }
 
 interface LessonCellContext {

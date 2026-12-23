@@ -8,6 +8,7 @@ import type { MethodBankItem, MethodBankType, MethodDropPayload } from "../../ut
 import { getMethodDropPayload, parseMethodBankSeed } from "../../utils/methodBank";
 import {
   clampSlashMenuPosition,
+  extractSlashQuery,
   getSelectionMethodColumnType,
   getSlashSuggestionsForType,
   isSelectionInLessonTableBody,
@@ -145,13 +146,13 @@ export function useEditorMethodAndDrop({
     }
 
     const textBefore = parent.textBetween(0, $from.parentOffset, undefined, " ");
-    const match = textBefore.match(/(?:^|\s)\/([\w-]*)$/);
-    if (!match) {
+    const extractedQuery = extractSlashQuery(textBefore);
+    if (extractedQuery === null) {
       setSlashMenu(null);
       return;
     }
 
-    const query = match[1] || "";
+    const query = extractedQuery;
     const slashFrom = from - query.length - 1;
     const slashTo = from;
     let coords: { left: number; bottom: number };
