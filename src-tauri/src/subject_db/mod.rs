@@ -319,7 +319,7 @@ fn subject_db_list_sync(vault_path: &str) -> Result<Vec<SubjectDbInfo>, String> 
     let mut topic_counts: HashMap<(String, String, String), i64> = HashMap::new();
     let mut lore_by_topic: HashMap<(String, String, String), Vec<(String, i64)>> =
         HashMap::new();
-    let has_documents = if let Some(conn) = &sqlite_conn {
+    if let Some(conn) = &sqlite_conn {
         let has_documents = store_sqlite::table_exists(conn, "documents")
             .map_err(|e| format!("Failed to list SubjectDB chunks: {e}"))?;
         let mut stmt = conn
@@ -380,11 +380,7 @@ fn subject_db_list_sync(vault_path: &str) -> Result<Vec<SubjectDbInfo>, String> 
                     .push((source_file, count));
             }
         }
-        has_documents
-    } else {
-        false
-    };
-    let _ = has_documents;
+    }
 
     let mut subjects = Vec::new();
     for s_entry in collect_dirs(&db_dir)? {
@@ -912,6 +908,7 @@ pub async fn subject_db_lore_preview(book_dir: String) -> Result<lore::LoreBookP
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn subject_db_import_lore(
     app: tauri::AppHandle,
     vault_path: String,
