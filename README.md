@@ -134,15 +134,39 @@ first. It can recover image-only pages, scanned pages with short digital
 footers, and failed extraction pages. All processing stays local. Ordinary
 digital PDFs and processed Lore exports work without OCR tools.
 
-The Databases screen shows the available renderer and OCR engine. German and
-English Tesseract language data ship with the app. An existing bilingual
-Tesseract installation takes precedence.
+The Databases screen shows the available renderer and lets you choose an OCR
+engine for the scan or separately in **Review OCR**. Selecting another engine
+does not reset the index or change the embedding, reranking or chat models.
+
+- **RapidOCR · PP-OCRv6 Medium** runs the same RapidAI small detector and
+  multilingual medium recognizer on macOS, Windows and Linux. The app uses
+  native Rust and ONNX Runtime. Release installers include both models
+  (about 83 MiB before compression); no Python environment or model download
+  is needed on first use.
+- **Tesseract** uses a local installation. Both German and English language
+  data ship with TeacherPro. An existing bilingual installation takes precedence.
+  macOS also offers Apple Vision when Tesseract is unavailable.
+- **Automatic** uses bilingual Tesseract when installed, with PP-OCRv6 as a
+  second attempt if Tesseract fails or returns no text. On a clean installation
+  without Tesseract, it uses PP-OCRv6. Apple Vision is the last fallback on Mac.
+  Choose PP-OCRv6 explicitly for the same recognition model on each computer.
+
+PP-OCRv6 uses the CPU by default. To try hardware acceleration, set the
+environment variable `TEACHERPRO_OCR_ACCELERATION=1` before launching the app
+on macOS (Core ML) or Windows (DirectML). This setting only affects OCR.
+Unsupported operators may still run on CPU. Compare results and memory on your
+own hardware before enabling it for long imports.
+
+For the most comparable results, choose the same engine on each computer and
+use the same Poppler version. Without Poppler or PDFKit, TeacherPro can read
+simple, upright, full-page image scans directly at their original resolution.
+For rotated pages, tiles, overlays, or other complex layouts, use a renderer:
 
 - **macOS:** PDFKit and Apple Vision provide local fallbacks. For bilingual
   Tesseract and Poppler, optionally run `brew install tesseract poppler`.
-- **Debian/Ubuntu:** `sudo apt install tesseract-ocr poppler-utils`.
-- **Windows:** install Tesseract 5 and Poppler and put the directories containing
-  `tesseract.exe`, `pdftoppm.exe` and `pdfinfo.exe` on `PATH`.
+- **Debian/Ubuntu:** `sudo apt install poppler-utils` (optionally `tesseract-ocr`).
+- **Windows:** install Poppler and put the directory containing `pdftoppm.exe`
+  and `pdfinfo.exe` on `PATH`. Optionally install Tesseract 5.
 
 Restart TeacherPro after installing external tools. Check **PDF extraction
 details** after a scan for uncertain pages. The checks can spot encoding damage
@@ -167,6 +191,16 @@ replay_method_bank -- --nocapture` compares literal and fallback keyword
 matching for 202 generated questions. These checks do not measure chat quality
 or replace a benchmark on real classroom documents.
 
+`npm run verify:ocr -- --compare` runs an optimized comparison on the same
+five rendered pages for both engines: bilingual columns, a table, scattered
+map labels, and tilted low-contrast German and English exercises. It requires
+both sets of models and a system OCR engine. Timings include engine startup
+and image decoding, and exclude PDF rendering and compilation. Set
+`TEACHERPRO_TEST_OCR=rapid` or `system` for a single-engine `npm run verify:ocr`.
+The release matrix additionally runs `cargo test --locked --manifest-path
+src-tauri/Cargo.toml --lib pinned_ocr_model_smoke -- --ignored` on a fixed
+image-only PDF with all external tools disabled.
+
 ## Build from source
 
 Requires Node.js 20.19+, a recent stable Rust toolchain and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
@@ -176,6 +210,7 @@ git clone https://github.com/Panolix/TeacherPro.git
 cd TeacherPro
 npm install
 npm run fetch:engines   # downloads the pinned llama-server build (not committed)
+npm run fetch:ocr       # verifies or downloads the two pinned PP-OCRv6 files
 
 npm run tauri dev       # development
 npm run tauri build     # platform bundles in src-tauri/target/release/bundle/
