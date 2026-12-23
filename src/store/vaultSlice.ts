@@ -25,10 +25,12 @@ import {
 import { enqueueDocumentWrite } from "../utils/documentWriteQueue";
 import { isValidVaultEntryName } from "../utils/lessonFileName";
 import {
+  abortSearchIndexBuild,
   alertT,
   appendRelativePath,
   applyUiSettingsToState,
   awaitUiSettingsPersistChain,
+  beginSearchIndexBuild,
   buildLessonIndices,
   buildMindmapSearchIndex,
   bumpSearchIndexBuildVersion,
@@ -37,8 +39,8 @@ import {
   duplicateLessonText,
   ensureUniqueTargetPath,
   extractBaseName,
+  finalizeSearchIndexBuild,
   flushBeforeDocumentChange,
-  getSearchIndexBuildVersion,
   grantVaultScope,
   lessonIdentityRegistry,
   movePathToTrash,
@@ -337,7 +339,7 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
       const trashTree = pruneEmptyTrashSections(await readMaterialTree(trashPath));
       const vaultItemOrder = await readSidebarOrder(vaultPath);
 
-      const buildVersion = bumpSearchIndexBuildVersion();
+      const buildVersion = beginSearchIndexBuild();
 
       set({
         lessonPlans: lpFiltered,
@@ -357,25 +359,30 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
             buildMindmapSearchIndex(vaultPath, mindmapTree),
           ]);
 
-          if (buildVersion !== getSearchIndexBuildVersion()) {
+          const finalized = finalizeSearchIndexBuild(
+            buildVersion,
+            nextLessonIndices,
+            nextMindmapIndex,
+          );
+          if (!finalized) {
             return;
           }
 
           set({
-            lessonSearchIndex: nextLessonIndices.searchIndex,
-            mindmapSearchIndex: nextMindmapIndex,
-            lessonSubjectIndex: nextLessonIndices.subjects,
-            lessonClassIndex: nextLessonIndices.classNames,
-            lessonPeriodIndex: nextLessonIndices.periods,
-            lessonRoomIndex: nextLessonIndices.rooms,
-            lessonTopicIndex: nextLessonIndices.topics,
-            lessonPlannedDateIndex: nextLessonIndices.plannedDates,
-            lessonCalendarOrderIndex: nextLessonIndices.calendarOrders,
+            lessonSearchIndex: finalized.lessonIndices.searchIndex,
+            mindmapSearchIndex: finalized.mindmapIndex,
+            lessonSubjectIndex: finalized.lessonIndices.subjects,
+            lessonClassIndex: finalized.lessonIndices.classNames,
+            lessonPeriodIndex: finalized.lessonIndices.periods,
+            lessonRoomIndex: finalized.lessonIndices.rooms,
+            lessonTopicIndex: finalized.lessonIndices.topics,
+            lessonPlannedDateIndex: finalized.lessonIndices.plannedDates,
+            lessonCalendarOrderIndex: finalized.lessonIndices.calendarOrders,
             isSearchIndexing: false,
           });
         } catch (indexError) {
           console.warn("Failed to build search index", indexError);
-          if (buildVersion === getSearchIndexBuildVersion()) {
+          if (abortSearchIndexBuild(buildVersion)) {
             set({ isSearchIndexing: false });
           }
         }

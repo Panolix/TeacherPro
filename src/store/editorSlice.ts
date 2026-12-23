@@ -17,9 +17,8 @@ import {
 import {
   alertT,
   backupDocumentBeforeWrite,
-  buildLessonSearchText,
+  buildLessonSearchIndexPatch,
   buildMindmapSearchText,
-  bumpSearchIndexBuildVersion,
   createPlannedForIso,
   duplicateLessonText,
   ensureUniqueTargetPath,
@@ -32,6 +31,8 @@ import {
   relativePathForRoot,
   relativePathWithin,
   remapRecentPaths,
+  recordPendingLessonSearchIndexUpdate,
+  recordPendingMindmapSearchIndexUpdate,
   removeRecentPaths,
   sameVaultPath,
   stripLegacyLessonHeading,
@@ -424,30 +425,35 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         // change the tree, so they still get a full refresh.
         if (!renamed) {
           const relativeKey = folderPrefix + (extractBaseName(savePath) || "");
-          bumpSearchIndexBuildVersion();
+          const indexPatch = relativeKey
+            ? buildLessonSearchIndexPatch(newLessonData)
+            : null;
+          if (indexPatch) {
+            recordPendingLessonSearchIndexUpdate(relativeKey, indexPatch);
+          }
           set((state) => ({
-            lessonSearchIndex: relativeKey
-              ? { ...state.lessonSearchIndex, [relativeKey]: buildLessonSearchText(newLessonData) }
+            lessonSearchIndex: indexPatch
+              ? { ...state.lessonSearchIndex, [relativeKey]: indexPatch.searchText }
               : state.lessonSearchIndex,
-            lessonSubjectIndex: relativeKey
-              ? { ...state.lessonSubjectIndex, [relativeKey]: newLessonData.metadata.subject || "" }
+            lessonSubjectIndex: indexPatch
+              ? { ...state.lessonSubjectIndex, [relativeKey]: indexPatch.subject }
               : state.lessonSubjectIndex,
-            lessonClassIndex: relativeKey
-              ? { ...state.lessonClassIndex, [relativeKey]: newLessonData.metadata.className || "" }
+            lessonClassIndex: indexPatch
+              ? { ...state.lessonClassIndex, [relativeKey]: indexPatch.className }
               : state.lessonClassIndex,
-            lessonPeriodIndex: relativeKey
-              ? { ...state.lessonPeriodIndex, [relativeKey]: newLessonData.metadata.period || "" }
+            lessonPeriodIndex: indexPatch
+              ? { ...state.lessonPeriodIndex, [relativeKey]: indexPatch.period }
               : state.lessonPeriodIndex,
-            lessonRoomIndex: relativeKey
-              ? { ...state.lessonRoomIndex, [relativeKey]: newLessonData.metadata.room || "" }
+            lessonRoomIndex: indexPatch
+              ? { ...state.lessonRoomIndex, [relativeKey]: indexPatch.room }
               : state.lessonRoomIndex,
-            lessonTopicIndex: relativeKey
-              ? { ...state.lessonTopicIndex, [relativeKey]: newLessonData.metadata.topic || "" }
+            lessonTopicIndex: indexPatch
+              ? { ...state.lessonTopicIndex, [relativeKey]: indexPatch.topic }
               : state.lessonTopicIndex,
-            lessonPlannedDateIndex: relativeKey
+            lessonPlannedDateIndex: indexPatch
               ? {
                   ...state.lessonPlannedDateIndex,
-                  [relativeKey]: newLessonData.metadata.plannedFor || null,
+                  [relativeKey]: indexPatch.plannedFor,
                 }
               : state.lessonPlannedDateIndex,
           }));
@@ -505,30 +511,35 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         const normalizedPath = targetPath.replace(/\\/g, "/");
         if (normalizedPath.startsWith(normalizedPrefix)) {
           const relativeKey = normalizedPath.slice(normalizedPrefix.length);
-          bumpSearchIndexBuildVersion();
+          const indexPatch = relativeKey
+            ? buildLessonSearchIndexPatch(lessonData)
+            : null;
+          if (indexPatch) {
+            recordPendingLessonSearchIndexUpdate(relativeKey, indexPatch);
+          }
           set((state) => ({
-            lessonSearchIndex: relativeKey
-              ? { ...state.lessonSearchIndex, [relativeKey]: buildLessonSearchText(lessonData) }
+            lessonSearchIndex: indexPatch
+              ? { ...state.lessonSearchIndex, [relativeKey]: indexPatch.searchText }
               : state.lessonSearchIndex,
-            lessonSubjectIndex: relativeKey
-              ? { ...state.lessonSubjectIndex, [relativeKey]: lessonData.metadata?.subject || "" }
+            lessonSubjectIndex: indexPatch
+              ? { ...state.lessonSubjectIndex, [relativeKey]: indexPatch.subject }
               : state.lessonSubjectIndex,
-            lessonClassIndex: relativeKey
-              ? { ...state.lessonClassIndex, [relativeKey]: lessonData.metadata?.className || "" }
+            lessonClassIndex: indexPatch
+              ? { ...state.lessonClassIndex, [relativeKey]: indexPatch.className }
               : state.lessonClassIndex,
-            lessonPeriodIndex: relativeKey
-              ? { ...state.lessonPeriodIndex, [relativeKey]: lessonData.metadata?.period || "" }
+            lessonPeriodIndex: indexPatch
+              ? { ...state.lessonPeriodIndex, [relativeKey]: indexPatch.period }
               : state.lessonPeriodIndex,
-            lessonRoomIndex: relativeKey
-              ? { ...state.lessonRoomIndex, [relativeKey]: lessonData.metadata?.room || "" }
+            lessonRoomIndex: indexPatch
+              ? { ...state.lessonRoomIndex, [relativeKey]: indexPatch.room }
               : state.lessonRoomIndex,
-            lessonTopicIndex: relativeKey
-              ? { ...state.lessonTopicIndex, [relativeKey]: lessonData.metadata?.topic || "" }
+            lessonTopicIndex: indexPatch
+              ? { ...state.lessonTopicIndex, [relativeKey]: indexPatch.topic }
               : state.lessonTopicIndex,
-            lessonPlannedDateIndex: relativeKey
+            lessonPlannedDateIndex: indexPatch
               ? {
                   ...state.lessonPlannedDateIndex,
-                  [relativeKey]: lessonData.metadata?.plannedFor || null,
+                  [relativeKey]: indexPatch.plannedFor,
                 }
               : state.lessonPlannedDateIndex,
           }));
@@ -762,10 +773,12 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         await backupDocumentBeforeWrite(vaultPath, activeFilePath);
         await writeTextFileAtomic(activeFilePath, JSON.stringify(newMindmapData, null, 2));
 
+        const mindmapSearchText = buildMindmapSearchText(newMindmapData);
+        recordPendingMindmapSearchIndexUpdate(relativeKey, mindmapSearchText);
         set((state) => ({
           mindmapSearchIndex: {
             ...state.mindmapSearchIndex,
-            [relativeKey]: buildMindmapSearchText(newMindmapData),
+            [relativeKey]: mindmapSearchText,
           },
         }));
 
@@ -811,11 +824,12 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
 
         const relativeKey = await relativePathForRoot(vaultPath, "Mindmaps", filePath);
         if (relativeKey) {
-          bumpSearchIndexBuildVersion();
+          const mindmapSearchText = buildMindmapSearchText(nextMindmapData);
+          recordPendingMindmapSearchIndexUpdate(relativeKey, mindmapSearchText);
           set((state) => ({
             mindmapSearchIndex: {
               ...state.mindmapSearchIndex,
-              [relativeKey]: buildMindmapSearchText(nextMindmapData),
+              [relativeKey]: mindmapSearchText,
             },
           }));
         }

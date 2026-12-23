@@ -1,7 +1,7 @@
 import { join } from "@tauri-apps/api/path";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { metadataText } from "./lessonHelpers";
-import type { MaterialEntry } from "./types";
+import type { LessonData, MaterialEntry } from "./types";
 
 export function collectTipTapText(node: unknown, chunks: string[]): void {
   if (!node || typeof node !== "object") {
@@ -279,11 +279,146 @@ export async function buildLessonMetadataIndex(
 
 let searchIndexBuildVersion = 0;
 
+export interface LessonSearchIndexPatch {
+  searchText: string;
+  subject: string;
+  className: string;
+  period: string;
+  room: string;
+  topic: string;
+  plannedFor: string | null;
+  calendarOrder: number | undefined;
+}
+
+interface BuiltLessonIndices {
+  searchIndex: Record<string, string>;
+  subjects: Record<string, string>;
+  classNames: Record<string, string>;
+  periods: Record<string, string>;
+  rooms: Record<string, string>;
+  topics: Record<string, string>;
+  plannedDates: Record<string, string | null>;
+  calendarOrders: Record<string, number>;
+}
+
+interface ActiveSearchIndexBuild {
+  version: number;
+  pendingLessons: Map<string, LessonSearchIndexPatch>;
+  pendingMindmaps: Map<string, string>;
+}
+
+let activeSearchIndexBuild: ActiveSearchIndexBuild | null = null;
+
 export function getSearchIndexBuildVersion(): number {
   return searchIndexBuildVersion;
 }
 
+/** Invalidate every active full build (used when switching vaults). */
 export function bumpSearchIndexBuildVersion(): number {
   searchIndexBuildVersion += 1;
+  activeSearchIndexBuild = null;
   return searchIndexBuildVersion;
+}
+
+/** Start a full vault index rebuild. Any older full build is superseded. */
+export function beginSearchIndexBuild(): number {
+  const version = bumpSearchIndexBuildVersion();
+  activeSearchIndexBuild = {
+    version,
+    pendingLessons: new Map(),
+    pendingMindmaps: new Map(),
+  };
+  return version;
+}
+
+export function isSearchIndexBuildCurrent(version: number): boolean {
+  return activeSearchIndexBuild?.version === version;
+}
+
+/**
+ * Apply per-document saves that landed while the full build was running so
+ * the completed index contains both every scanned file and the newest saved
+ * documents. Returns null when a newer full build superseded this one.
+ */
+export function finalizeSearchIndexBuild(
+  version: number,
+  lessonIndices: BuiltLessonIndices,
+  mindmapIndex: Record<string, string>,
+): { lessonIndices: BuiltLessonIndices; mindmapIndex: Record<string, string> } | null {
+  const active = activeSearchIndexBuild;
+  if (!active || active.version !== version) {
+    return null;
+  }
+
+  for (const [relativePath, patch] of active.pendingLessons) {
+    lessonIndices.searchIndex[relativePath] = patch.searchText;
+    lessonIndices.subjects[relativePath] = patch.subject;
+    lessonIndices.classNames[relativePath] = patch.className;
+    lessonIndices.periods[relativePath] = patch.period;
+    lessonIndices.rooms[relativePath] = patch.room;
+    lessonIndices.topics[relativePath] = patch.topic;
+    lessonIndices.plannedDates[relativePath] = patch.plannedFor;
+    if (patch.calendarOrder === undefined) {
+      delete lessonIndices.calendarOrders[relativePath];
+    } else {
+      lessonIndices.calendarOrders[relativePath] = patch.calendarOrder;
+    }
+  }
+  for (const [relativePath, searchText] of active.pendingMindmaps) {
+    mindmapIndex[relativePath] = searchText;
+  }
+
+  activeSearchIndexBuild = null;
+  return { lessonIndices, mindmapIndex };
+}
+
+/** Stop a build that failed without leaving stale pending-update state. */
+export function abortSearchIndexBuild(version: number): boolean {
+  if (activeSearchIndexBuild?.version !== version) {
+    return false;
+  }
+  activeSearchIndexBuild = null;
+  return true;
+}
+
+export function buildLessonSearchIndexPatch(lesson: LessonData): LessonSearchIndexPatch {
+  const metadata = lesson.metadata;
+  const plannedFor =
+    typeof metadata?.plannedFor === "string" && metadata.plannedFor.trim()
+      ? metadata.plannedFor
+      : null;
+  const rawCalendarOrder = metadata?.calendarOrder;
+  return {
+    searchText: buildLessonSearchText(lesson),
+    subject: metadataText(metadata?.subject),
+    className: metadataText(metadata?.className),
+    period: metadataText(metadata?.period),
+    room: metadataText(metadata?.room),
+    topic: metadataText(metadata?.topic),
+    plannedFor,
+    calendarOrder:
+      typeof rawCalendarOrder === "number" && Number.isFinite(rawCalendarOrder)
+        ? rawCalendarOrder
+        : undefined,
+  };
+}
+
+export function recordPendingLessonSearchIndexUpdate(
+  relativePath: string,
+  patch: LessonSearchIndexPatch,
+): void {
+  if (!relativePath || !activeSearchIndexBuild) {
+    return;
+  }
+  activeSearchIndexBuild.pendingLessons.set(relativePath, patch);
+}
+
+export function recordPendingMindmapSearchIndexUpdate(
+  relativePath: string,
+  searchText: string,
+): void {
+  if (!relativePath || !activeSearchIndexBuild) {
+    return;
+  }
+  activeSearchIndexBuild.pendingMindmaps.set(relativePath, searchText);
 }
