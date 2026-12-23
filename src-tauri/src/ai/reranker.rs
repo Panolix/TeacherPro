@@ -297,7 +297,7 @@ pub fn ensure_reranker(app: &tauri::AppHandle) -> Result<(), String> {
             .map_err(|e| e.to_string())?,
     };
     let model = UserDefinedRerankingModel::new(dir.join("model_int8.onnx"), tokenizer_files);
-    let mut options = RerankInitOptionsUserDefined::default();
+    let mut options = RerankInitOptionsUserDefined::default().with_environment(super::onnx_environment()?);
     options.max_length = MAX_LENGTH;
     // Keep reranking on CPU (auto selection registers CoreML on macOS).
     options.auto_device = Some(AutoDevicePolicy::PreferCPU);

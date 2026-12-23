@@ -18,6 +18,13 @@ use std::sync::{Arc, Mutex};
 use downloader::DownloadJob;
 use engine::EngineState;
 
+// ort allows one environment per process. Share it across fastembed and OCR
+// regardless of which feature is used first. Sessions remain independently owned.
+pub(crate) fn onnx_environment() -> Result<ort::environment::Environment, String> {
+    static ENV: std::sync::OnceLock<Result<ort::environment::Environment, String>> = std::sync::OnceLock::new();
+    ENV.get_or_init(|| ort::init().with_telemetry(false).build().map_err(|e| e.to_string())).clone()
+}
+
 /// Tauri-managed state for the whole AI stack.
 pub struct AiState {
     pub engine: Mutex<EngineState>,

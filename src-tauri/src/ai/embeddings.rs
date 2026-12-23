@@ -500,6 +500,7 @@ pub fn ensure_embedder_for(app: &tauri::AppHandle, embedder_id: &str) -> Result<
             let embedding = TextEmbedding::try_new_from_user_defined(
                 model,
                 InitOptionsUserDefined::new()
+                    .with_environment(super::onnx_environment()?)
                     .with_max_length(*max_length)
                     // Always run embeddings on the CPU: auto device selection
                     // would register CoreML on macOS and can stall/hog memory.
