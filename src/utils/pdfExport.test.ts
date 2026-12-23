@@ -194,4 +194,36 @@ describe("renderElementToPdfBytes", () => {
     expect(renderer.toCanvas).not.toHaveBeenCalled();
     expect(htmlMock.toCanvas).not.toHaveBeenCalled();
   });
+
+  it("bounds tile pixel area for tall single-page exports", async () => {
+    const scale = 3.125;
+    let coveredCssHeight = 0;
+    const { capture, renderer } = installRendererMock({
+      captureWidth: 1100,
+      captureHeight: 6000,
+      scale,
+    });
+    renderer.toCanvas.mockImplementation(async (viewport: HTMLElement) => {
+      const widthCss = parseFloat(viewport.style.width);
+      const heightCss = parseFloat(viewport.style.height);
+      const widthPx = Math.trunc(widthCss * scale);
+      const heightPx = Math.trunc(heightCss * scale);
+      expect(widthPx * heightPx).toBeLessThan(16_777_216);
+      coveredCssHeight += heightCss;
+      return fakeCanvas(widthPx, heightPx);
+    });
+
+    const pdfBytes = await renderElementToPdfBytes(document.createElement("div"), {
+      marginMm: 5,
+      scale,
+      multiPage: false,
+      autoFormat: true,
+    });
+    const raw = pdfText(pdfBytes);
+
+    expect(raw).toMatch(/\/Count 1\b/);
+    expect(renderer.toCanvas.mock.calls.length).toBeGreaterThan(1);
+    expect(coveredCssHeight).toBeCloseTo(6000, 3);
+    expect(capture.toCanvas).not.toHaveBeenCalled();
+  });
 });

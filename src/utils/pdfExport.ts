@@ -14,6 +14,13 @@ import type {
  */
 export const PRINT_PDF_MAX_CANVAS_DIMENSION = 16384;
 
+/**
+ * Keep each vertical section comfortably below the per-axis canvas limit:
+ * 16M pixels is about 64 MiB of RGBA backing store, so long single-page
+ * mindmaps do not allocate an almost 16k x 16k canvas in one go.
+ */
+const PRINT_PDF_MAX_SLICE_PIXELS = 16_777_216;
+
 const PX_TO_MM = 0.2645833333;
 
 type CreateRenderer = (defaults?: HtmlToImageOptions) => Renderer;
@@ -313,6 +320,14 @@ export async function renderElementToPdfBytes(
       const cssWidth = snapshot.capture.width;
       const cssHeight = snapshot.capture.height;
       const renderer = snapshot.renderer;
+      // The initial capture only provided dimensions and the renderer. Let it
+      // go before rasterizing sections so the full-page SVG/resources are not
+      // retained alongside the per-section canvases.
+      try {
+        snapshot.capture.dispose?.();
+      } catch {
+        // Ignore capture cleanup errors; renderer disposal still runs below.
+      }
       try {
         return await renderSlicedPdfBytes(element, renderer, {
           cssWidth,
@@ -324,7 +339,12 @@ export async function renderElementToPdfBytes(
           autoFormat,
         });
       } finally {
-        disposeSnapshot();
+        try {
+          renderer.dispose?.();
+        } catch {
+          // Ignore cleanup errors from an already disposed renderer.
+        }
+        snapshot = null;
       }
     }
     disposeSnapshot();
@@ -424,16 +444,20 @@ function createSliceHost(
   width: number,
   top: number,
   height: number,
-): HTMLDivElement {
+): { host: HTMLDivElement; viewport: HTMLDivElement } {
   const host = document.createElement("div");
   host.style.position = "fixed";
   host.style.left = "-100000px";
   host.style.top = "0";
-  host.style.width = `${width}px`;
-  host.style.height = `${height}px`;
-  host.style.overflow = "hidden";
   host.style.pointerEvents = "none";
   host.style.zIndex = "-1";
+
+  // Capture a normal-flow viewport rather than the fixed offscreen host so
+  // renderers do not need to normalize fixed-root insets on every section.
+  const viewport = document.createElement("div");
+  viewport.style.width = `${width}px`;
+  viewport.style.height = `${height}px`;
+  viewport.style.overflow = "hidden";
 
   const clone = element.cloneNode(true) as HTMLElement;
   clone.style.width = `${width}px`;
@@ -443,9 +467,10 @@ function createSliceHost(
   clone.style.transformOrigin = "top left";
   clone.style.margin = "0";
 
-  host.appendChild(clone);
+  viewport.appendChild(clone);
+  host.appendChild(viewport);
   document.body.appendChild(host);
-  return host;
+  return { host, viewport };
 }
 
 async function renderSlicedPdfBytes(
@@ -490,8 +515,12 @@ async function renderSlicedPdfBytes(
   const imageHeight = cssHeight * pxToMm * scaleToPdf;
   const imageX = marginMm + Math.max(0, (printableWidth - imageWidth) / 2);
 
+  const widthPx = Math.max(1, Math.trunc(cssWidth * scale));
+  const maxSlicePixelsHeight = Math.trunc(
+    (PRINT_PDF_MAX_SLICE_PIXELS - 1) / widthPx,
+  );
   const maxSliceCssHeight = Math.floor(
-    (PRINT_PDF_MAX_CANVAS_DIMENSION - 1) / scale,
+    Math.min(PRINT_PDF_MAX_CANVAS_DIMENSION - 1, maxSlicePixelsHeight) / scale,
   );
   if (maxSliceCssHeight < 1) {
     throw new Error("Requested PDF resolution exceeds the canvas height limit");
@@ -513,9 +542,9 @@ async function renderSlicedPdfBytes(
   let topCss = 0;
   while (topCss < cssHeight - 0.01) {
     const heightCss = Math.min(sliceHeightCss, cssHeight - topCss);
-    const host = createSliceHost(element, cssWidth, topCss, heightCss);
+    const { host, viewport } = createSliceHost(element, cssWidth, topCss, heightCss);
     try {
-      const tileCanvas = await renderer.toCanvas(host);
+      const tileCanvas = await renderer.toCanvas(viewport);
       const expectedTileWidth = Math.trunc(cssWidth * scale);
       const expectedTileHeight = Math.max(1, Math.trunc(heightCss * scale));
       if (
