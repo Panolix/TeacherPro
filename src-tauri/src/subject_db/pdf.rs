@@ -2,6 +2,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
+#[path = "pdf_layout.rs"]
+mod layout;
+
 static TESSDATA: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn set_tessdata_dir(path: PathBuf) {
@@ -89,6 +92,7 @@ pub struct ExtractionCoverage {
     pub ocr_text_pages: usize,
     pub ocr_failed_pages: usize,
     pub no_text_pages: usize,
+    pub review_pages: Vec<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -101,9 +105,8 @@ pub struct PdfExtractionResult {
 ///
 /// Strategy:
 /// 1. Try `pdf_oxide` for digital PDFs (pure Rust, works everywhere).
-/// 2. If extraction yields very little text (< 50 chars) and Tesseract CLI
-///    is available, render pages via `pdftoppm` + OCR via `tesseract`.
-/// 3. Otherwise, return what we got (or an error).
+/// 2. Recover missing and image-backed sparse pages locally with OCR.
+/// 3. Flag suspicious existing layers for explicit review.
 ///
 /// The cap is a guard against pathological inputs, not a typical-textbook
 /// limit: large scanned/image-heavy textbook PDFs are common. Text extraction
@@ -112,9 +115,9 @@ const MAX_PDF_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_OCR_PAGES: usize = 300;
 const MIN_EXTRACTED_TEXT_CHARS: usize = 50;
 const OCR_INSTALL_GUIDE: &str = "Install Tesseract + poppler for OCR support.\n\
-macOS: brew install tesseract tesseract-lang poppler\n\
-Linux: sudo apt install tesseract-ocr tesseract-ocr-deu poppler-utils\n\
-Windows: https://github.com/UB-Mannheim/tesseract/wiki (select German language data)";
+macOS: brew install tesseract poppler\n\
+Linux: sudo apt install tesseract-ocr poppler-utils\n\
+Windows: add Tesseract and Poppler (pdftoppm, pdfinfo) to PATH.";
 
 fn extracted_text_is_sufficient<'a>(pages: impl IntoIterator<Item = &'a str>) -> bool {
     pages.into_iter().flat_map(|page| page.trim().chars())
@@ -182,6 +185,9 @@ pub fn extract_text_with_coverage(
             let fully_scanned = !extracted_text_is_sufficient(digital.texts.iter().filter_map(Option::as_deref));
             let mut targets = digital.ocr_targets(fully_scanned);
             let mut page_texts: Vec<Option<String>> = digital.texts;
+            let mut review_pages: Vec<u32> = page_texts.iter().enumerate().filter_map(|(index, text)| {
+                text.as_deref().filter(|s| layout::suspicious(s)).map(|_| index as u32 + 1)
+            }).collect();
             let extraction_failed = digital.failed;
             let mut ocr_ok = vec![false; physical_pages];
             let mut ocr_failed = vec![false; physical_pages];
@@ -204,9 +210,13 @@ pub fn extract_text_with_coverage(
                     is_cancelled,
                 ) {
                     Ok(ocr) => {
+                        review_pages.extend(ocr.review_pages.iter().copied());
                         for page in ocr.pages {
                             let index = page.page_num.saturating_sub(1) as usize;
                             if index < physical_pages {
+                                if page_texts[index].is_some() && ocr.review_pages.contains(&page.page_num) {
+                                    continue;
+                                }
                                 ocr_ok[index] = supplement_text(&mut page_texts[index], page.text);
                             }
                         }
@@ -244,7 +254,11 @@ pub fn extract_text_with_coverage(
                         && !ocr_failed[index]
                 })
                 .count();
+            review_pages.extend((0..physical_pages).filter(|&i| ocr_failed[i] || (extraction_failed[i] && !ocr_ok[i])).map(|i| i as u32 + 1));
+            review_pages.sort_unstable();
+            review_pages.dedup();
             let coverage = ExtractionCoverage {
+                review_pages,
                 physical_pages,
                 digital_text_pages,
                 extraction_failed_pages: extraction_failed.iter().filter(|&&f| f).count(),
@@ -280,6 +294,7 @@ pub fn extract_text_with_coverage(
                     let pages = images.pages;
                     let ocr_text_pages = pages.len();
                     let coverage = ExtractionCoverage {
+                        review_pages: images.review_pages.into_iter().chain(images.failed_pages.iter().copied()).collect(),
                         physical_pages,
                         digital_text_pages: 0,
                         extraction_failed_pages: physical_pages,
@@ -395,6 +410,7 @@ const OCR_PAGE_BATCH: usize = 10;
 struct OcrImagesResult {
     pages: Vec<PageText>,
     failed_pages: Vec<u32>,
+    review_pages: Vec<u32>,
 }
 
 /// OCR rendered PNGs in `batch_dir` with Tesseract, sorted by page number.
@@ -446,7 +462,10 @@ fn ocr_rendered_images(
             .arg("-l")
             .arg(tools.languages.unwrap_or("deu+eng"))
             .arg("--psm")
-            .arg("6") // Assume uniform text block
+            .arg("6")
+            // Use the runtime variable: the bundled language data does not
+            // require a system tessdata/configs/tsv file.
+            .args(["-c", "tessedit_create_tsv=1"])
             .output()
         {
             Ok(output) => output,
@@ -471,10 +490,13 @@ fn ocr_rendered_images(
             continue;
         }
 
-        let text = String::from_utf8_lossy(&ocr_output.stdout)
-            .trim()
-            .to_string();
+        let raw = String::from_utf8_lossy(&ocr_output.stdout);
+        let Some(layout::Reading { text, confidence }) = layout::read_tsv(&raw) else {
+            result.failed_pages.push(page_num);
+            continue;
+        };
         if !text.is_empty() {
+            if confidence < 75.0 || layout::suspicious(&text) { result.review_pages.push(page_num); }
             result.pages.push(PageText { text, page_num });
         }
     }
@@ -570,6 +592,7 @@ fn ocr_specific_pages(
                 }
             };
             output.pages.extend(batch.pages);
+            output.review_pages.extend(batch.review_pages);
             output.failed_pages.extend(batch.failed_pages);
             let _ = std::fs::remove_dir_all(&batch_dir);
             start = end + 1;
@@ -655,6 +678,7 @@ fn ocr_fallback(
                 is_cancelled,
             )?;
             images.pages.extend(batch.pages);
+            images.review_pages.extend(batch.review_pages);
             images.failed_pages.extend(batch.failed_pages);
             let _ = std::fs::remove_dir_all(&batch_dir);
             start = end + 1;

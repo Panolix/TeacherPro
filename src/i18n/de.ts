@@ -960,6 +960,7 @@ const de = {
     recheckPdfs: "Beim nächsten Scan auch unveränderte PDFs neu verarbeiten (inklusive älterer Importe; kann länger dauern)",
     incompleteOcr: "Unvollständige Texterkennung in {{count}} PDF(s). Prüfe Poppler und Tesseract und starte den Scan erneut, um diese Dateien nochmals zu verarbeiten.",
     coverage: "Details zur Texterkennung",
+    reviewPages: "Prüfe diese PDF-Seiten auf fehlerhaften oder fehlenden Text und unsichere Texterkennung: {{pages}}.",
     pageCounts: "{{physical_pages}} Seiten · Digital: {{digital_text_pages}} · Lesefehler: {{extraction_failed_pages}} · OCR: {{ocr_text_pages}} · Ungeklärt: {{ocr_failed_pages}} · Ohne Text: {{no_text_pages}}",
     importing: "Importiere...",
     noDatabases: "Noch keine Wissensdatenbanken. Erstelle Ordner unter <Vault>/SubjectDBs/",

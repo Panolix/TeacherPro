@@ -31,6 +31,7 @@ interface ImportResult {
     ocr_text_pages: number;
     ocr_failed_pages: number;
     no_text_pages: number;
+    review_pages?: number[];
   }]>;
 }
 
@@ -99,6 +100,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
     return () => { disposed = true; };
   }, []);
   const incomplete = importResult?.coverage?.filter(([, report]) => report.ocr_failed_pages > 0) ?? [];
+  const needsReview = importResult?.coverage?.some(([, report]) => report.review_pages?.length);
   const [error, setError] = useState<string | null>(null);
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
   const [expandedGrades, setExpandedGrades] = useState<Record<string, boolean>>({});
@@ -679,7 +681,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
               {t("subjectDb.result.cancelled", { chunks: importResult.total_chunks, files: importResult.processed_files })}
             </p>
           ) : (
-            <p className={`${incomplete.length || importResult.errors.length ? "text-amber-400" : "text-green-400"} flex items-center gap-1.5`}>
+            <p className={`${needsReview || incomplete.length || importResult.errors.length ? "text-amber-400" : "text-green-400"} flex items-center gap-1.5`}>
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               {t("subjectDb.result.imported", { chunks: importResult.total_chunks, files: importResult.processed_files })}
             </p>
@@ -688,12 +690,13 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
             <p className="text-amber-400" role="status">{t("subjectDb.incompleteOcr", { count: incomplete.length })}</p>
           )}
           {!!importResult.coverage?.length && (
-            <details open={incomplete.length > 0} className="mt-1">
+            <details open={needsReview || incomplete.length > 0} className="mt-1">
               <summary className="cursor-pointer">{t("subjectDb.coverage")}</summary>
               <div className="max-h-32 overflow-y-auto">
-                {importResult.coverage.map(([path, report]) => (
-                  <p key={path} className={report.ocr_failed_pages ? "text-amber-400" : ""}>
+                {importResult.coverage.map(([path, { review_pages: pages, ...report }]) => (
+                  <p key={path} className={report.ocr_failed_pages || pages?.length ? "text-amber-400" : ""}>
                     {path}: {t("subjectDb.pageCounts", report)}
+                    {!!pages?.length && <span className="block">{t("subjectDb.reviewPages", { pages: pages.join(", ") })}</span>}
                   </p>
                 ))}
               </div>

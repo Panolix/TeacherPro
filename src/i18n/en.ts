@@ -959,6 +959,7 @@ const en = {
     recheckPdfs: "Reprocess unchanged PDFs on the next scan (including older imports; may take a while)",
     incompleteOcr: "Incomplete OCR in {{count}} PDF(s). Check Poppler and Tesseract, then scan again to retry these files.",
     coverage: "PDF extraction details",
+    reviewPages: "Check these PDF pages for damaged text, missing text or uncertain OCR: {{pages}}.",
     pageCounts: "{{physical_pages}} pages · Digital: {{digital_text_pages}} · Digital errors: {{extraction_failed_pages}} · OCR: {{ocr_text_pages}} · Unresolved: {{ocr_failed_pages}} · No text: {{no_text_pages}}",
     importing: "Importing...",
     noDatabases: "No knowledge databases yet. Create folders under <Vault>/SubjectDBs/",
