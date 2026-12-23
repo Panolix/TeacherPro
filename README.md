@@ -108,14 +108,14 @@ Installers are available on the [Releases](https://github.com/Panolix/TeacherPro
 
 | Platform | Installer |
 | --- | --- |
-| Windows x64 | `TeacherPro-<version>-windows-x64-setup.exe` — per-user NSIS installer |
-| macOS (Apple Silicon) | `TeacherPro_<version>_aarch64.dmg` |
-| Linux x64 (Debian/Ubuntu) | `TeacherPro_<version>_amd64.deb` |
+| Windows x64 | `TeacherPro-<version>-windows-x64-setup.exe` — per-user Inno Setup wizard; includes the WebView2 offline runtime |
+| macOS (Apple Silicon) | `TeacherPro-<version>-macos-arm64.dmg` |
+| Linux x64 (Debian/Ubuntu) | `TeacherPro-<version>-linux-amd64.deb` |
 
 On Linux, install the package with:
 
 ```bash
-sudo apt install ./TeacherPro_<version>_amd64.deb
+sudo apt install ./TeacherPro-<version>-linux-amd64.deb
 ```
 
 > **Unsigned builds.** Windows SmartScreen may warn about an unknown publisher; choose **More info → Run anyway** if you downloaded the installer from this repository. On macOS, if Gatekeeper reports the app as damaged, move `TeacherPro.app` to `/Applications` and run `xattr -cr /Applications/TeacherPro.app`, then open it normally.

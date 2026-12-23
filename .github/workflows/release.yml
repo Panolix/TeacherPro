@@ -46,7 +46,11 @@ jobs:
       - name: Load release body
         shell: bash
         run: |
-          NOTES_FILE="release-notes/RELEASE_NOTES_v${VERSION}.md"
+          if [ -f "docs/releases/v${VERSION}.md" ]; then
+            NOTES_FILE="docs/releases/v${VERSION}.md"
+          else
+            NOTES_FILE="release-notes/RELEASE_NOTES_v${VERSION}.md"
+          fi
           DELIM="RELEASE_BODY_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_${RANDOM}"
 
           if [ -f "$NOTES_FILE" ]; then
@@ -82,7 +86,7 @@ jobs:
           - platform: 'ubuntu-24.04'
             args: '--bundles deb'
           - platform: 'windows-latest'
-            args: '--bundles nsis'
+            args: '--no-bundle'
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -148,7 +152,8 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: src-tauri
 
-      - uses: tauri-apps/tauri-action@v1
+      - if: matrix.platform != 'windows-latest'
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -159,26 +164,65 @@ jobs:
           retryAttempts: 2
           args: ${{ matrix.args }}
 
-      - name: Fix DMG volume icon and re-upload
+      - name: Build Windows binary
+        if: matrix.platform == 'windows-latest'
+        run: npx tauri build --no-bundle
+
+      - name: Fix DMG volume icon and upload standardized DMG
         if: matrix.platform == 'macos-latest'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.create-release.outputs.tag }}
+          VERSION: ${{ needs.create-release.outputs.version }}
         run: |
           set -euo pipefail
           shopt -s nullglob
           dmgs=(src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg src-tauri/target/release/bundle/dmg/*.dmg)
           if [ ${#dmgs[@]} -eq 0 ]; then echo "No DMG found"; exit 1; fi
-          for dmg in "${dmgs[@]}"; do
-            bash src-tauri/scripts/fix-dmg-volume-icon.sh "$dmg"
-            gh release upload "$TAG" "$dmg" --repo "$GITHUB_REPOSITORY" --clobber
-          done
+          dmg="${dmgs[0]}"
+          bash src-tauri/scripts/fix-dmg-volume-icon.sh "$dmg"
+          out="TeacherPro-${VERSION}-macos-arm64.dmg"
+          cp "$dmg" "$out"
+          gh release upload "$TAG" "$out" --repo "$GITHUB_REPOSITORY" --clobber
 
-      - name: Prepare standardized Windows release assets
-        if: matrix.platform == 'windows-latest'
+      - name: Upload standardized Linux package
+        if: matrix.platform == 'ubuntu-24.04'
         shell: bash
-        run: node scripts/release-assets.mjs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+          VERSION: ${{ needs.create-release.outputs.version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          debs=(src-tauri/target/release/bundle/deb/*.deb)
+          if [ ${#debs[@]} -eq 0 ]; then echo "No DEB found"; exit 1; fi
+          out="TeacherPro-${VERSION}-linux-amd64.deb"
+          cp "${debs[0]}" "$out"
+          gh release upload "$TAG" "$out" --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Install Inno Setup 6.7.3
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe"
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup-6.7.3.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
+          $expected = "9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732"
+          $actual = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            throw "Inno Setup installer checksum mismatch: $actual"
+          }
+          Start-Process -FilePath $installer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-" -Wait
+
+      - name: Build unified Windows Inno Setup installer
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.create-release.outputs.version }}
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/build-windows-installer.ps1 -Version $env:VERSION -SkipBuild
 
       - name: Publish standardized Windows installer
         if: matrix.platform == 'windows-latest'
@@ -187,14 +231,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.create-release.outputs.tag }}
         run: |
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | while IFS= read -r name; do
-            case "$name" in
-              TeacherPro_*_x64-setup.exe|TeacherPro_*_x64_en-US.msi)
-                gh release delete-asset "$TAG" "$name" --repo "$GITHUB_REPOSITORY" --yes || true
-                ;;
-            esac
-          done
-          gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" release-assets/TeacherPro-*-windows-x64-setup.exe --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v7
@@ -203,6 +240,7 @@ jobs:
           path: |
             src-tauri/target/release/bundle/
             src-tauri/target/aarch64-apple-darwin/release/bundle/
+            release-assets/
           if-no-files-found: error
 
   publish-release:
@@ -222,8 +260,8 @@ jobs:
           set -euo pipefail
           expected=(
             "TeacherPro-${VERSION}-windows-x64-setup.exe"
-            "TeacherPro_${VERSION}_aarch64.dmg"
-            "TeacherPro_${VERSION}_amd64.deb"
+            "TeacherPro-${VERSION}-macos-arm64.dmg"
+            "TeacherPro-${VERSION}-linux-amd64.deb"
           )
           while IFS= read -r name; do
             [ -n "$name" ] || continue
