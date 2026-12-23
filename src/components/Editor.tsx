@@ -792,12 +792,16 @@ export function Editor() {
 
   const activeFileContentRef = useRef(activeFileContent);
   activeFileContentRef.current = activeFileContent;
+  const languageRef = useRef(language);
+  languageRef.current = language;
 
   // Deps intentionally exclude activeFileContent (matches the original
   // behavior): a save or a re-open of the already-active lesson replaces the
   // store object under the same path, and syncing then would revert unsaved
   // editor edits. The ref reads the latest activeFileContent on genuine path
-  // changes, which always update together.
+  // changes, which always update together. Language is excluded too: switching
+  // UI language must only reformat the planned-date input, never reload the
+  // body from the last saved snapshot.
   useEffect(() => {
     const incomingLesson = activeFileContentRef.current;
     if (!editor || !incomingLesson) {
@@ -838,7 +842,7 @@ export function Editor() {
         setPlannedForInput(
           formatIsoToEuropeanDate(
             incomingLesson.metadata.plannedFor,
-            language === "de" ? "." : "/",
+            languageRef.current === "de" ? "." : "/",
           ),
         );
       } else {
@@ -873,7 +877,6 @@ export function Editor() {
     setTopic,
     setLessonNotes,
     setPlannedForInput,
-    language,
   ]);
 
   // Flush the outgoing lesson's pending edits on unmount (document switches
@@ -907,6 +910,54 @@ export function Editor() {
       editor.off("update", handleContentUpdate);
     };
   }, [editor, scheduleAutosave, setDocumentSaveState]);
+
+  // Metadata edits (class/period/room/topic/subject/date/notes fields) also arm
+  // the autosave. This effect is declared before the store-sync effects so a
+  // metadata change batched with a save echo marks the document dirty before
+  // either sync effect can restore the older store value.
+  useEffect(() => {
+    if (!editor || !activeFilePath) {
+      return;
+    }
+
+    const parsedPlannedFor = parseEuropeanDateToIso(plannedForInput);
+    const effectivePlannedFor =
+      parsedPlannedFor !== undefined
+        ? parsedPlannedFor
+        : (autosaveInputsRef.current.lastKnownPlannedFor ?? null);
+    if (
+      metaIsDirty({
+        subject,
+        className,
+        period,
+        room,
+        topic,
+        notes: lessonNotes,
+        plannedFor: effectivePlannedFor,
+      })
+    ) {
+      docDirtyRef.current = true;
+      docRevisionRef.current += 1;
+      setDocumentSaveState("dirty");
+    }
+
+    scheduleAutosave();
+    return clearAutosaveTimer;
+  }, [
+    editor,
+    activeFilePath,
+    className,
+    period,
+    room,
+    topic,
+    subject,
+    plannedForInput,
+    lessonNotes,
+    scheduleAutosave,
+    clearAutosaveTimer,
+    metaIsDirty,
+    setDocumentSaveState,
+  ]);
 
   useEffect(() => {
     if (!editor || !activeFilePath || !activeFileContent) {
@@ -971,7 +1022,7 @@ export function Editor() {
     setPlannedForInput(
       formatIsoToEuropeanDate(
         activeFileContent.metadata.plannedFor,
-        language === "de" ? "." : "/",
+        languageRef.current === "de" ? "." : "/",
       ),
     );
   }, [
@@ -985,52 +1036,29 @@ export function Editor() {
     setTopic,
     setLessonNotes,
     setPlannedForInput,
-    language,
   ]);
 
-  // Metadata edits (class/period/room/topic/subject/date/notes fields) also arm the autosave.
+  // Language switches only change the displayed date separator. Re-format a
+  // valid current input in place so pending metadata edits and body content
+  // are never reloaded from the last saved store snapshot.
+  const previousLanguageRef = useRef(language);
+  const plannedForInputRef = useRef(plannedForInput);
+  plannedForInputRef.current = plannedForInput;
   useEffect(() => {
-    if (!editor || !activeFilePath) {
+    if (previousLanguageRef.current === language) {
       return;
     }
-
-    const parsedPlannedFor = parseEuropeanDateToIso(plannedForInput);
-    const effectivePlannedFor =
-      parsedPlannedFor !== undefined
-        ? parsedPlannedFor
-        : (autosaveInputsRef.current.lastKnownPlannedFor ?? null);
-    if (
-      metaIsDirty({
-        subject,
-        className,
-        period,
-        room,
-        topic,
-        notes: lessonNotes,
-        plannedFor: effectivePlannedFor,
-      })
-    ) {
-      docRevisionRef.current += 1;
-      setDocumentSaveState("dirty");
+    previousLanguageRef.current = language;
+    const parsedPlannedFor = parseEuropeanDateToIso(plannedForInputRef.current);
+    if (typeof parsedPlannedFor === "string") {
+      setPlannedForInput(
+        formatIsoToEuropeanDate(
+          parsedPlannedFor,
+          language === "de" ? "." : "/",
+        ),
+      );
     }
-
-    scheduleAutosave();
-    return clearAutosaveTimer;
-  }, [
-    editor,
-    activeFilePath,
-    className,
-    period,
-    room,
-    topic,
-    subject,
-    plannedForInput,
-    lessonNotes,
-    scheduleAutosave,
-    clearAutosaveTimer,
-    metaIsDirty,
-    setDocumentSaveState,
-  ]);
+  }, [language, setPlannedForInput]);
 
   const insertLessonTable = () => {
     if (!editor) return;
