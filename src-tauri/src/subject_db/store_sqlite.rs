@@ -287,9 +287,17 @@ pub fn resolve_query_scope(
     Ok((grade.map(str::to_string), topic.map(str::to_string)))
 }
 
-pub fn document_unchanged(conn: &Connection, key: &str, fingerprint: &str) -> Result<bool, String> {
+pub fn mark_pdf_for_retry(conn: &Connection, key: &str, fingerprint: &str) -> Result<(), String> {
+    conn.execute(
+        "UPDATE documents SET fingerprint='partial:' || fingerprint WHERE doc_key=?1 AND fingerprint=?2",
+        params![key, fingerprint],
+    ).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn indexed_fingerprint(conn: &Connection, key: &str) -> Result<Option<String>, String> {
     use rusqlite::OptionalExtension;
-    let stored = conn
+    conn
         .query_row(
             "SELECT fingerprint FROM documents WHERE doc_key=?1
              AND EXISTS(SELECT 1 FROM chunks WHERE chunks.doc_key = documents.doc_key)",
@@ -297,8 +305,12 @@ pub fn document_unchanged(conn: &Connection, key: &str, fingerprint: &str) -> Re
             |r| r.get::<_, String>(0),
         )
         .optional()
-        .map_err(|e| e.to_string())?;
-    Ok(stored.as_deref() == Some(fingerprint))
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+pub fn document_unchanged(conn: &Connection, key: &str, fingerprint: &str) -> Result<bool, String> {
+    Ok(indexed_fingerprint(conn, key)?.as_deref() == Some(fingerprint))
 }
 
 /// Reconcile only after a complete directory scan. Failed imports remain seen,
@@ -896,6 +908,20 @@ mod tests {
             hash,
         )
         .unwrap();
+    }
+
+    #[test]
+    fn incomplete_recheck_preserves_rows_but_allows_targeted_retry() {
+        let (_dir, conn) = fixture();
+        let key = document_key("English", "9", "Grammar", "a.pdf");
+        insert(&conn, "Grammar", "a.pdf", "original", "abc");
+        insert(&conn, "Grammar", "b.pdf", "other", "def");
+        mark_pdf_for_retry(&conn, &key, "abc").unwrap();
+        assert!(!document_unchanged(&conn, &key, "abc").unwrap());
+        assert_eq!(chunk_total(&conn).unwrap(), 2);
+        assert!(document_unchanged(&conn, &document_key("English", "9", "Grammar", "b.pdf"), "def").unwrap());
+        insert(&conn, "Grammar", "a.pdf", "recovered", "abc");
+        assert!(document_unchanged(&conn, &key, "abc").unwrap());
     }
 
     #[test]

@@ -24,6 +24,14 @@ interface ImportResult {
   processed_files: number;
   errors: string[];
   cancelled?: boolean;
+  coverage?: Array<[string, {
+    physical_pages: number;
+    digital_text_pages: number;
+    extraction_failed_pages: number;
+    ocr_text_pages: number;
+    ocr_failed_pages: number;
+    no_text_pages: number;
+  }]>;
 }
 
 interface ResetPreview {
@@ -81,6 +89,8 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   );
   const [importing, setImporting] = useState<"scan" | "lore" | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const [recheckPdfs, setRecheckPdfs] = useState(false);
+  const incomplete = importResult?.coverage?.filter(([, report]) => report.ocr_failed_pages > 0) ?? [];
   const [error, setError] = useState<string | null>(null);
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
   const [expandedGrades, setExpandedGrades] = useState<Record<string, boolean>>({});
@@ -198,7 +208,9 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       const result = await invoke<ImportResult>("subject_db_scan_import", {
         vaultPath,
         confirmedLoreBooks,
+        recheckPdfs,
       });
+      setRecheckPdfs(false);
       setImportResult(result);
       await fetchDatabases();
     } catch (e) { setError(String(e)); }
@@ -545,6 +557,12 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         </div>
       )}
 
+      <label className="mb-3 flex items-center gap-2 text-[12px] text-[var(--tp-t-2)]">
+        <input type="checkbox" checked={recheckPdfs} disabled={importing !== null}
+          onChange={(e) => setRecheckPdfs(e.target.checked)} />
+        {t("subjectDb.recheckPdfs")}
+      </label>
+
       {/* Lore book import form */}
       {lorePreview && loreBookDir && !importing && (
         <div className="mb-3 px-3 py-2.5 rounded-lg border space-y-2"
@@ -643,10 +661,25 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
               {t("subjectDb.result.cancelled", { chunks: importResult.total_chunks, files: importResult.processed_files })}
             </p>
           ) : (
-            <p className="text-green-400 flex items-center gap-1.5">
+            <p className={`${incomplete.length || importResult.errors.length ? "text-amber-400" : "text-green-400"} flex items-center gap-1.5`}>
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               {t("subjectDb.result.imported", { chunks: importResult.total_chunks, files: importResult.processed_files })}
             </p>
+          )}
+          {incomplete.length > 0 && (
+            <p className="text-amber-400" role="status">{t("subjectDb.incompleteOcr", { count: incomplete.length })}</p>
+          )}
+          {!!importResult.coverage?.length && (
+            <details open={incomplete.length > 0} className="mt-1">
+              <summary className="cursor-pointer">{t("subjectDb.coverage")}</summary>
+              <div className="max-h-32 overflow-y-auto">
+                {importResult.coverage.map(([path, report]) => (
+                  <p key={path} className={report.ocr_failed_pages ? "text-amber-400" : ""}>
+                    {path}: {t("subjectDb.pageCounts", report)}
+                  </p>
+                ))}
+              </div>
+            </details>
           )}
           {importResult.errors.length > 0 && (
             <div className="mt-1 max-h-20 overflow-y-auto">

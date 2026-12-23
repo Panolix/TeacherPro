@@ -22,7 +22,8 @@ it("stops on failed or declined previews and only sends explicitly approved book
   mocks.ask.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   mocks.invoke.mockImplementation(async (command) => {
     if (command === "subject_db_reset_preview") return preview();
-    if (command === "subject_db_scan_import") return { total_chunks: 0, processed_files: 0, errors: [] };
+    if (command === "subject_db_scan_import") return { total_chunks: 0, processed_files: 0, errors: [],
+      coverage: [["History/A.pdf", { physical_pages: 12, digital_text_pages: 8, extraction_failed_pages: 1, ocr_text_pages: 3, ocr_failed_pages: 1, no_text_pages: 0 }]] };
     return [];
   });
   try {
@@ -35,7 +36,11 @@ it("stops on failed or declined previews and only sends explicitly approved book
     });
     await scan();
     expect(container.textContent).toContain("Preview unavailable");
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     await scan();
+    expect(container.textContent).toContain("Incomplete OCR");
+    expect(container.textContent).toContain("History/A.pdf: 12 pages");
+    expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
     await scan();
     await scan();
     expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === "subject_db_scan_import").map(([, args]) => args.confirmedLoreBooks)).toEqual([[], books]);

@@ -10,7 +10,7 @@ pub struct PageText {
 /// Per-file extraction diagnostics. Failure buckets describe pages where an
 /// extraction step errored; `no_text_pages` counts successful-but-empty pages
 /// (covers, illustrations, intentionally blank pages).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ExtractionCoverage {
     pub physical_pages: usize,
     pub digital_text_pages: usize,
@@ -45,12 +45,26 @@ macOS: brew install tesseract tesseract-lang poppler\n\
 Linux: sudo apt install tesseract-ocr tesseract-ocr-deu poppler-utils\n\
 Windows: https://github.com/UB-Mannheim/tesseract/wiki (select German language data)";
 
-/// Count only non-padding text. `pages.join("")` previously counted the
-/// whitespace-only text layer of scanned PDFs, which sent them down the
-/// digital-PDF path and skipped OCR entirely.
-#[allow(dead_code)]
-fn extracted_text_is_sufficient(pages: &[String]) -> bool {
-    pages.iter().map(|page| page.trim().len()).sum::<usize>() >= MIN_EXTRACTED_TEXT_CHARS
+fn extracted_text_is_sufficient<'a>(pages: impl IntoIterator<Item = &'a str>) -> bool {
+    pages.into_iter().flat_map(|page| page.trim().chars())
+        .take(MIN_EXTRACTED_TEXT_CHARS).count() == MIN_EXTRACTED_TEXT_CHARS
+}
+
+// A digital footer is often the only text above a scanned worksheet. Keep it
+// verbatim unless already present in the OCR, and avoid duplicating short text.
+fn supplement_text(digital: &mut Option<String>, ocr: String) -> bool {
+    if let Some(original) = digital {
+        if original.contains(&ocr) || ocr.chars().count() <= original.chars().count() {
+            return false;
+        }
+        if !ocr.contains(original.as_str()) {
+            original.push('\n');
+            original.push_str(&ocr);
+            return true;
+        }
+    }
+    *digital = Some(ocr);
+    true
 }
 
 #[allow(dead_code)]
@@ -93,36 +107,22 @@ pub fn extract_text_with_coverage(
 
     match extracted_pages {
         Ok(digital) => {
-            let physical_pages = digital.page_count;
+            let physical_pages = digital.texts.len();
+            let fully_scanned = !extracted_text_is_sufficient(digital.texts.iter().filter_map(Option::as_deref));
+            let mut targets = digital.ocr_targets(fully_scanned);
             let mut page_texts: Vec<Option<String>> = digital.texts;
             let extraction_failed = digital.failed;
             let mut ocr_ok = vec![false; physical_pages];
             let mut ocr_failed = vec![false; physical_pages];
             let digital_text_pages = page_texts.iter().filter(|text| text.is_some()).count();
-            let total_digital_chars: usize = page_texts
-                .iter()
-                .flatten()
-                .map(|text| text.trim().len())
-                .sum();
-            let fully_scanned =
-                digital_text_pages == 0 || total_digital_chars < MIN_EXTRACTED_TEXT_CHARS;
-
-            let missing_pages: Vec<u32> = (0..physical_pages)
-                .filter(|&index| page_texts[index].is_none())
-                .map(|index| (index + 1) as u32)
-                .collect();
-            let targets = if missing_pages.is_empty() {
-                Vec::new()
-            } else if fully_scanned {
-                if physical_pages > MAX_OCR_PAGES {
-                    return Err(format!(
-                        "Scanned PDF has more than {MAX_OCR_PAGES} pages; OCR is limited to {MAX_OCR_PAGES} pages per file."
-                    ));
+            if fully_scanned && physical_pages > MAX_OCR_PAGES {
+                return Err(format!("Scanned PDF has more than {MAX_OCR_PAGES} pages; OCR is limited to {MAX_OCR_PAGES} pages per file."));
+            }
+            if targets.len() > MAX_OCR_PAGES {
+                for page in targets.drain(MAX_OCR_PAGES..) {
+                    ocr_failed[page as usize - 1] = true;
                 }
-                missing_pages
-            } else {
-                suitable_missing_pages(&missing_pages)
-            };
+            }
 
             if !targets.is_empty() {
                 match ocr_specific_pages(
@@ -135,9 +135,8 @@ pub fn extract_text_with_coverage(
                     Ok(ocr) => {
                         for page in ocr.pages {
                             let index = page.page_num.saturating_sub(1) as usize;
-                            if index < physical_pages && page_texts[index].is_none() {
-                                page_texts[index] = Some(page.text);
-                                ocr_ok[index] = true;
+                            if index < physical_pages {
+                                ocr_ok[index] = supplement_text(&mut page_texts[index], page.text);
                             }
                         }
                         for page in ocr.failed_pages {
@@ -155,27 +154,20 @@ pub fn extract_text_with_coverage(
                         // Keep all successful digital pages even when OCR
                         // tools are unavailable or a batch could not render.
                         eprintln!("[pdf] targeted OCR for {filename} failed: {error}");
+                        for page in targets {
+                            ocr_failed[page as usize - 1] = true;
+                        }
                     }
                 }
             }
 
-            let pages: Vec<PageText> = page_texts
-                .iter()
-                .enumerate()
-                .filter_map(|(index, text)| {
-                    text.as_ref().map(|text| PageText {
-                        text: text.clone(),
-                        page_num: (index + 1) as u32,
-                    })
-                })
-                .collect();
-
             let ocr_text_pages = ocr_ok.iter().filter(|&&ok| ok).count();
-            let ocr_failed_pages = ocr_failed.iter().filter(|&&failed| failed).count();
-            let digital_ok: Vec<bool> = page_texts.iter().map(|text| text.is_some()).collect();
+            let ocr_failed_pages = (0..physical_pages)
+                .filter(|&i| ocr_failed[i] || (extraction_failed[i] && !ocr_ok[i]))
+                .count();
             let no_text_pages = (0..physical_pages)
                 .filter(|&index| {
-                    !digital_ok[index]
+                    page_texts[index].is_none()
                         && !ocr_ok[index]
                         && !extraction_failed[index]
                         && !ocr_failed[index]
@@ -190,6 +182,12 @@ pub fn extract_text_with_coverage(
                 no_text_pages,
             };
 
+            let pages: Vec<PageText> = page_texts.into_iter().enumerate()
+                .filter_map(|(index, text)| text.map(|text| PageText {
+                    text,
+                    page_num: (index + 1) as u32,
+                }))
+                .collect();
             if pages.is_empty() {
                 if fully_scanned {
                     return Err(format!(
@@ -207,19 +205,16 @@ pub fn extract_text_with_coverage(
             }
             // Digital extraction failed entirely. Try OCR fallback for scanned PDFs.
             match ocr_fallback(path, on_ocr_page, is_cancelled) {
-                Ok(pages) if !pages.is_empty() => {
-                    let physical_pages = pages
-                        .last()
-                        .map(|page| page.page_num as usize)
-                        .unwrap_or(pages.len());
+                Ok((physical_pages, images)) if !images.pages.is_empty() => {
+                    let pages = images.pages;
                     let ocr_text_pages = pages.len();
                     let coverage = ExtractionCoverage {
                         physical_pages,
                         digital_text_pages: 0,
                         extraction_failed_pages: physical_pages,
                         ocr_text_pages,
-                        ocr_failed_pages: 0,
-                        no_text_pages: physical_pages.saturating_sub(ocr_text_pages),
+                        ocr_failed_pages: images.failed_pages.len(),
+                        no_text_pages: physical_pages.saturating_sub(ocr_text_pages + images.failed_pages.len()),
                     };
                     Ok(PdfExtractionResult { pages, coverage })
                 }
@@ -237,9 +232,27 @@ pub fn extract_text_with_coverage(
 }
 
 struct DigitalExtraction {
-    page_count: usize,
     texts: Vec<Option<String>>,
     failed: Vec<bool>,
+    scanned: Vec<bool>,
+}
+
+impl DigitalExtraction {
+    fn ocr_targets(&self, fully_scanned: bool) -> Vec<u32> {
+        let mut targets = Vec::new();
+        let mut missing = Vec::new();
+        for (index, text) in self.texts.iter().enumerate() {
+            let page = index as u32 + 1;
+            if fully_scanned || self.failed[index] || self.scanned[index] {
+                targets.push(page);
+            }
+            if text.is_none() { missing.push(page); }
+        }
+        targets.extend(suitable_missing_pages(&missing));
+        targets.sort_unstable();
+        targets.dedup();
+        targets
+    }
 }
 
 fn extract_digital_pages(
@@ -253,6 +266,7 @@ fn extract_digital_pages(
         .map_err(|e| format!("pdf_oxide page count failed: {e}"))?;
     let mut texts: Vec<Option<String>> = vec![None; page_count];
     let mut failed = vec![false; page_count];
+    let mut scanned = vec![false; page_count];
     for index in 0..page_count {
         if is_cancelled() {
             return Err("cancelled".to_string());
@@ -263,6 +277,13 @@ fn extract_digital_pages(
                 if !text.is_empty() {
                     texts[index] = Some(text.to_string());
                 }
+                // Inspect image metadata only on sparse pages. Avoid decoding
+                // images or running OCR for ordinary digital pages and logos.
+                if !extracted_text_is_sufficient([text]) {
+                    scanned[index] = doc.page_image_handles(index).is_ok_and(|images| {
+                        images.iter().any(|image| image.width >= 400 && image.height >= 400)
+                    });
+                }
             }
             Err(e) => {
                 failed[index] = true;
@@ -271,15 +292,13 @@ fn extract_digital_pages(
         }
     }
     Ok(DigitalExtraction {
-        page_count,
+        scanned,
         texts,
         failed,
     })
 }
 
-/// Mixed digital/scanned PDFs: only OCR missing pages that belong to a
-/// contiguous run of at least two pages (scanned spreads/interiors). Isolated
-/// missing pages are commonly covers, illustrations or blank pages.
+/// Fallback for scanned spreads without recognizable image metadata.
 fn suitable_missing_pages(missing_pages: &[u32]) -> Vec<u32> {
     let mut targets = Vec::new();
     let mut index = 0;
@@ -312,6 +331,7 @@ fn ocr_rendered_images(
     batch_dir: &Path,
     language: &str,
     first_page_hint: u32,
+    last_page: u32,
     total_pages: u32,
     on_page: &mut dyn FnMut(u32, u32),
     is_cancelled: &dyn Fn() -> bool,
@@ -333,6 +353,7 @@ fn ocr_rendered_images(
     }
 
     let mut result = OcrImagesResult::default();
+    let mut missing: std::collections::BTreeSet<_> = (first_page_hint..=last_page).collect();
     for (i, entry) in page_images.iter().enumerate() {
         if is_cancelled() {
             return Err("cancelled".to_string());
@@ -344,6 +365,7 @@ fn ocr_rendered_images(
         } else {
             first_page_hint + i as u32
         };
+        if !missing.remove(&page_num) { continue; }
 
         let ocr_output = match crate::command_for("tesseract")
             .arg(&img_path)
@@ -383,6 +405,7 @@ fn ocr_rendered_images(
             result.pages.push(PageText { text, page_num });
         }
     }
+    result.failed_pages.extend(missing);
     Ok(result)
 }
 
@@ -460,10 +483,22 @@ fn ocr_specific_pages(
                 &batch_dir,
                 &language,
                 start,
+                end,
                 total_pages,
                 on_page,
                 is_cancelled,
-            )?;
+            );
+            let batch = match batch {
+                Ok(batch) => batch,
+                Err(error) if error == "cancelled" => return Err(error),
+                Err(error) => {
+                    eprintln!("OCR failed for pages {start}-{end}: {error}");
+                    output.failed_pages.extend(start..=end);
+                    let _ = std::fs::remove_dir_all(&batch_dir);
+                    start = end + 1;
+                    continue;
+                }
+            };
             output.pages.extend(batch.pages);
             output.failed_pages.extend(batch.failed_pages);
             let _ = std::fs::remove_dir_all(&batch_dir);
@@ -482,7 +517,7 @@ fn ocr_fallback(
     path: &Path,
     on_page: &mut dyn FnMut(u32, u32),
     is_cancelled: &dyn Fn() -> bool,
-) -> Result<Vec<PageText>, String> {
+) -> Result<(usize, OcrImagesResult), String> {
     if is_cancelled() {
         return Err("cancelled".to_string());
     }
@@ -518,7 +553,7 @@ fn ocr_fallback(
             return Err("PDF has no pages.".to_string());
         }
         let total_u32 = total as u32;
-        let mut pages: Vec<PageText> = Vec::new();
+        let mut images = OcrImagesResult::default();
         let mut start = 1usize;
         while start <= total {
             if is_cancelled() {
@@ -551,15 +586,17 @@ fn ocr_fallback(
                 &batch_dir,
                 &language,
                 start as u32,
+                end as u32,
                 total_u32,
                 on_page,
                 is_cancelled,
             )?;
-            pages.extend(batch.pages);
+            images.pages.extend(batch.pages);
+            images.failed_pages.extend(batch.failed_pages);
             let _ = std::fs::remove_dir_all(&batch_dir);
             start = end + 1;
         }
-        return Ok(pages);
+        return Ok((total, images));
     }
 
     // Fallback when pdfinfo is unavailable: one capped render (legacy path).
@@ -604,10 +641,11 @@ fn ocr_fallback(
         &language,
         1,
         image_count as u32,
+        image_count as u32,
         on_page,
         is_cancelled,
     )?;
-    Ok(images.pages)
+    Ok((image_count, images))
 }
 
 /// Choose a Tesseract language argument from `--list-langs` output.
@@ -703,13 +741,24 @@ mod tests {
 
     #[test]
     fn whitespace_only_text_layers_do_not_count_as_extracted_text() {
-        assert!(!super::extracted_text_is_sufficient(&[
-            "   \n".to_string(),
-            "\n\t \n".to_string(),
-        ]));
-        assert!(super::extracted_text_is_sufficient(&[
-            "Digital text that is clearly long enough for the threshold.".to_string(),
-        ]));
+        assert!(!super::extracted_text_is_sufficient(["   \n", "\n\t \n"]));
+        assert!(!super::extracted_text_is_sufficient(["Ü".repeat(30).as_str()]));
+        assert!(super::extracted_text_is_sufficient(["Digital text that is clearly long enough for the threshold."]));
+    }
+
+    #[test]
+    fn sparse_scans_and_failed_pages_are_recovered_without_replacing_digital_text() {
+        let doc = super::DigitalExtraction {
+            texts: vec![Some("Page 1".into()), Some("Text".repeat(40)), None, Some("Title".into()), None],
+            scanned: vec![true, false, true, false, false],
+            failed: vec![false, false, false, false, true],
+        };
+        assert_eq!(doc.ocr_targets(false), [1, 3, 5]);
+        assert_eq!(doc.ocr_targets(true), [1, 2, 3, 4, 5]);
+        let mut text = Some("Übung".to_owned());
+        assert!(!super::supplement_text(&mut text, "Übung".into()));
+        assert!(super::supplement_text(&mut text, "Explain the water cycle.".into()));
+        assert_eq!(text.as_deref(), Some("Übung\nExplain the water cycle."));
     }
 
     #[test]

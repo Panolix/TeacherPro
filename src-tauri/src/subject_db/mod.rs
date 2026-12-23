@@ -88,6 +88,7 @@ pub struct ImportResult {
     pub processed_files: usize,
     pub errors: Vec<String>,
     pub cancelled: bool,
+    pub coverage: Vec<(String, pdf::ExtractionCoverage)>,
 }
 
 #[derive(Debug, Clone)]
@@ -513,6 +514,7 @@ pub async fn subject_db_scan_import(
     app: tauri::AppHandle,
     vault_path: String,
     confirmed_lore_books: Vec<store_sqlite::VirtualDocumentRef>,
+    recheck_pdfs: Option<bool>,
 ) -> Result<ImportResult, String> {
     let _write_guard = WRITE_LOCK.lock().await;
     SCAN_CANCEL.store(false, Ordering::Relaxed);
@@ -557,6 +559,7 @@ pub async fn subject_db_scan_import(
     let mut processed_files = 0usize;
     let mut errors: Vec<String> = Vec::new();
     let mut cancelled = false;
+    let mut coverage = Vec::new();
 
     for doc in documents {
         if scan_cancelled() {
@@ -567,7 +570,10 @@ pub async fn subject_db_scan_import(
             "phase": "file", "filename": &doc.filename,
             "subject": &doc.meta.subject, "grade": &doc.meta.grade, "topic": &doc.meta.topic,
         }));
-        match process_and_embed_pdf(&doc.path, &doc.filename, &doc.meta, &vault_path, &embedder_id).await {
+        match process_and_embed_pdf(
+            &doc.path, &doc.filename, &doc.meta, &vault_path, &embedder_id,
+            recheck_pdfs.unwrap_or(false), &mut coverage,
+        ).await {
             Ok(Some(count)) => {
                 total_chunks += count;
                 processed_files += 1;
@@ -591,7 +597,7 @@ pub async fn subject_db_scan_import(
         })
         .await?;
     }
-    Ok(ImportResult { total_chunks, processed_files, errors, cancelled })
+    Ok(ImportResult { total_chunks, processed_files, errors, cancelled, coverage })
 }
 
 /// Extract text → chunk → embed a single PDF file (fastembed in-process).
@@ -601,6 +607,8 @@ async fn process_and_embed_pdf(
     meta: &FolderMeta,
     vault_path: &str,
     embedder_id: &str,
+    recheck: bool,
+    reports: &mut Vec<(String, pdf::ExtractionCoverage)>,
 ) -> Result<Option<usize>, String> {
     if scan_cancelled() {
         return Err("cancelled".to_string());
@@ -611,17 +619,19 @@ async fn process_and_embed_pdf(
     if scan_cancelled() {
         return Err("cancelled".to_string());
     }
-    {
+    let (unchanged, retrying) = {
         let vault_for_check = vault_path.to_string();
         let key = store_sqlite::document_key(&meta.subject, &meta.grade, &meta.topic, filename);
         let fingerprint_for_check = fingerprint.clone();
-        let unchanged = crate::ai::client::run_blocking(move || {
+        crate::ai::client::run_blocking(move || {
             let conn = store_sqlite::open(&vault_for_check)?;
-            store_sqlite::document_unchanged(&conn, &key, &fingerprint_for_check)
+            let stored = store_sqlite::indexed_fingerprint(&conn, &key)?;
+            Ok((stored.as_ref() == Some(&fingerprint_for_check),
+                stored.as_deref().and_then(|s| s.strip_prefix("partial:")) == Some(fingerprint_for_check.as_str())))
         })
-        .await?;
-        if unchanged { return Ok(None); }
-    }
+        .await?
+    };
+    if unchanged && !recheck { return Ok(None); }
     if scan_cancelled() {
         return Err("cancelled".to_string());
     }
@@ -648,6 +658,8 @@ async fn process_and_embed_pdf(
         return Err("cancelled".to_string());
     }
     let coverage = extraction.coverage;
+    let incomplete = coverage.ocr_failed_pages > 0;
+    reports.push((path.strip_prefix(vault_path).unwrap_or(&path).display().to_string(), coverage.clone()));
     eprintln!(
         "[subject_db] {filename}: pages={} digital={} extraction_failed={} ocr_text={} ocr_failed={} no_text={}",
         coverage.physical_pages,
@@ -658,6 +670,18 @@ async fn process_and_embed_pdf(
         coverage.no_text_pages,
     );
     let pages = extraction.pages;
+    // Never replace a previously indexed copy of the same PDF with a failed
+    // recheck. A previously successful fingerprint must now permit retry.
+    if incomplete && retrying { return Ok(None); }
+    if incomplete && unchanged {
+        let vault = vault_path.to_owned();
+        let key = store_sqlite::document_key(&meta.subject, &meta.grade, &meta.topic, filename);
+        crate::ai::client::run_blocking(move || {
+            let conn = store_sqlite::open(&vault)?;
+            store_sqlite::mark_pdf_for_retry(&conn, &key, &fingerprint)
+        }).await?;
+        return Ok(None);
+    }
     let total_text: usize = pages.iter().map(|p| p.text.len()).sum();
     if total_text < 10 {
         return Err("no text content (scanned PDF?)".to_string());
@@ -665,9 +689,10 @@ async fn process_and_embed_pdf(
 
     let chunks = chunk::chunk_pages(&pages, meta, filename);
     if chunks.is_empty() {
-        // The replacement PDF yielded no indexable chunks: remove any stale
-        // chunks/vectors from the previous version of this file and record
-        // the new fingerprint so the next scan can skip it.
+        if incomplete || unchanged || retrying {
+            return Err("No usable chunks; previous index retained.".into());
+        }
+        // A successfully extracted replacement has no indexable chunks.
         let vault_for_empty = vault_path.to_string();
         let subject = meta.subject.clone();
         let grade = meta.grade.clone();
@@ -733,6 +758,7 @@ async fn process_and_embed_pdf(
     if crate::ai::client::run_blocking(move || scan::fingerprint(&file_for_final_hash)).await? != fingerprint {
         return Err("PDF changed during import; scan again.".into());
     }
+    let fingerprint = if incomplete { format!("partial:{fingerprint}") } else { fingerprint };
     // SQLite write runs on the blocking pool; Connection never crosses an await.
     let vault_for_write = vault_path.to_string();
     let subject = meta.subject.clone();
