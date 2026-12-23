@@ -196,7 +196,7 @@ export function Dialog({
             {headerIcon && <div className="shrink-0">{headerIcon}</div>}
             <div className="min-w-0">
               <h3
-                className="truncate text-[var(--tp-font-title)] font-semibold leading-tight"
+                className="truncate text-[length:var(--tp-font-title)] font-semibold leading-tight"
                 style={{ color: "var(--tp-t-1)" }}
               >
                 {title}
@@ -212,7 +212,7 @@ export function Dialog({
               {description && (
                 <p
                   id={descriptionId}
-                  className="mt-1 text-[var(--tp-font-body-sm)] leading-relaxed"
+                  className="mt-1 text-[length:var(--tp-font-body-sm)] leading-relaxed"
                   style={{ color: "var(--tp-t-3)" }}
                 >
                   {description}

@@ -587,7 +587,7 @@ export const MenuBar = ({
             onClick={toggleTextColor}
             onContextMenu={(event) => openPalette("text", event)}
             aria-pressed={textColorToolActive}
-            className={`tp-rail-color-btn inline-flex h-7 w-9 items-center justify-center rounded border text-[var(--tp-font-caption)] font-normal ${
+            className={`tp-rail-color-btn inline-flex h-7 w-9 items-center justify-center rounded border text-[length:var(--tp-font-caption)] font-normal ${
               textColorToolActive
                 ? "border-[var(--tp-accent)] ring-1 ring-[var(--tp-accent)]"
                 : "border-[var(--tp-b-3)]"
@@ -608,7 +608,7 @@ export const MenuBar = ({
             onClick={toggleUnderlineColor}
             onContextMenu={(event) => openPalette("underline", event)}
             aria-pressed={underlineColorToolActive}
-            className={`tp-rail-color-btn inline-flex h-7 w-9 items-center justify-center rounded border text-[var(--tp-font-caption)] font-normal ${
+            className={`tp-rail-color-btn inline-flex h-7 w-9 items-center justify-center rounded border text-[length:var(--tp-font-caption)] font-normal ${
               underlineColorToolActive
                 ? "border-[var(--tp-accent)] ring-1 ring-[var(--tp-accent)]"
                 : "border-[var(--tp-b-3)]"
@@ -635,7 +635,7 @@ export const MenuBar = ({
             }}
             onContextMenu={(event) => openPalette("highlight", event)}
             aria-pressed={highlightToolActive}
-            className={`tp-rail-color-btn inline-flex h-7 w-9 items-center justify-center rounded border text-[var(--tp-font-caption)] font-normal hover:brightness-125 ${
+            className={`tp-rail-color-btn inline-flex h-7 w-9 items-center justify-center rounded border text-[length:var(--tp-font-caption)] font-normal hover:brightness-125 ${
               highlightToolActive
                 ? "border-[var(--tp-accent)] ring-1 ring-[var(--tp-accent)]"
                 : "border-[var(--tp-b-3)]"

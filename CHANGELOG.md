@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1] - 2026-12-23
+
+- Clean up **Settings → Databases**: hide OCR boilerplate when healthy, move scan controls into a collapsible **Scan options** panel, add a custom accessible OCR dropdown, sharpen header button hierarchy, and show the setup hint only when empty.
+- Change `Auto` OCR mode to try **PP-OCRv6 Medium** first with Tesseract/Apple Vision fallback, and default the Databases tab to **Automatic (PP-OCRv6 Medium)**.
+- Fix 21 Tailwind v4 `text-[var(--tp-font-...)]` classes across 11 components to `text-[length:var(--tp-font-...)]` so `font-size` applies properly (fixes the oversized Settings footer hint and other chrome labels).
+- Let `Escape` close an open combobox inside Settings before closing the modal, and theme `summary:focus-visible` with the accent outline.
+
 ## [1.4.0] - 2026-12-23
 
 - Bundle PDFium and PP-OCRv6 for offline scans. Add page-level OCR review, selective corrections and import coverage reporting.

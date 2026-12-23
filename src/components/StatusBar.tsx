@@ -209,7 +209,7 @@ export function StatusBar() {
                   setLessonZoomMode("fit");
                   setZoomMenuOpen(false);
                 }}
-                className={`w-full px-3 py-1.5 text-left text-[var(--tp-font-body-sm)] ${
+                className={`w-full px-3 py-1.5 text-left text-[length:var(--tp-font-body-sm)] ${
                   lessonZoomMode === "fit"
                     ? "text-[var(--tp-accent)]"
                     : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
@@ -233,7 +233,7 @@ export function StatusBar() {
                       setLessonZoomFixed(preset);
                       setZoomMenuOpen(false);
                     }}
-                    className={`w-full px-3 py-1.5 text-left text-[var(--tp-font-body-sm)] tabular-nums ${
+                    className={`w-full px-3 py-1.5 text-left text-[length:var(--tp-font-body-sm)] tabular-nums ${
                       active
                         ? "text-[var(--tp-accent)]"
                         : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"

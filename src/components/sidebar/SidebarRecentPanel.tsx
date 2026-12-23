@@ -81,8 +81,8 @@ export function SidebarRecentPanel({
                     {r.type === "lesson" ? <LessonIcon /> : <MindmapIcon />}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[var(--tp-font-body-sm)]">{name}</div>
-                    <div className="truncate text-[var(--tp-font-caption)]" style={{ color: "var(--tp-t-4)" }}>
+                    <div className="truncate text-[length:var(--tp-font-body-sm)]">{name}</div>
+                    <div className="truncate text-[length:var(--tp-font-caption)]" style={{ color: "var(--tp-t-4)" }}>
                       {breadcrumb}
                     </div>
                   </div>

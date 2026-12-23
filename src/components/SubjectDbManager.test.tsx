@@ -34,22 +34,28 @@ it("previews OCR without writing, then applies only selected pages from the righ
   try {
     useAppStore.setState({ vaultPath: "/vault", language: "en" });
     await act(async () => root.render(<SubjectDbManager />));
-    expect(container.textContent).toContain("PDFKit · Apple Vision");
+    // Ready OCR stays quiet instead of showing renderer/setup boilerplate.
+    expect(container.textContent).not.toContain("PDFKit");
+    expect(container.textContent).not.toContain("Built-in PDF renderer");
+    expect(buttons("Scan options")[0].textContent).toContain("Automatic (PP-OCRv6 Medium)");
     await act(async () => container.querySelector<HTMLButtonElement>('button[title="Expand/collapse"]')!.click());
     expect(buttons("Review OCR")).toHaveLength(1);
     await act(async () => buttons("Review OCR")[0].click());
-    const picker = container.querySelector("select")!;
-    expect(picker.value).toBe("rapid");
+    const picker = container.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    expect(picker.textContent).toContain("Automatic (PP-OCRv6 Medium)");
     await act(async () => buttons("Preview")[0].click());
-    expect(mocks.invoke).toHaveBeenCalledWith("subject_db_ocr_preview", expect.objectContaining({ ocrMode: "rapid" }));
+    expect(mocks.invoke).toHaveBeenCalledWith("subject_db_ocr_preview", expect.objectContaining({ ocrMode: "auto" }));
     expect(Array.from(container.querySelectorAll("textarea")).map(el => el.value)).toEqual(["Schulerinnen", text]);
     expect(buttons("Update index")[0].disabled).toBe(true);
     await act(async () => buttons("Select high-confidence")[0].click());
     // A new engine must never apply the selection from an earlier preview.
+    await act(async () => picker.click());
+    const systemOption = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="option"]'))
+      .find(el => el.querySelector("span span")?.textContent === "Apple Vision")!;
     await act(async () => {
-      picker.value = "system";
-      picker.dispatchEvent(new Event("change", { bubbles: true }));
+      systemOption.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
     });
+    expect(picker.textContent).toContain("Apple Vision");
     expect(buttons("Update index")).toHaveLength(0);
     await act(async () => buttons("Preview")[0].click());
     expect(mocks.invoke).toHaveBeenCalledWith("subject_db_ocr_preview", expect.objectContaining({ ocrMode: "system" }));
@@ -81,8 +87,14 @@ it("falls back to Automatic when the bundled models are absent", async () => {
   try {
     useAppStore.setState({ vaultPath: "/vault", language: "en" });
     await act(async () => root.render(<SubjectDbManager />));
-    expect(container.querySelector("select")!.value).toBe("auto");
-    expect(container.querySelector('option[value="rapid"]')).toBeNull();
+    const toggle = Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("Scan options"))!;
+    await act(async () => toggle.click());
+    const picker = container.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    expect(picker.textContent).toContain("Automatic (Tesseract)");
+    await act(async () => picker.click());
+    const labels = Array.from(container.querySelectorAll('[role="option"]')).map(el => el.textContent);
+    expect(labels.some(text => text?.includes("PP-OCRv6"))).toBe(false);
+    expect(labels.some(text => text?.includes("Tesseract"))).toBe(true);
   } finally {
     await act(async () => root.unmount());
     useAppStore.setState(initial, true);
@@ -110,24 +122,51 @@ it("stops on failed or declined previews and only sends explicitly approved book
   try {
     useAppStore.setState({ vaultPath: "/vault", language: "en" });
     await act(async () => root.render(<SubjectDbManager />));
-    expect(container.textContent).toContain("Built-in PDF renderer");
+    // Bundled healthy OCR stays hidden instead of dumping renderer details.
+    expect(container.textContent).not.toContain("PDFium");
+    const scanOptions = () => Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("Scan options"))!;
     const scan = () => act(async () => {
-      const button = Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("Scan"));
+      const button = Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("Scan & Import"));
       expect(button).toBeDefined();
       button!.click();
     });
     await scan();
     expect(container.textContent).toContain("Preview unavailable");
-    expect(container.querySelector("select")!.value).toBe("rapid");
-    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    expect(scanOptions().textContent).toContain("Automatic (PP-OCRv6 Medium)");
+    await act(async () => scanOptions().click());
+    const recheckToggle = container.querySelector<HTMLButtonElement>('button[aria-label="Reprocess unchanged PDFs"]')!;
+    await act(async () => recheckToggle.click());
+    expect(recheckToggle.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => scanOptions().click());
+    expect(scanOptions().textContent).toContain("Rescan all");
     await scan();
-    expect(mocks.invoke).toHaveBeenCalledWith("subject_db_scan_import", expect.objectContaining({ ocrMode: "rapid", recheckPdfs: true }));
+    expect(mocks.invoke).toHaveBeenCalledWith("subject_db_scan_import", expect.objectContaining({ ocrMode: "auto", recheckPdfs: true }));
     expect(container.textContent).toContain("Incomplete OCR");
     expect(container.textContent).toContain("History/A.pdf: 12 pages");
-    expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
+    expect(scanOptions().textContent).not.toContain("Rescan all");
     await scan();
     await scan();
     expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === "subject_db_scan_import").map(([, args]) => args.confirmedLoreBooks)).toEqual([[], books]);
+  } finally {
+    await act(async () => root.unmount());
+    useAppStore.setState(initial, true);
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows a compact warning only when OCR is missing or degraded", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const initial = useAppStore.getState();
+  mocks.invoke.mockReset().mockImplementation(async command => {
+    if (command === "subject_db_ocr_status") return { rapid: false, renderer: "Poppler", tesseract: false, vision: false, languages: null };
+    return [];
+  });
+  try {
+    useAppStore.setState({ vaultPath: "/vault", language: "en" });
+    await act(async () => root.render(<SubjectDbManager />));
+    expect(container.textContent).toContain("Local OCR unavailable");
   } finally {
     await act(async () => root.unmount());
     useAppStore.setState(initial, true);

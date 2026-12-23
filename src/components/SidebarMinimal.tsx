@@ -943,7 +943,7 @@ export function SidebarMinimal() {
       return (
         <li className="px-3 py-6 text-center">
           <p
-            className="mx-auto max-w-[220px] text-[var(--tp-font-body-sm)] leading-relaxed"
+            className="mx-auto max-w-[220px] text-[length:var(--tp-font-body-sm)] leading-relaxed"
             style={{ color: "var(--tp-t-3)" }}
           >
             {t("sidebar.empty")}

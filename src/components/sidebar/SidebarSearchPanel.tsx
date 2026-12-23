@@ -146,13 +146,13 @@ export function SidebarSearchPanel({
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[var(--tp-font-body-sm)]">{displayName}</div>
-                    <div className="truncate text-[var(--tp-font-caption)]" style={{ color: "var(--tp-t-4)" }}>
+                    <div className="truncate text-[length:var(--tp-font-body-sm)]">{displayName}</div>
+                    <div className="truncate text-[length:var(--tp-font-caption)]" style={{ color: "var(--tp-t-4)" }}>
                       {subtitle}
                     </div>
                     {"snippet" in item && item.snippet && (
                       <div
-                        className="mt-0.5 line-clamp-2 text-[var(--tp-font-caption)] leading-snug"
+                        className="mt-0.5 line-clamp-2 text-[length:var(--tp-font-caption)] leading-snug"
                         style={{ color: "var(--tp-t-3)" }}
                       >
                         {item.snippet}

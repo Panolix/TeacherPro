@@ -1070,13 +1070,13 @@ export function CalendarView() {
               }}
             >
               <p
-                className="text-[var(--tp-font-body-sm)] font-medium"
+                className="text-[length:var(--tp-font-body-sm)] font-medium"
                 style={{ color: "var(--tp-t-2)" }}
               >
                 {t('calendar.placeholders.emptyWeek')}
               </p>
               <p
-                className="mt-1 text-[var(--tp-font-caption)]"
+                className="mt-1 text-[length:var(--tp-font-caption)]"
                 style={{ color: "var(--tp-t-4)" }}
               >
                 {t('calendar.placeholders.emptyWeekHint')}

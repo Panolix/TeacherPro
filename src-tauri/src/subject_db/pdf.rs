@@ -171,16 +171,12 @@ impl OcrRun {
             layout::read_tsv(&String::from_utf8_lossy(&result.stdout)).ok_or_else(|| "Invalid OCR output".to_string())
         };
         if self.mode == OcrMode::System || !tools.rapid { return system(); }
-        if !tools.tesseract {
-            return match self.rapid(path, cancelled) {
-                Err(_) if tools.vision && !cancelled() => system(),
-                result => result,
-            };
-        }
-        match system() {
+        match self.rapid(path, cancelled) {
             Ok(reading) if !reading.text.is_empty() || cancelled() => Ok(reading),
-            _ if cancelled() => Err("cancelled".into()),
-            _ => self.rapid(path, cancelled),
+            Err(e) if e == "cancelled" || cancelled() => Err("cancelled".into()),
+            Err(e) if tools.languages.is_none() => Err(e),
+            _ if tools.languages.is_some() => system(),
+            result => result,
         }
     }
 }

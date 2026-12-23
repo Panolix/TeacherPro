@@ -1295,13 +1295,13 @@ export function MindmapView() {
           >
             <div>
               <p
-                className="text-[var(--tp-font-title)] font-semibold"
+                className="text-[length:var(--tp-font-title)] font-semibold"
                 style={{ color: "var(--tp-t-1)" }}
               >
                 {t("mindmap.workspaceTitle")}
               </p>
               <p
-                className="mt-1 text-[var(--tp-font-body-sm)]"
+                className="mt-1 text-[length:var(--tp-font-body-sm)]"
                 style={{ color: "var(--tp-t-3)" }}
               >
                 {t("mindmap.workspaceHint")}

@@ -129,6 +129,10 @@ export function SettingsModal({ open, onClose }: Props) {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // Let an open dropdown/listbox inside the modal handle Escape first.
+        if (dialogPanelRef.current?.querySelector('[role="combobox"][aria-expanded="true"]')) {
+          return;
+        }
         e.stopPropagation();
         onClose();
       }
@@ -262,7 +266,7 @@ export function SettingsModal({ open, onClose }: Props) {
 
         <div className="tp-settings-footer">
           <span
-            className="mr-auto text-[var(--tp-font-body-sm)]"
+            className="mr-auto text-[length:var(--tp-font-body-sm)]"
             style={{ color: "var(--tp-t-4)" }}
           >
             {t("settings.autosaveHint")}

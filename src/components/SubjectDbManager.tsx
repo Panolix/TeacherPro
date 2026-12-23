@@ -7,13 +7,16 @@ import { ask, open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import {
   Folder, Trash2, RefreshCw, AlertCircle, CheckCircle2,
   Loader2, Database, Plus, ChevronDown, ChevronRight, Upload, FolderPlus,
-  File, BookOpen,
+  File, BookOpen, SlidersHorizontal,
 } from "lucide-react";
 import { useAppStore, type SubjectDbInfo, type SubjectDbFile } from "../store";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 import { OcrReview, type PdfSource } from "./OcrReview";
 import { OcrEngineSelect, type OcrMode, type OcrStatus } from "./OcrEngineSelect";
+import { getOcrModeLabel } from "./ocrEngineOptions";
+import { Button } from "./ui/Button";
+import { ToggleRow } from "./settings/SettingsPrimitives";
 import { isValidVaultEntryName } from "../utils/lessonFileName";
 import {
   embedderMeta,
@@ -93,11 +96,12 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   const [importing, setImporting] = useState<"scan" | "lore" | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [recheckPdfs, setRecheckPdfs] = useState(false);
+  const [scanOptionsOpen, setScanOptionsOpen] = useState(false);
   const [review, setReview] = useState<PdfSource | null>(null);
   const [reviewed, setReviewed] = useState<string | null>(null);
   const [ocr, setOcr] = useState<OcrStatus | null>(null);
   const [ocrChoice, setOcrChoice] = useState<OcrMode | null>(null);
-  const ocrMode = ocrChoice ?? (ocr?.rapid ? "rapid" : "auto");
+  const ocrMode = ocrChoice ?? "auto";
   useEffect(() => {
     let disposed = false;
     void invoke<OcrStatus>("subject_db_ocr_status").then((status) => {
@@ -490,7 +494,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
     );
 
   if (!vaultPath) {
-    return <div className="flex items-center justify-center h-32 text-sm text-[var(--tp-t-3)]">{t("subjectDb.noVault")}</div>;
+    return <div className="flex items-center justify-center h-32 text-[12.5px] text-[var(--tp-t-3)]">{t("subjectDb.noVault")}</div>;
   }
 
   if (review) return <OcrReview vaultPath={vaultPath} source={review} progress={progressMsg} status={ocr} initialMode={ocrMode} onClose={updated => {
@@ -502,37 +506,53 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
     setReview(null);
   }} />;
 
+  const selectedOcrLabel = getOcrModeLabel(ocr, ocrMode, t);
+  const hasOcrWarning = !!ocr && ((!ocr.rapid && !ocr.languages) || ocr.renderer === "Embedded");
+
   return (
     <div>
       {/* Top bar */}
-      <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+      <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
         <div className="flex items-center gap-2">
           <Database className="w-4 h-4 text-[var(--tp-accent)]" />
-          <span className="text-sm font-semibold text-[var(--tp-t-1)]">{t("subjectDb.title")}</span>
+          <span className="text-[14px] font-semibold text-[var(--tp-t-1)]">{t("subjectDb.title")}</span>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={() => startAdding({ type: "subject" })}
-            className="tp-action-btn px-2.5 py-1.5 rounded-md text-[12.5px] font-medium flex items-center gap-1">
-            <Plus className="w-3.5 h-3.5" /> {t("common.create")}
-          </button>
-          <button onClick={() => void pickLoreBook()} disabled={importing !== null}
-            className="tp-action-btn px-2.5 py-1.5 rounded-md text-[12.5px] font-medium flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
-            title={t("subjectDb.importLoreHint")}>
-            <BookOpen className="w-3.5 h-3.5" /> {t("subjectDb.importLore")}
-          </button>
-          <button onClick={handleScanImport}
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="secondary"
+            size="sm"
+            leadingIcon={<Plus className="w-3.5 h-3.5" />}
+            onClick={() => startAdding({ type: "subject" })}
+          >
+            {t("common.create")}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={importing !== null}
+            leadingIcon={<BookOpen className="w-3.5 h-3.5" />}
+            title={t("subjectDb.importLoreHint")}
+            onClick={() => void pickLoreBook()}
+          >
+            {t("subjectDb.importLore")}
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            loading={importing === "scan"}
             disabled={importing !== null || (embedderStatusKnown && !embedderReady)}
+            leadingIcon={<RefreshCw className="w-3.5 h-3.5" />}
             title={embedderStatusKnown && !embedderReady ? t("subjectDb.modelMissingShort") : undefined}
-            className="tp-action-btn px-2.5 py-1.5 rounded-md text-[12.5px] font-medium flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed">
-            {importing === "scan" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            onClick={handleScanImport}
+          >
             {importing === "scan" ? t("subjectDb.importing") : t("subjectDb.scanImport")}
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Knowledge-base embedder status: downloads live in Settings → AI, never in import */}
       {embedderStatusKnown && !embedderReady && (
-        <div className="mb-3 px-3 py-2 rounded-lg border text-[12px] flex items-center gap-2 flex-wrap"
+        <div className="mb-3 px-3 py-2 rounded-lg border text-[12.5px] flex items-center gap-2 flex-wrap"
           style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}>
           {selectedEmbedderActive && selectedEmbedderStatus ? (
             <div className="flex items-center gap-2 flex-1 min-w-[180px]">
@@ -569,7 +589,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         </div>
       )}
       {embedderReady && (
-        <div className="mb-3 flex items-center justify-between gap-2 text-[11.5px]" style={{ color: "var(--tp-t-3)" }}>
+        <div className="mb-3 flex items-center justify-between gap-2 text-[12px]" style={{ color: "var(--tp-t-3)" }}>
           <span className="inline-flex items-center gap-1.5 min-w-0">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span className="truncate">
@@ -591,22 +611,20 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         </div>
       )}
 
-      {ocr && (
-        <details className="mb-2 text-[12px] text-[var(--tp-t-2)]">
-          <summary className="cursor-pointer">
-            {!ocr.rapid && !ocr.languages ? t("subjectDb.ocrMissing", { tools: "Tesseract / PP-OCRv6" })
-              : ocr.renderer === "Embedded" ? t("subjectDb.ocrEmbedded")
-              : t("subjectDb.ocrReady", { languages: [ocr.renderer === "Bundled" ? t("subjectDb.ocrBundled") : ocr.renderer, ocr.languages && `${ocr.vision ? "Apple Vision" : "Tesseract"} (${ocr.languages})`, ocr.rapid && "PP-OCRv6"].filter(Boolean).join(" · ") })}
-          </summary>
-          <p className="mt-1 whitespace-pre-line">{t("subjectDb.ocrSetup")}</p>
-        </details>
+      {hasOcrWarning && ocr && (
+        <div
+          role="status"
+          className="mb-3 px-3 py-2 rounded-lg border text-[12.5px] flex items-center gap-2 text-amber-300"
+          style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}
+        >
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>
+            {ocr.renderer === "Embedded"
+              ? t("subjectDb.ocrEmbedded")
+              : t("subjectDb.ocrMissingShort")}
+          </span>
+        </div>
       )}
-      <OcrEngineSelect status={ocr} value={ocrMode} onChange={setOcrChoice} disabled={!!importing} />
-      <label className="mb-3 flex items-center gap-2 text-[12px] text-[var(--tp-t-2)]">
-        <input type="checkbox" checked={recheckPdfs} disabled={importing !== null}
-          onChange={(e) => setRecheckPdfs(e.target.checked)} />
-        {t("subjectDb.recheckPdfs")}
-      </label>
 
       {/* Lore book import form */}
       {lorePreview && loreBookDir && !importing && (
@@ -698,7 +716,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       )}
 
       {/* Result/Error */}
-      {reviewed && <p role="status" className="mb-2 text-[12px] text-emerald-400">{t("subjectDb.reviewed", { name: reviewed })}</p>}
+      {reviewed && <p role="status" className="mb-2 text-[12.5px] text-emerald-400">{t("subjectDb.reviewed", { name: reviewed })}</p>}
       {importResult && (
         <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--tp-bg-2)] text-[12.5px]">
           {importResult.cancelled ? (
@@ -745,9 +763,9 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
 
       {/* Empty state */}
       {subjectDatabases.length === 0 && importing === null && (
-        <div className="flex flex-col items-center justify-center h-32 text-[12.5px] text-[var(--tp-t-3)]">
-          <Database className="w-6 h-6 mb-2 opacity-40" />
-          <p className="text-center max-w-xs leading-relaxed">{t("subjectDb.noDatabases")}</p>
+        <div className="flex flex-col items-center justify-center rounded-[var(--tp-radius-card)] border border-dashed border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] px-6 py-8 text-[12.5px] text-[var(--tp-t-3)]">
+          <Database className="w-5 h-5 mb-2 opacity-50" />
+          <p className="text-center max-w-sm leading-relaxed">{t("subjectDb.folderHint")}</p>
         </div>
       )}
 
@@ -959,9 +977,65 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         ))}
       </div>
 
-      {/* Footer */}
-      <div className="mt-4 pt-3 border-t border-[var(--tp-b-2)] text-[11px] text-[var(--tp-t-3)] leading-relaxed">
-        <p><Database className="w-2.5 h-2.5 inline-block mr-1" />{t("subjectDb.folderHint")}</p>
+      {/* Scan options — collapsed by default so databases stay front and center */}
+      <div className="mt-5 rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)]">
+        <button
+          type="button"
+          onClick={() => setScanOptionsOpen((prev) => !prev)}
+          aria-expanded={scanOptionsOpen}
+          aria-controls="tp-scan-options-panel"
+          className={[
+            "flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--tp-bg-3)]",
+            scanOptionsOpen ? "rounded-t-[var(--tp-radius-card)]" : "rounded-[var(--tp-radius-card)]",
+          ].join(" ")}
+        >
+          <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-[var(--tp-t-2)]">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--tp-t-3)]" />
+            <span>{t("subjectDb.scanOptions")}</span>
+          </span>
+          <span className="inline-flex items-center gap-2 min-w-0">
+            {recheckPdfs && (
+              <span
+                className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium text-amber-300"
+                style={{ background: "rgba(245,158,11,0.14)" }}
+              >
+                {t("subjectDb.recheckPdfsBadge")}
+              </span>
+            )}
+            {selectedOcrLabel && (
+              <span className="truncate text-[12px] text-[var(--tp-t-3)]">
+                {selectedOcrLabel}
+              </span>
+            )}
+            <ChevronDown
+              className={`w-3.5 h-3.5 shrink-0 text-[var(--tp-t-3)] transition-transform duration-150 ${scanOptionsOpen ? "rotate-180" : ""}`}
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+
+        {scanOptionsOpen && (
+          <div
+            id="tp-scan-options-panel"
+            className="border-t border-[var(--tp-b-1)] px-3.5 py-1"
+          >
+            <OcrEngineSelect
+              status={ocr}
+              value={ocrMode}
+              onChange={setOcrChoice}
+              disabled={!!importing}
+              layout="row"
+              placement="top"
+            />
+            <ToggleRow
+              label={t("subjectDb.recheckPdfsLabel")}
+              desc={t("subjectDb.recheckPdfsDesc")}
+              value={recheckPdfs}
+              disabled={importing !== null}
+              onChange={setRecheckPdfs}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -65,13 +65,13 @@ export function MainContent() {
               <FolderOpen className="h-7 w-7" />
             </div>
             <h1
-              className="mb-4 text-[var(--tp-font-display)] font-bold tracking-[-0.02em]"
+              className="mb-4 text-[length:var(--tp-font-display)] font-bold tracking-[-0.02em]"
               style={{ color: "var(--tp-t-1)" }}
             >
               {t("main.welcome")}
             </h1>
             <p
-              className="mx-auto mb-8 max-w-md text-[var(--tp-font-body)] leading-relaxed"
+              className="mx-auto mb-8 max-w-md text-[length:var(--tp-font-body)] leading-relaxed"
               style={{ color: "var(--tp-t-3)" }}
             >
               {t("main.description")}

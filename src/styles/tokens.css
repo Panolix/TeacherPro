@@ -196,6 +196,7 @@ button,
    so they don't get a second competing rectangular outline. */
 button:not(.tp-meta-input):focus-visible,
 [role="button"]:focus-visible,
+summary:focus-visible,
 a:focus-visible,
 input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]):focus-visible,
 input:not(.tp-input):not(.tp-meta-input):not(.tp-topic-input):not(.outline-none):not([class*="focus:"]):focus-visible,

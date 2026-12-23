@@ -328,7 +328,7 @@ function TopAct({
 function BusyPill({ label }: { label: string }) {
   return (
     <span
-      className="hidden items-center gap-1.5 text-[var(--tp-font-body-sm)] @min-[900px]:inline-flex"
+      className="hidden items-center gap-1.5 text-[length:var(--tp-font-body-sm)] @min-[900px]:inline-flex"
       style={{ color: "var(--tp-t-3)" }}
       role="status"
       aria-live="polite"

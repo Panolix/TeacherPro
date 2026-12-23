@@ -34,11 +34,13 @@ export function ToggleRow({
   desc,
   value,
   onChange,
+  disabled = false,
 }: {
   label: string;
   desc?: string;
   value: boolean;
   onChange: (v: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="tp-toggle-row">
@@ -54,8 +56,9 @@ export function ToggleRow({
       </div>
       <button
         type="button"
+        disabled={disabled}
         onClick={() => onChange(!value)}
-        className={`tp-toggle ${value ? "active" : ""}`}
+        className={`tp-toggle ${value ? "active" : ""} disabled:opacity-50 disabled:cursor-not-allowed`}
         aria-label={label}
         aria-pressed={value}
       />
