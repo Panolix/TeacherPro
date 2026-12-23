@@ -68,6 +68,7 @@ export function CalendarView() {
     lessonTree,
     openLesson,
     deleteLesson,
+    deleteLessons,
     createNewLesson,
     rescheduleLesson,
     reorderCalendarLessons,
@@ -85,6 +86,7 @@ export function CalendarView() {
       lessonTree: s.lessonTree,
       openLesson: s.openLesson,
       deleteLesson: s.deleteLesson,
+      deleteLessons: s.deleteLessons,
       createNewLesson: s.createNewLesson,
       rescheduleLesson: s.rescheduleLesson,
       reorderCalendarLessons: s.reorderCalendarLessons,
@@ -586,11 +588,14 @@ export function CalendarView() {
 
     setIsDeletingLessons(true);
     try {
-      for (const name of names) {
-        await deleteLesson(name);
-      }
-
-      setSelectedLessons(new Set());
+      const results = await deleteLessons(names);
+      setSelectedLessons(
+        new Set(
+          results
+            .filter((result) => !result.deleted)
+            .map((result) => result.fileName),
+        ),
+      );
     } finally {
       setIsDeletingLessons(false);
     }
@@ -615,18 +620,22 @@ export function CalendarView() {
       return;
     }
 
+    const lessonPaths = lessons
+      .map((lesson) => lesson.relativePath || lesson.name || "")
+      .filter(Boolean);
+
     setIsDeletingLessons(true);
     try {
-      for (const lesson of lessons) {
-        const lessonPath = lesson.relativePath || lesson.name || "";
-        if (lessonPath) await deleteLesson(lessonPath);
-      }
-
+      const results = await deleteLessons(lessonPaths);
+      const failed = new Set(
+        results
+          .filter((result) => !result.deleted)
+          .map((result) => result.fileName),
+      );
       setSelectedLessons((previous) => {
         const next = new Set(previous);
-        for (const lesson of lessons) {
-          const lessonPath = lesson.relativePath || lesson.name || "";
-          if (lessonPath) next.delete(lessonPath);
+        for (const lessonPath of lessonPaths) {
+          if (!failed.has(lessonPath)) next.delete(lessonPath);
         }
         return next;
       });

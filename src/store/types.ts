@@ -365,6 +365,14 @@ export interface EditorSlice {
   createNewLesson: (plannedDate?: Date, subFolder?: string) => Promise<void>;
   duplicateLesson: (fileName: string) => Promise<void>;
   deleteLesson: (fileName: string) => Promise<void>;
+  /**
+   * Move several lessons to Trash with one flush and one final vault refresh.
+   * Returns which items were deleted and which failed so callers can keep the
+   * failed items selected/actionable.
+   */
+  deleteLessons: (
+    fileNames: string[],
+  ) => Promise<Array<{ fileName: string; deleted: boolean }>>;
   renameLesson: (oldFileName: string, newName: string) => Promise<void>;
   saveActiveLesson: (
     content: JSONContent,

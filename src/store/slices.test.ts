@@ -4,6 +4,7 @@ import { create } from "zustand";
 
 const mocks = vi.hoisted(() => ({
   files: new Map<string, string>(),
+  failRenameWhen: null as null | ((from: string, to: string) => boolean),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => {}) }));
@@ -25,6 +26,9 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
     mocks.files.set(p, contents);
   }),
   rename: vi.fn(async (from: string, to: string) => {
+    if (mocks.failRenameWhen?.(from, to)) {
+      throw new Error(`Injected rename failure: ${from}`);
+    }
     const v = mocks.files.get(from);
     if (v === undefined) throw new Error(`ENOENT: ${from}`);
     mocks.files.set(to, v);
@@ -48,6 +52,7 @@ vi.mock("../utils/closeFlush", () => ({
   flushOpenDocuments: vi.fn(async () => ({ ok: true })),
 }));
 
+import { flushOpenDocuments } from "../utils/closeFlush";
 import { enqueueDocumentWrite, waitForDocumentWrites } from "../utils/documentWriteQueue";
 import { createAiSlice } from "./aiSlice";
 import { createCalendarSlice } from "./calendarSlice";
@@ -78,6 +83,7 @@ function createAiTestStore() {
 
 beforeEach(() => {
   mocks.files.clear();
+  mocks.failRenameWhen = null;
   localStorage.clear();
   vi.clearAllMocks();
 });
@@ -255,6 +261,90 @@ describe("calendarSlice reducers", () => {
     const saved = JSON.parse(mocks.files.get(lessonA)!);
     expect(saved.metadata.calendarOrder).toBe(0);
     expect(saved.notes).toBe("newer autosave");
+  });
+});
+
+describe("editorSlice bulk delete", () => {
+  it("flushes and refreshes once, moves sequentially, and reports partial failures", async () => {
+    const lessonNames = ["A.json", "B.json", "C.json"];
+    for (const fileName of lessonNames) {
+      mocks.files.set(
+        `/vault/Lesson Plans/${fileName}`,
+        JSON.stringify({
+          version: 1,
+          id: `id-${fileName}`,
+          metadata: { topic: fileName, createdAt: "t", plannedFor: null, subject: "" },
+          notes: `notes-${fileName}`,
+          content: { type: "doc", content: [] },
+        }),
+      );
+    }
+    mocks.failRenameWhen = (from) => from === "/vault/Lesson Plans/B.json";
+
+    const refreshVault = vi.fn(async () => {});
+    const store = create<
+      EditorSlice &
+        Pick<
+          AppState,
+          | "vaultPath"
+          | "activeFilePath"
+          | "activeFileContent"
+          | "activeMindmapContent"
+          | "recents"
+          | "refreshVault"
+        >
+    >()((set, get, api) => ({
+      vaultPath: "/vault",
+      recents: [],
+      refreshVault,
+      ...createEditorSlice(set as never, get as never, api as never),
+    }));
+    store.setState({
+      activeFilePath: "/vault/Lesson Plans/A.json",
+      recents: [
+        { type: "lesson", relativePath: "A.json", openedAt: 1 },
+        { type: "lesson", relativePath: "B.json", openedAt: 2 },
+      ],
+    });
+
+    const results = await store.getState().deleteLessons(["A.json", "B.json", "C.json"]);
+
+    expect(results).toEqual([
+      { fileName: "A.json", deleted: true },
+      { fileName: "B.json", deleted: false },
+      { fileName: "C.json", deleted: true },
+    ]);
+    expect(flushOpenDocuments).toHaveBeenCalledTimes(1);
+    expect(refreshVault).toHaveBeenCalledTimes(1);
+
+    expect(mocks.files.has("/vault/Lesson Plans/A.json")).toBe(false);
+    expect(mocks.files.has("/vault/Lesson Plans/B.json")).toBe(true);
+    expect(mocks.files.has("/vault/Lesson Plans/C.json")).toBe(false);
+
+    const trashFiles = [...mocks.files.keys()].filter((path) =>
+      path.startsWith("/vault/Trash/Lesson Plans/"),
+    );
+    expect(trashFiles.some((path) => path.endsWith("-A.json"))).toBe(true);
+    expect(trashFiles.some((path) => path.endsWith("-B.json"))).toBe(false);
+    expect(trashFiles.some((path) => path.endsWith("-C.json"))).toBe(true);
+    expect(
+      JSON.parse(mocks.files.get(trashFiles.find((path) => path.endsWith("-A.json"))!)!),
+    ).toMatchObject({ id: "id-A.json", notes: "notes-A.json" });
+    expect(
+      JSON.parse(mocks.files.get(trashFiles.find((path) => path.endsWith("-C.json"))!)!),
+    ).toMatchObject({ id: "id-C.json", notes: "notes-C.json" });
+
+    const manifest = JSON.parse(mocks.files.get("/vault/.teacherpro/trash.json")!) as {
+      entries: Array<{ originalRelativePath: string; section: string }>;
+    };
+    expect(manifest.entries.map((entry) => entry.originalRelativePath)).toEqual([
+      "A.json",
+      "C.json",
+    ]);
+    expect(manifest.entries.every((entry) => entry.section === "Lesson Plans")).toBe(true);
+
+    expect(store.getState().activeFilePath).toBeNull();
+    expect(store.getState().recents.map((item) => item.relativePath)).toEqual(["B.json"]);
   });
 });
 

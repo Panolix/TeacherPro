@@ -209,6 +209,85 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
     }
   },
 
+  deleteLessons: async (fileNames) => {
+    const { vaultPath } = get();
+    if (!vaultPath) {
+      return fileNames.map((fileName) => ({ fileName, deleted: false }));
+    }
+    if (fileNames.length === 0) {
+      return [];
+    }
+    if (!(await flushBeforeDocumentChange())) {
+      return fileNames.map((fileName) => ({ fileName, deleted: false }));
+    }
+
+    const results: Array<{ fileName: string; deleted: boolean }> = [];
+    try {
+      const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
+      for (const fileName of fileNames) {
+        try {
+          const filePath = await join(
+            lessonPlansFolder,
+            ...fileName.split("/").filter(Boolean),
+          );
+          const baseName = fileName.split("/").pop() || fileName;
+          const didMove = await enqueueDocumentWrite(() =>
+            movePathToTrash(vaultPath, filePath, "Lesson Plans", baseName),
+          );
+          if (!didMove) {
+            console.warn(
+              `Skipped deleting lesson "${fileName}" because it no longer exists.`,
+            );
+            results.push({ fileName, deleted: false });
+            continue;
+          }
+
+          const currentActivePath = get().activeFilePath;
+          if (
+            currentActivePath &&
+            relativePathWithin(currentActivePath, filePath) !== null
+          ) {
+            set({
+              activeFilePath: null,
+              activeFileContent: null,
+              activeMindmapContent: null,
+            });
+          }
+          lessonIdentityRegistry.rebind(filePath, null);
+
+          const nextRecents = removeRecentPaths(
+            get().recents,
+            "lesson",
+            fileName,
+          );
+          if (nextRecents.length !== get().recents.length) {
+            set({ recents: nextRecents });
+            persistRecents(nextRecents);
+          }
+          results.push({ fileName, deleted: true });
+        } catch (error) {
+          console.error(`Failed to delete lesson "${fileName}":`, error);
+          results.push({ fileName, deleted: false });
+        }
+      }
+    } catch (error) {
+      console.error("Failed to delete lessons:", error);
+      const recorded = new Set(results.map((result) => result.fileName));
+      for (const fileName of fileNames) {
+        if (!recorded.has(fileName)) {
+          results.push({ fileName, deleted: false });
+        }
+      }
+    } finally {
+      try {
+        await get().refreshVault();
+      } catch (refreshError) {
+        console.error("Failed to refresh vault after deleting lessons:", refreshError);
+      }
+    }
+    return results;
+  },
+
   renameLesson: async (oldFileName: string, newName: string) => {
     const { vaultPath } = get();
     if (!vaultPath) return;
