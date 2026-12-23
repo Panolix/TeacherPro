@@ -7,6 +7,12 @@ export function collectTipTapText(node: unknown, chunks: string[]): void {
   if (!node || typeof node !== "object") {
     return;
   }
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      collectTipTapText(child, chunks);
+    }
+    return;
+  }
 
   const candidate = node as { text?: unknown; content?: unknown };
   if (typeof candidate.text === "string" && candidate.text.trim()) {
