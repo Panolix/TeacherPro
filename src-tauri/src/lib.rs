@@ -228,6 +228,11 @@ pub fn run() {
                 Path::new("/private/tmp"),
                 Duration::from_secs(24 * 60 * 60),
             );
+            #[cfg(target_os = "linux")]
+            print::prune_stale_print_spools_in(
+                &std::env::temp_dir(),
+                Duration::from_secs(24 * 60 * 60),
+            );
 
             // AI v3: register the app handle for subject_db (fastembed embeddings).
             subject_db::init_subject_db(app.handle());

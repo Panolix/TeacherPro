@@ -627,8 +627,8 @@ async fn process_and_embed_pdf(
     }
     let file_for_extract = path.clone();
     let filename_for_ocr = filename.to_string();
-    let pages = crate::ai::client::run_blocking(move || {
-        pdf::extract_text_from_pdf(
+    let extraction = crate::ai::client::run_blocking(move || {
+        pdf::extract_text_with_coverage(
             &file_for_extract,
             &mut |page, total_pages| {
                 if let Some(app) = APP_HANDLE.get() {
@@ -647,6 +647,17 @@ async fn process_and_embed_pdf(
     if scan_cancelled() {
         return Err("cancelled".to_string());
     }
+    let coverage = extraction.coverage;
+    eprintln!(
+        "[subject_db] {filename}: pages={} digital={} extraction_failed={} ocr_text={} ocr_failed={} no_text={}",
+        coverage.physical_pages,
+        coverage.digital_text_pages,
+        coverage.extraction_failed_pages,
+        coverage.ocr_text_pages,
+        coverage.ocr_failed_pages,
+        coverage.no_text_pages,
+    );
+    let pages = extraction.pages;
     let total_text: usize = pages.iter().map(|p| p.text.len()).sum();
     if total_text < 10 {
         return Err("no text content (scanned PDF?)".to_string());

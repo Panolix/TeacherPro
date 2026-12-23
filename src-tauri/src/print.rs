@@ -1,7 +1,7 @@
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 use std::path::Path;
 use std::path::PathBuf;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 use std::time::Duration;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -136,8 +136,21 @@ fn print_pdf_file_blocking(path: &str) -> Result<(), String> {
             .unwrap_or(false);
         if !submitted {
             // Match the Windows fallback: when lpr/CUPS is missing or rejected
-            // the job, open the PDF so the user can print it manually.
-            spawn_detached(command_for("xdg-open").arg(&target))?;
+            // the job, open the PDF so the user can print it manually. The
+            // frontend deletes its own temp copy immediately after this command
+            // returns, so hand xdg-open an independently owned spool copy and
+            // prune stale copies on startup and before later prints.
+            let spool_dir = std::env::temp_dir();
+            prune_stale_print_spools_in(&spool_dir, Duration::from_secs(24 * 60 * 60));
+            let spool_path = spool_dir.join(format!(
+                "teacherpro-print-{}.pdf",
+                uuid::Uuid::new_v4()
+            ));
+            create_private_spool_copy(&target, &spool_path)?;
+            if let Err(error) = spawn_detached(command_for("xdg-open").arg(&spool_path)) {
+                let _ = std::fs::remove_file(&spool_path);
+                return Err(error);
+            }
         }
     }
 
@@ -146,7 +159,7 @@ fn print_pdf_file_blocking(path: &str) -> Result<(), String> {
 
 /// Copy the PDF into a freshly created 0600 spool file. `std::fs::copy` would
 /// inherit the source file's permissions (often 0644) in world-readable /private/tmp.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn create_private_spool_copy(source: &Path, spool_path: &Path) -> Result<(), String> {
     use std::os::unix::fs::OpenOptionsExt;
 
@@ -166,7 +179,7 @@ fn create_private_spool_copy(source: &Path, spool_path: &Path) -> Result<(), Str
 /// Remove stale TeacherPro print spool files from a temp directory. Only
 /// regular files matching `teacherpro-print-<uuid>.pdf` older than `max_age`
 /// are removed; failures are ignored (e.g. another user's sticky-bit file).
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(crate) fn prune_stale_print_spools_in(dir: &Path, max_age: Duration) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
