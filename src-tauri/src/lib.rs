@@ -177,6 +177,7 @@ pub fn run() {
             cancel_close_window,
             subject_db::subject_db_list,
             subject_db::subject_db_scan_import,
+            subject_db::subject_db_reset_preview,
             subject_db::subject_db_add_pdfs,
             subject_db::subject_db_delete_file,
             subject_db::subject_db_lore_preview,

@@ -23,6 +23,17 @@ interface ImportResult {
   total_chunks: number;
   processed_files: number;
   errors: string[];
+  cancelled?: boolean;
+}
+
+interface ResetPreview {
+  needsReset: boolean;
+  loreBooks: Array<{
+    subject: string;
+    grade: string;
+    topic: string;
+    filename: string;
+  }>;
 }
 
 interface AddingState {
@@ -154,14 +165,45 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   }, []);
 
   // ── Scan & Import ──
+  const confirmLoreResetIfNeeded = async (): Promise<boolean> => {
+    if (!vaultPath) return false;
+    let preview: ResetPreview;
+    try {
+      preview = await invoke<ResetPreview>("subject_db_reset_preview", { vaultPath });
+    } catch (previewError) {
+      console.warn("Could not check imported Lore books before reset:", previewError);
+      return true;
+    }
+    if (!preview.needsReset || preview.loreBooks.length === 0) return true;
+    const books = preview.loreBooks
+      .map((book) => `• ${book.subject} > ${book.grade} > ${book.topic} > ${book.filename}`)
+      .join("\n");
+    return ask(
+      t("subjectDb.loreResetConfirm", {
+        count: preview.loreBooks.length,
+        books,
+      }),
+      {
+        title: t("subjectDb.loreResetTitle"),
+        kind: "warning",
+        okLabel: t("subjectDb.loreResetConfirmAction"),
+        cancelLabel: t("common.cancel"),
+      },
+    );
+  };
+
   const handleScanImport = async () => {
     if (!vaultPath) return;
+    if (!(await confirmLoreResetIfNeeded())) return;
     setImporting("scan");
     setImportResult(null);
     setError(null);
     setProgressMsg(t("subjectDb.importing"));
     try {
-      const result = await invoke<ImportResult>("subject_db_scan_import", { vaultPath });
+      const result = await invoke<ImportResult>("subject_db_scan_import", {
+        vaultPath,
+        confirmLoreReset: true,
+      });
       setImportResult(result);
       await fetchDatabases();
     } catch (e) { setError(String(e)); }
@@ -212,6 +254,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       setError(t("alerts.invalidFolderName"));
       return;
     }
+    if (!(await confirmLoreResetIfNeeded())) return;
     setImporting("lore");
     setImportResult(null);
     setError(null);
@@ -224,6 +267,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         topic,
         filename,
         bookDir: loreBookDir,
+        confirmLoreReset: true,
       });
       setImportResult({ total_chunks: res.chunks, processed_files: 1, errors: [] });
       setLoreBookDir(null);
@@ -257,8 +301,8 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
     if (!paths) return;
     try {
       await invoke("subject_db_add_pdfs", { vaultPath, subject, grade, topic, filePaths: paths });
-      await fetchDatabases();
     } catch (e) { setError(String(e)); }
+    finally { await fetchDatabases(); }
   };
 
   const handleAddPdfsToGrade = async (subject: string, grade: string) => {
@@ -270,8 +314,8 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       await invoke("subject_db_add_pdfs", {
         vaultPath, subject, grade, topic: null as string | null, filePaths: paths,
       });
-      await fetchDatabases();
     } catch (e) { setError(String(e)); }
+    finally { await fetchDatabases(); }
   };
 
   const handleAddPdfsToSubject = async (subject: string) => {
@@ -283,8 +327,8 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       await invoke("subject_db_add_pdfs", {
         vaultPath, subject, grade: null as string | null, topic: null as string | null, filePaths: paths,
       });
-      await fetchDatabases();
     } catch (e) { setError(String(e)); }
+    finally { await fetchDatabases(); }
   };
 
   // ── Add folder inline ──
@@ -597,10 +641,17 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       {/* Result/Error */}
       {importResult && (
         <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--tp-bg-2)] text-[12.5px]">
-          <p className="text-green-400 flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-            {t("subjectDb.result.imported", { chunks: importResult.total_chunks, files: importResult.processed_files })}
-          </p>
+          {importResult.cancelled ? (
+            <p className="text-amber-400 flex items-center gap-1.5">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              {t("subjectDb.result.cancelled", { chunks: importResult.total_chunks, files: importResult.processed_files })}
+            </p>
+          ) : (
+            <p className="text-green-400 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              {t("subjectDb.result.imported", { chunks: importResult.total_chunks, files: importResult.processed_files })}
+            </p>
+          )}
           {importResult.errors.length > 0 && (
             <div className="mt-1 max-h-20 overflow-y-auto">
               {importResult.errors.map((err, i) => (

@@ -5,11 +5,10 @@ pub mod store_sqlite;
 mod scan;
 
 use crate::ai::{embeddings, reranker};
-use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::Emitter;
 use tauri_plugin_fs::FsExt;
 
@@ -88,6 +87,7 @@ pub struct ImportResult {
     pub total_chunks: usize,
     pub processed_files: usize,
     pub errors: Vec<String>,
+    pub cancelled: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -159,6 +159,45 @@ fn is_pdf_path(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+static COPY_TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Copy a PDF next to its final path, then rename it into place. A failed or
+/// interrupted copy leaves only a hidden temporary sibling (removed here) and
+/// never a partial final PDF that would block later retries.
+fn copy_pdf_atomically(source: &Path, destination: &Path) -> Result<bool, String> {
+    if destination.exists() {
+        return Ok(false);
+    }
+    let parent = destination
+        .parent()
+        .ok_or_else(|| "Invalid destination path.".to_string())?;
+    let file_name = destination
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| "Invalid destination filename.".to_string())?;
+    let seq = COPY_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let temp_path = parent.join(format!(
+        ".{file_name}.{}-{seq}.importing",
+        std::process::id()
+    ));
+    if temp_path.exists() {
+        let _ = std::fs::remove_file(&temp_path);
+    }
+    if let Err(error) = std::fs::copy(source, &temp_path) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(error.to_string());
+    }
+    if destination.exists() {
+        let _ = std::fs::remove_file(&temp_path);
+        return Ok(false);
+    }
+    if let Err(error) = std::fs::rename(&temp_path, destination) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(error.to_string());
+    }
+    Ok(true)
+}
+
 /// Collect immediate subdirectories, sorted by name.
 fn collect_dirs(path: &Path) -> Result<Vec<std::fs::DirEntry>, String> {
     if !path.exists() { return Ok(Vec::new()); }
@@ -173,13 +212,15 @@ fn collect_dirs(path: &Path) -> Result<Vec<std::fs::DirEntry>, String> {
     Ok(entries)
 }
 
-/// List PDF files in a directory with embed status and real chunk counts from SQLite.
+/// List PDF files in a directory with embed status and real chunk counts from
+/// the listing's already-grouped `source_file` counts.
 fn list_pdf_files(
     dir: &Path,
-    conn: Option<&rusqlite::Connection>,
     subject: &str,
     grade: &str,
     topic: &str,
+    source_counts: &HashMap<(String, String, String, String), i64>,
+    lore_files: &[(String, i64)],
 ) -> Result<Vec<SubjectDbFile>, String> {
     if !dir.exists() { return Ok(Vec::new()); }
     let mut files: Vec<SubjectDbFile> = Vec::new();
@@ -188,12 +229,16 @@ fn list_pdf_files(
         let path = entry.path();
         if !path.is_file() || !is_pdf_path(&path) { continue; }
         let name = entry.file_name().to_string_lossy().to_string();
-        let chunk_count = match conn {
-            Some(conn) => store_sqlite::source_chunk_count(conn, subject, grade, topic, &name)
-                .map_err(|e| format!("Failed to count chunks for {name}: {e}"))?,
-            None => 0,
-        };
-        let chunk_count = chunk_count.max(0) as usize;
+        let chunk_count = source_counts
+            .get(&(
+                subject.to_string(),
+                grade.to_string(),
+                topic.to_string(),
+                name.clone(),
+            ))
+            .copied()
+            .unwrap_or(0)
+            .max(0) as usize;
         files.push(SubjectDbFile {
             name,
             is_embedded: chunk_count > 0,
@@ -202,69 +247,39 @@ fn list_pdf_files(
     }
     // Lore-imported books live only in SQLite (no PDF copy on disk). Include
     // them for this exact topic hierarchy so they stay visible and deletable.
-    // Index files written by older releases predate the `documents` table;
-    // scanning migrates them on open, but read-only listings must still work
-    // before the next scan.
-    if let Some(conn) = conn {
-        let has_documents = store_sqlite::table_exists(conn, "documents")
-            .map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
-        if has_documents {
-            let mut stmt = conn
-                .prepare(
-                    "SELECT c.source_file, COUNT(*)
-                     FROM chunks c
-                     JOIN documents d ON d.doc_key = c.doc_key
-                     WHERE c.subject = ?1 AND c.grade = ?2 AND c.topic = ?3
-                       AND d.fingerprint LIKE 'lore:%'
-                     GROUP BY c.source_file",
-                )
-                .map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
-            let rows = stmt
-                .query_map(params![subject, grade, topic], |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
-                })
-                .map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
-            for row in rows {
-                let (name, chunk_count) =
-                    row.map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
-                if files.iter().any(|file| file.name == name) {
-                    continue;
-                }
-                let count = chunk_count.max(0) as usize;
-                files.push(SubjectDbFile {
-                    name,
-                    is_embedded: count > 0,
-                    chunk_count: count,
-                });
-            }
+    for (name, chunk_count) in lore_files {
+        if files.iter().any(|file| file.name == *name) {
+            continue;
         }
+        let count = (*chunk_count).max(0) as usize;
+        files.push(SubjectDbFile {
+            name: name.clone(),
+            is_embedded: count > 0,
+            chunk_count: count,
+        });
     }
     files.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(files)
 }
 
 fn mark_loose_pdf_status(
-    conn: Option<&rusqlite::Connection>,
+    source_counts: &HashMap<(String, String, String, String), i64>,
     subject: &str,
     grade: Option<&str>,
     files: &mut [SubjectDbFile],
 ) {
     for pdf in files {
-        let stem = Path::new(&pdf.name).file_stem().and_then(|s| s.to_str()).unwrap_or(&pdf.name);
-        let (index_grade, index_topic) = match grade {
-            Some(g) => (g.to_string(), stem.to_string()),
-            None => (stem.to_string(), stem.to_string()),
-        };
-        let chunk_count = conn
-            .and_then(|conn| {
-                store_sqlite::source_chunk_count(
-                    conn,
-                    subject,
-                    &index_grade,
-                    &index_topic,
-                    &pdf.name,
-                )
-                .ok()
+        let chunk_count = store_sqlite::resolve_file_hierarchy(grade, None, &pdf.name)
+            .ok()
+            .and_then(|(index_grade, index_topic)| {
+                source_counts
+                    .get(&(
+                        subject.to_string(),
+                        index_grade,
+                        index_topic,
+                        pdf.name.clone(),
+                    ))
+                    .copied()
             })
             .unwrap_or(0)
             .max(0) as usize;
@@ -298,29 +313,78 @@ fn subject_db_list_sync(vault_path: &str) -> Result<Vec<SubjectDbInfo>, String> 
         None
     };
 
-    let sqlite_counts: std::collections::HashMap<(String, String, String), i64> = {
-        let mut map = std::collections::HashMap::new();
-        if let Some(conn) = &sqlite_conn {
-            let mut stmt = conn
-                .prepare("SELECT subject, grade, topic, COUNT(*) FROM chunks GROUP BY subject, grade, topic")
-                .map_err(|e| format!("Failed to list SubjectDB chunks: {e}"))?;
-            let rows = stmt
+    // One grouped read feeds topic totals and per-source counts for every PDF.
+    let mut source_counts: HashMap<(String, String, String, String), i64> =
+        HashMap::new();
+    let mut topic_counts: HashMap<(String, String, String), i64> = HashMap::new();
+    let mut lore_by_topic: HashMap<(String, String, String), Vec<(String, i64)>> =
+        HashMap::new();
+    let has_documents = if let Some(conn) = &sqlite_conn {
+        let has_documents = store_sqlite::table_exists(conn, "documents")
+            .map_err(|e| format!("Failed to list SubjectDB chunks: {e}"))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT subject, grade, topic, source_file, COUNT(*)
+                 FROM chunks GROUP BY subject, grade, topic, source_file",
+            )
+            .map_err(|e| format!("Failed to list SubjectDB chunks: {e}"))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, i64>(4)?,
+                ))
+            })
+            .map_err(|e| format!("Failed to list SubjectDB chunks: {e}"))?;
+        for row in rows {
+            let (subject, grade, topic, source_file, count) =
+                row.map_err(|e| format!("Failed to list SubjectDB chunks: {e}"))?;
+            *topic_counts
+                .entry((subject.clone(), grade.clone(), topic.clone()))
+                .or_default() += count;
+            source_counts.insert((subject, grade, topic, source_file), count);
+        }
+
+        if has_documents {
+            // Migrated Lore books have no PDF on disk; fetch their presence
+            // once instead of querying every topic separately.
+            let mut lore_stmt = conn
+                .prepare(
+                    "SELECT c.subject, c.grade, c.topic, c.source_file, COUNT(*)
+                     FROM chunks c
+                     JOIN documents d ON d.doc_key = c.doc_key
+                     WHERE d.fingerprint LIKE 'lore:%'
+                     GROUP BY c.subject, c.grade, c.topic, c.source_file",
+                )
+                .map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
+            let rows = lore_stmt
                 .query_map([], |r| {
                     Ok((
                         r.get::<_, String>(0)?,
                         r.get::<_, String>(1)?,
                         r.get::<_, String>(2)?,
-                        r.get::<_, i64>(3)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, i64>(4)?,
                     ))
                 })
-                .map_err(|e| format!("Failed to list SubjectDB chunks: {e}"))?;
+                .map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
             for row in rows {
-                let row = row.map_err(|e| format!("Failed to list SubjectDB chunks: {e}"))?;
-                map.insert((row.0.clone(), row.1.clone(), row.2.clone()), row.3);
+                let (subject, grade, topic, source_file, count) =
+                    row.map_err(|e| format!("Failed to list imported Lore books: {e}"))?;
+                lore_by_topic
+                    .entry((subject, grade, topic))
+                    .or_default()
+                    .push((source_file, count));
             }
         }
-        map
+        has_documents
+    } else {
+        false
     };
+    let _ = has_documents;
 
     let mut subjects = Vec::new();
     for s_entry in collect_dirs(&db_dir)? {
@@ -328,7 +392,7 @@ fn subject_db_list_sync(vault_path: &str) -> Result<Vec<SubjectDbInfo>, String> 
         let subject_path = checked_db_target(vault_path, &s_entry.path())?;
 
         let mut subject_pdfs = list_pdf_files_in_dir(&subject_path);
-        mark_loose_pdf_status(sqlite_conn.as_ref(), &subject_name, None, &mut subject_pdfs);
+        mark_loose_pdf_status(&source_counts, &subject_name, None, &mut subject_pdfs);
 
         let mut grades = Vec::new();
         for g_entry in collect_dirs(&subject_path)? {
@@ -337,24 +401,23 @@ fn subject_db_list_sync(vault_path: &str) -> Result<Vec<SubjectDbInfo>, String> 
 
             // Grade-pdfs live in the DB with topic = stem; check per-topic counts.
             let mut grade_pdfs = list_pdf_files_in_dir(&grade_path);
-            mark_loose_pdf_status(sqlite_conn.as_ref(), &subject_name, Some(&grade_name), &mut grade_pdfs);
+            mark_loose_pdf_status(&source_counts, &subject_name, Some(&grade_name), &mut grade_pdfs);
 
             let mut topics = Vec::new();
             for t_entry in collect_dirs(&grade_path)? {
                 let topic_name = t_entry.file_name().to_string_lossy().to_string();
                 let topic_path = checked_db_target(vault_path, &t_entry.path())?;
+                let topic_key = (subject_name.clone(), grade_name.clone(), topic_name.clone());
 
-                let chunk_count = sqlite_counts
-                    .get(&(subject_name.clone(), grade_name.clone(), topic_name.clone()))
-                    .copied()
-                    .unwrap_or(0);
+                let chunk_count = topic_counts.get(&topic_key).copied().unwrap_or(0);
 
                 let files = list_pdf_files(
                     &topic_path,
-                    sqlite_conn.as_ref(),
                     &subject_name,
                     &grade_name,
                     &topic_name,
+                    &source_counts,
+                    lore_by_topic.get(&topic_key).map(Vec::as_slice).unwrap_or(&[]),
                 )?;
                 let pending_pdfs = files.iter().filter(|f| !f.is_embedded).count();
 
@@ -392,14 +455,67 @@ fn list_pdf_files_in_dir(dir: &Path) -> Vec<SubjectDbFile> {
 
 // ── subject_db_scan_import ───────────────────────────────────
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetPreview {
+    pub needs_reset: bool,
+    pub lore_books: Vec<store_sqlite::VirtualDocumentRef>,
+}
+
+fn lore_reset_confirmation_error(books: &[store_sqlite::VirtualDocumentRef]) -> String {
+    let list = books
+        .iter()
+        .map(|book| format!("{}/{}/{}/{}", book.subject, book.grade, book.topic, book.filename))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "Resetting the knowledge index would remove {} imported Lore book(s) stored only in SQLite: {}. Confirm this reset explicitly first; the affected books must be reimported afterwards.",
+        books.len(),
+        list
+    )
+}
+
+#[tauri::command]
+pub async fn subject_db_reset_preview(vault_path: String) -> Result<ResetPreview, String> {
+    let vault_path = crate::validated_vault_path(&vault_path)?
+        .to_string_lossy()
+        .to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let db_path = store_sqlite::checked_db_path(&vault_path)?;
+        if !db_path.exists() {
+            return Ok(ResetPreview {
+                needs_reset: false,
+                lore_books: Vec::new(),
+            });
+        }
+        let embedder_id = embeddings::selected_embedder_id()?;
+        let conn = store_sqlite::open_read_only(&vault_path)?;
+        let needs_reset =
+            store_sqlite::is_index_outdated(&conn, &embedder_id, chunk::CHUNKER_VERSION)?;
+        let lore_books = if needs_reset {
+            store_sqlite::outdated_lore_documents(&conn, &embedder_id, chunk::CHUNKER_VERSION)?
+        } else {
+            Vec::new()
+        };
+        Ok(ResetPreview {
+            needs_reset,
+            lore_books,
+        })
+    })
+    .await
+    .map_err(|e| format!("Subject DB reset preview task failed: {e}"))?
+}
+
 #[tauri::command]
 pub async fn subject_db_scan_import(
     app: tauri::AppHandle,
     vault_path: String,
+    confirm_lore_reset: Option<bool>,
 ) -> Result<ImportResult, String> {
     let _write_guard = WRITE_LOCK.lock().await;
     SCAN_CANCEL.store(false, Ordering::Relaxed);
     init_subject_db(&app);
+    let confirm_lore_reset = confirm_lore_reset.unwrap_or(false);
 
     // Directory discovery + SQLite reset run on the blocking pool: they can
     // block while another connection writes or on slow/network vault drives.
@@ -423,6 +539,14 @@ pub async fn subject_db_scan_import(
         ).collect();
         {
             let conn = store_sqlite::open(&vault_path)?;
+            let affected_lore = store_sqlite::outdated_lore_documents(
+                &conn,
+                &embedder_id,
+                chunk::CHUNKER_VERSION,
+            )?;
+            if !affected_lore.is_empty() && !confirm_lore_reset {
+                return Err(lore_reset_confirmation_error(&affected_lore));
+            }
             store_sqlite::reset_if_index_outdated(&conn, &embedder_id, chunk::CHUNKER_VERSION)?;
         }
         Ok((vault_path, documents, seen, embedder_id))
@@ -432,9 +556,11 @@ pub async fn subject_db_scan_import(
     let mut total_chunks = 0usize;
     let mut processed_files = 0usize;
     let mut errors: Vec<String> = Vec::new();
+    let mut cancelled = false;
 
     for doc in documents {
         if scan_cancelled() {
+            cancelled = true;
             break;
         }
         let _ = app.emit("subject-db-progress", serde_json::json!({
@@ -447,9 +573,15 @@ pub async fn subject_db_scan_import(
                 processed_files += 1;
             }
             Ok(None) => {},
-            Err(e) if e == "cancelled" => break,
+            Err(e) if e == "cancelled" => {
+                cancelled = true;
+                break;
+            }
             Err(e) => errors.push(format!("{}: {e}", doc.filename)),
         }
+    }
+    if scan_cancelled() {
+        cancelled = true;
     }
     {
         let vault_path_final = vault_path.clone();
@@ -459,7 +591,7 @@ pub async fn subject_db_scan_import(
         })
         .await?;
     }
-    Ok(ImportResult { total_chunks, processed_files, errors })
+    Ok(ImportResult { total_chunks, processed_files, errors, cancelled })
 }
 
 /// Extract text → chunk → embed a single PDF file (fastembed in-process).
@@ -677,9 +809,9 @@ pub async fn subject_db_add_pdfs(
                 .unwrap_or_else(|| "unknown.pdf".to_string());
             if !filename.to_lowercase().ends_with(".pdf") { continue; }
             let dest = checked_db_target(&vault_path, &target_dir.join(&filename))?;
-            if dest.exists() { continue; }
-            match std::fs::copy(src_path, &dest) {
-                Ok(_) => copied += 1,
+            match copy_pdf_atomically(src_path, &dest) {
+                Ok(true) => copied += 1,
+                Ok(false) => {}
                 Err(e) => copy_errors.push(format!("{filename}: {e}")),
             }
         }
@@ -731,20 +863,8 @@ pub async fn subject_db_delete_file(
     // grade = topic = stem. Resolve that synthetic hierarchy instead of
     // deleting by source name across every topic (which would also remove a
     // same-named PDF that lives in a real topic folder).
-    let stem = Path::new(&filename)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .map(str::to_string);
-    let index_grade = match (&grade, &topic) {
-        (Some(g), _) => Some(g.clone()),
-        (None, _) => stem.clone(),
-    };
-    let index_topic = match (&grade, &topic) {
-        (Some(_), Some(t)) => Some(t.clone()),
-        (Some(_), None) => stem.clone(),
-        (None, Some(t)) => Some(t.clone()),
-        (None, None) => stem.clone(),
-    };
+    let (index_grade, index_topic) =
+        store_sqlite::resolve_file_hierarchy(grade.as_deref(), topic.as_deref(), &filename)?;
 
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         if file_path.exists() {
@@ -755,8 +875,8 @@ pub async fn subject_db_delete_file(
         store_sqlite::delete_document_by_source(
             &conn,
             &subject,
-            index_grade.as_deref(),
-            index_topic.as_deref(),
+            Some(&index_grade),
+            Some(&index_topic),
             &filename,
         )?;
         Ok(())
@@ -789,9 +909,11 @@ pub async fn subject_db_import_lore(
     topic: String,
     filename: String,
     book_dir: String,
+    confirm_lore_reset: Option<bool>,
 ) -> Result<LoreImportResult, String> {
     let _write_guard = WRITE_LOCK.lock().await;
     SCAN_CANCEL.store(false, Ordering::Relaxed);
+    let confirm_lore_reset = confirm_lore_reset.unwrap_or(false);
 
     let vault_path = crate::validated_vault_path(&vault_path)?
         .to_string_lossy()
@@ -806,6 +928,17 @@ pub async fn subject_db_import_lore(
         // be installed from Settings → AI. Check before creating folders.
         let embedder_id = embeddings::selected_embedder_id()?;
         embeddings::ensure_embedder_for(&app, &embedder_id)?;
+        {
+            let conn = store_sqlite::open(&vault_path)?;
+            let affected_lore = store_sqlite::outdated_lore_documents(
+                &conn,
+                &embedder_id,
+                chunk::CHUNKER_VERSION,
+            )?;
+            if !affected_lore.is_empty() && !confirm_lore_reset {
+                return Err(lore_reset_confirmation_error(&affected_lore));
+            }
+        }
 
         let base = subject_db_dir_checked(&vault_path)?;
         let target_dir = base.join(&subject).join(&grade).join(&topic);
@@ -867,6 +1000,80 @@ pub async fn subject_db_import_lore(
 
 // ── subject_db_query ─────────────────────────────────────────
 
+/// A specific loose-file selection can collide with a real folder named after
+/// its filename stem (e.g. `Subject/Test.pdf` and `Subject/Test/Test/Test.pdf`
+/// both map to `Subject/Test/Test/Test.pdf` in SQLite). Detect that before
+/// returning records for a key that could belong to either physical file.
+fn ensure_unique_document_path(
+    vault_path: &str,
+    subject: &str,
+    grade: &str,
+    topic: &str,
+    filename: &str,
+) -> Result<(), String> {
+    let stem = Path::new(filename)
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "Invalid document filename.".to_string())?;
+    let subject_dir = Path::new(vault_path).join("SubjectDBs").join(subject);
+    let mut matches: Vec<PathBuf> = Vec::new();
+    if grade == stem && topic == stem {
+        let path = subject_dir.join(filename);
+        if path.is_file() {
+            matches.push(path);
+        }
+    }
+    if topic == stem {
+        let path = subject_dir.join(grade).join(filename);
+        if path.is_file() {
+            matches.push(path);
+        }
+    }
+    let topic_path = subject_dir.join(grade).join(topic).join(filename);
+    if topic_path.is_file() {
+        matches.push(topic_path);
+    }
+    if matches.len() > 1 {
+        let paths = matches
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(format!(
+            "Ambiguous SubjectDB document key '{subject}/{grade}/{topic}/{filename}': matches {paths}. Rename one of the colliding files or folders to keep them distinct."
+        ));
+    }
+    Ok(())
+}
+
+/// Resolve a retrieval selection into SQLite filter values. A selected file
+/// gets its deterministic synthetic hierarchy; folder-wide selections keep
+/// `None` as an intentional wildcard.
+fn resolve_query_scope(
+    vault_path: &str,
+    subject: &str,
+    grade: Option<&str>,
+    topic: Option<&str>,
+    file: Option<&str>,
+) -> Result<(Option<String>, Option<String>), String> {
+    let resolved = store_sqlite::resolve_query_scope(grade, topic, file)?;
+    if let (Some(filename), Some(resolved_grade), Some(resolved_topic)) = (
+        file,
+        resolved.0.as_deref(),
+        resolved.1.as_deref(),
+    ) {
+        ensure_unique_document_path(
+            vault_path,
+            subject,
+            resolved_grade,
+            resolved_topic,
+            filename,
+        )?;
+    }
+    Ok(resolved)
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn subject_db_query(
@@ -886,6 +1093,13 @@ pub async fn subject_db_query(
     let grade = grade.map(|g| validate_segment(&g, "grade")).transpose()?;
     let topic = topic.map(|t| validate_segment(&t, "topic")).transpose()?;
     let file = file.map(|f| validate_segment(&f, "filename")).transpose()?;
+    let (query_grade, query_topic) = resolve_query_scope(
+        &vault_path,
+        &subject,
+        grade.as_deref(),
+        topic.as_deref(),
+        file.as_deref(),
+    )?;
 
     let top_k = top_k.clamp(1, 50) as usize;
     let rerank_enabled = rerank.unwrap_or(false);
@@ -937,8 +1151,8 @@ pub async fn subject_db_query(
         let dense = store_sqlite::dense_search(
             &tx,
             &subject,
-            grade.as_deref(),
-            topic.as_deref(),
+            query_grade.as_deref(),
+            query_topic.as_deref(),
             file.as_deref(),
             &query_vec,
             candidate_k,
@@ -948,8 +1162,8 @@ pub async fn subject_db_query(
         let fts = store_sqlite::fts_search_precise(
             &tx,
             &subject,
-            grade.as_deref(),
-            topic.as_deref(),
+            query_grade.as_deref(),
+            query_topic.as_deref(),
             file.as_deref(),
             &fts_query,
             candidate_k,
@@ -1058,6 +1272,30 @@ mod tests {
         checked_db_target, mark_loose_pdf_status, store_sqlite, subject_db_dir_checked,
         validate_segment, SubjectDbFile,
     };
+    use std::collections::HashMap;
+
+    #[test]
+    fn copy_pdf_atomically_skips_existing_and_cleans_failed_temps() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.pdf");
+        std::fs::write(&source, b"pdf-bytes").unwrap();
+        let dest = dir.path().join("dest.pdf");
+
+        assert!(super::copy_pdf_atomically(&source, &dest).unwrap());
+        assert_eq!(std::fs::read(&dest).unwrap(), b"pdf-bytes");
+        assert!(!super::copy_pdf_atomically(&source, &dest).unwrap());
+        assert!(super::copy_pdf_atomically(
+            &dir.path().join("missing.pdf"),
+            &dir.path().join("other.pdf")
+        )
+        .is_err());
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".importing"))
+            .collect();
+        assert!(leftovers.is_empty());
+    }
 
     #[test]
     fn zero_chunk_documents_do_not_linger_or_block_reimport() {
@@ -1114,17 +1352,47 @@ mod tests {
     }
 
     #[test]
+    fn detects_ambiguous_loose_file_collision_before_query() {
+        let vault = tempfile::tempdir().unwrap();
+        let vault_path = vault.path().to_str().unwrap();
+        let root = vault.path().join("SubjectDBs/Englisch/Test/Test");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(vault.path().join("SubjectDBs/Englisch/Test.pdf"), b"loose").unwrap();
+        std::fs::write(root.join("Test.pdf"), b"nested").unwrap();
+        let error =
+            super::resolve_query_scope(vault_path, "Englisch", None, None, Some("Test.pdf"))
+                .unwrap_err();
+        assert!(error.contains("Ambiguous SubjectDB document key"), "{error}");
+
+        std::fs::remove_file(vault.path().join("SubjectDBs/Englisch/Test.pdf")).unwrap();
+        assert_eq!(
+            super::resolve_query_scope(vault_path, "Englisch", None, None, Some("Test.pdf"))
+                .unwrap(),
+            (Some("Test".to_string()), Some("Test".to_string()))
+        );
+    }
+
+    #[test]
     fn loose_pdf_status_matches_its_synthetic_hierarchy() {
         let vault = tempfile::tempdir().unwrap();
         let path = vault.path().to_str().unwrap();
         let conn = store_sqlite::open(path).unwrap();
         let rows = [("fixture text".to_string(), 1, "en".to_string(), vec![1.0, 0.0])];
         store_sqlite::replace_document(&conn, "English", "curriculum", "curriculum", "curriculum.pdf", &rows, "fingerprint").unwrap();
+        let source_counts = HashMap::from([(
+            (
+                "English".to_string(),
+                "curriculum".to_string(),
+                "curriculum".to_string(),
+                "curriculum.pdf".to_string(),
+            ),
+            1_i64,
+        )]);
         let mut files = vec![SubjectDbFile { name: "curriculum.pdf".into(), is_embedded: false, chunk_count: 0 }];
-        mark_loose_pdf_status(Some(&conn), "English", None, &mut files);
+        mark_loose_pdf_status(&source_counts, "English", None, &mut files);
         assert!(files[0].is_embedded);
         assert_eq!(files[0].chunk_count, 1);
-        mark_loose_pdf_status(Some(&conn), "English", Some("9"), &mut files);
+        mark_loose_pdf_status(&source_counts, "English", Some("9"), &mut files);
         assert!(!files[0].is_embedded);
         assert_eq!(files[0].chunk_count, 0);
     }

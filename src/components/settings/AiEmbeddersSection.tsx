@@ -186,6 +186,11 @@ export function AiEmbeddersSection({
           {aiRagEmbedderId === DEFAULT_EMBEDDER_ID
             ? t("settings.ai.embedder.indexNote")
             : t("settings.ai.embedder.reindexNote")}
+          {aiRagEmbedderId !== DEFAULT_EMBEDDER_ID && (
+            <span className="block mt-1 text-amber-400">
+              {t("settings.ai.embedder.loreReimportNote")}
+            </span>
+          )}
         </div>
       )}
     </Section>

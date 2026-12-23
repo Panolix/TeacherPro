@@ -623,6 +623,9 @@ pub fn embed_document_for(
                 };
                 let mut lengths = Vec::with_capacity(texts.len());
                 for text in texts {
+                    if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+                        return Err("cancelled".to_string());
+                    }
                     let encodings = tokenizer
                         .encode(text.as_str(), &tokenizers::EncodeOptions::default())
                         .wait()

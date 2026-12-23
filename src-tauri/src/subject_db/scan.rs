@@ -1,6 +1,8 @@
-use super::{checked_db_target, collect_dirs, is_pdf_path, FolderMeta};
+use super::{checked_db_target, collect_dirs, is_pdf_path, store_sqlite, FolderMeta};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+#[derive(Debug)]
 pub struct PdfDocument {
     pub path: PathBuf,
     pub filename: String,
@@ -41,17 +43,19 @@ fn add_pdfs(
             )
         })?;
         let filename = entry.file_name().to_string_lossy().to_string();
-        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+        if path.file_stem().and_then(|s| s.to_str()).is_none() {
             return Err(format!(
                 "SubjectDB scan: non-UTF-8 PDF filename: {}",
                 path.display()
             ));
-        };
+        }
+        let (grade_index, topic_index) =
+            store_sqlite::resolve_file_hierarchy(grade, topic, &filename)?;
         docs.push(PdfDocument {
             meta: FolderMeta {
                 subject: subject.into(),
-                grade: grade.unwrap_or(stem).into(),
-                topic: topic.unwrap_or(stem).into(),
+                grade: grade_index,
+                topic: topic_index,
             },
             path,
             filename,
@@ -89,6 +93,22 @@ pub fn collect_documents(vault: &str, root: &Path) -> Result<Vec<PdfDocument>, S
                     &mut docs,
                 )?;
             }
+        }
+    }
+    let mut seen_keys: HashMap<String, PathBuf> = HashMap::new();
+    for doc in &docs {
+        let key = store_sqlite::document_key(
+            &doc.meta.subject,
+            &doc.meta.grade,
+            &doc.meta.topic,
+            &doc.filename,
+        );
+        if let Some(previous) = seen_keys.insert(key.clone(), doc.path.clone()) {
+            return Err(format!(
+                "Ambiguous SubjectDB document key '{key}': both '{}' and '{}' map to the same indexed document. Rename one of the files or folders to keep them distinct.",
+                previous.display(),
+                doc.path.display()
+            ));
         }
     }
     docs.sort_by(|a, b| a.path.cmp(&b.path));
@@ -148,6 +168,20 @@ mod tests {
         let topic = docs.iter().find(|d| d.filename == "worksheet.pdf").unwrap();
         assert_eq!((&*topic.meta.grade, &*topic.meta.topic), ("9", "Grammar"));
         assert!(root.join("English/curriculum.PDF").exists());
+    }
+
+    #[test]
+    fn rejects_colliding_synthetic_and_real_document_keys() {
+        let vault = tempfile::tempdir().unwrap();
+        let root = vault.path().join("SubjectDBs");
+        std::fs::create_dir_all(root.join("Englisch/Test/Test")).unwrap();
+        std::fs::write(root.join("Englisch/Test.pdf"), b"loose").unwrap();
+        std::fs::write(root.join("Englisch/Test/Test/Test.pdf"), b"nested").unwrap();
+        let error = collect_documents(vault.path().to_str().unwrap(), &root).unwrap_err();
+        assert!(
+            error.contains("Ambiguous SubjectDB document key"),
+            "{error}"
+        );
     }
 
     #[test]

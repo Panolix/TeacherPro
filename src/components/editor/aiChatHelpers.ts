@@ -236,7 +236,10 @@ export function dedupeRagCitations(
 ): Array<{ source: string; page: number }> {
   return Array.from(
     new Map(
-      ragResults.map((r) => [`${r.source}:${r.page}`, { source: r.source, page: r.page }]),
+      ragResults.map((r) => [
+        `${r.subject}\u0000${r.grade}\u0000${r.topic}\u0000${r.source}\u0000${r.page}`,
+        { source: r.source, page: r.page },
+      ]),
     ).values(),
   );
 }

@@ -784,6 +784,8 @@ const en = {
           "The selected model is not downloaded yet. Download it before importing or searching the knowledge base.",
         indexNote:
           "Used for new imports and searches. Existing indexes are re-embedded on the next Scan & Import (new 1000-character chunks).",
+        loreReimportNote:
+          "Imported Lore books live only in SQLite. They cannot be rebuilt from the vault after a model/chunker reset and must be reimported.",
         reindexNote:
           "Different models use different vector sizes. Run Scan & Import in Databases to re-index existing PDFs after switching.",
       },
@@ -936,6 +938,10 @@ const en = {
     loreImportButton: "Import into knowledge base",
     modelReady: "Knowledge-base model: {{name}}",
     modelReadyGeneric: "Knowledge-base model ready",
+    loreResetTitle: "Imported Lore books will be removed",
+    loreResetConfirm:
+      "Resetting the knowledge index would remove {{count}} imported Lore book(s) that are stored only in SQLite:\n{{books}}\n\nThey have no PDF copy in the vault and must be reimported afterwards. Continue and reset the index?",
+    loreResetConfirmAction: "Reset index and continue",
     modelGeneric: "model",
     modelDownloading: "Downloading {{name}} in Settings → AI",
     modelMissing: "No knowledge-base embedding model is installed. Choose and download one in Settings → AI.",
@@ -957,6 +963,7 @@ const en = {
     },
     result: {
       imported: "Imported {{chunks}} chunks from {{files}} files",
+      cancelled: "Import cancelled after {{chunks}} chunks from {{files}} files. Partial results are indexed; run Scan & Import again to finish.",
       errors: "{{count}} errors",
     },
     tabs: {

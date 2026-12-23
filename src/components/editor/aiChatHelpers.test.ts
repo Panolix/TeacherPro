@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ScoredChunk } from "../../store";
 import {
+  dedupeRagCitations,
   estimateTokens,
   filterCitedSources,
   formatRagExcerpts,
@@ -133,5 +134,22 @@ describe("formatRagExcerpts", () => {
     const two = formatRagExcerpts(results, "History > 9a", 200);
     expect(two.includedResults).toHaveLength(1);
     expect(two.ragContext).toBe(first.ragContext);
+  });
+
+  it("does not collapse same-named citations from different hierarchy scopes", () => {
+    const sameName = (id: string, topic: string): ScoredChunk => ({
+      ...chunk(1),
+      id,
+      topic,
+    });
+    const citations = dedupeRagCitations([
+      sameName("a", "Test"),
+      sameName("b", "Grammar"),
+      sameName("c", "Test"),
+    ]);
+    expect(citations).toEqual([
+      { source: "Doc1.pdf", page: 1 },
+      { source: "Doc1.pdf", page: 1 },
+    ]);
   });
 });

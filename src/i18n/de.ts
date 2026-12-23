@@ -785,6 +785,8 @@ const de = {
           "Das ausgewählte Modell ist noch nicht heruntergeladen. Bitte vor Import oder Suche in der Wissensdatenbank laden.",
         indexNote:
           "Gilt für neue Importe und Suchen. Bestehende Indizes werden beim nächsten „Scannen & Importieren“ neu eingebettet (neue 1000-Zeichen-Abschnitte).",
+        loreReimportNote:
+          "Importierte Lore-Bücher liegen nur in SQLite. Nach einem Modell-/Chunker-Reset können sie nicht aus dem Vault wiederhergestellt werden und müssen erneut importiert werden.",
         reindexNote:
           "Verschiedene Modelle nutzen unterschiedliche Vektorgrößen. Nach dem Wechsel in Datenbanken „Scannen & Importieren“ ausführen, um vorhandene PDFs neu zu indizieren.",
       },
@@ -937,6 +939,10 @@ const de = {
     loreImportButton: "In Wissensdatenbank importieren",
     modelReady: "Wissensdatenbank-Modell: {{name}}",
     modelReadyGeneric: "Wissensdatenbank-Modell bereit",
+    loreResetTitle: "Importierte Lore-Bücher werden entfernt",
+    loreResetConfirm:
+      "Das Zurücksetzen des Wissensindex würde {{count}} importierte Lore-Bücher entfernen, die nur in SQLite gespeichert sind:\n{{books}}\n\nSie haben keine PDF-Kopie im Vault und müssen danach erneut importiert werden. Fortfahren und den Index zurücksetzen?",
+    loreResetConfirmAction: "Index zurücksetzen und fortfahren",
     modelGeneric: "Modell",
     modelDownloading: "{{name}} wird in Einstellungen → KI heruntergeladen",
     modelMissing: "Kein Embedding-Modell für Wissensdatenbanken installiert. Bitte in Einstellungen → KI auswählen und herunterladen.",
@@ -958,6 +964,7 @@ const de = {
     },
     result: {
       imported: "{{chunks}} Chunks aus {{files}} Dateien importiert",
+      cancelled: "Import nach {{chunks}} Chunks aus {{files}} Dateien abgebrochen. Teilweise indizierte Ergebnisse bleiben erhalten; starte ,Scannen & Importieren“ erneut, um abzuschließen.",
       errors: "{{count}} Fehler",
     },
     tabs: {

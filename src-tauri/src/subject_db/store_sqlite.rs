@@ -30,6 +30,15 @@ pub struct ScoredRow {
     pub score: f32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VirtualDocumentRef {
+    pub subject: String,
+    pub grade: String,
+    pub topic: String,
+    pub filename: String,
+}
+
 pub fn db_path(vault_path: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(vault_path)
         .join("SubjectDBs")
@@ -108,6 +117,7 @@ pub fn table_exists(conn: &Connection, table: &str) -> Result<bool, String> {
 }
 
 /// Actual chunk count for one PDF source under its hierarchy.
+#[allow(dead_code)]
 pub fn source_chunk_count(
     conn: &Connection,
     subject: &str,
@@ -232,6 +242,49 @@ pub fn replace_document(
 
 pub fn document_key(subject: &str, grade: &str, topic: &str, filename: &str) -> String {
     format!("{subject}/{grade}/{topic}/{filename}")
+}
+
+/// Resolve the indexed hierarchy stored for one physical PDF in the
+/// `Subject/...` tree. Loose PDFs below a subject or grade get synthetic
+/// `grade`/`topic` values based on the filename stem, matching
+/// `scan::collect_documents` and scoped deletion.
+pub fn resolve_file_hierarchy(
+    grade: Option<&str>,
+    topic: Option<&str>,
+    filename: &str,
+) -> Result<(String, String), String> {
+    if grade.is_none() && topic.is_some() {
+        return Err("A topic requires a grade.".to_string());
+    }
+    let stem = std::path::Path::new(filename)
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "Invalid document filename.".to_string())?;
+    Ok(match (grade, topic) {
+        (Some(grade), Some(topic)) => (grade.to_string(), topic.to_string()),
+        (Some(grade), None) => (grade.to_string(), stem.to_string()),
+        (None, None) => (stem.to_string(), stem.to_string()),
+        (None, Some(_)) => unreachable!("checked above"),
+    })
+}
+
+/// Resolve query filters without changing explicit folder-wide selections:
+/// `grade = None` / `topic = None` stay wildcards when no file is selected,
+/// while selecting a specific file resolves its synthetic loose-file hierarchy.
+pub fn resolve_query_scope(
+    grade: Option<&str>,
+    topic: Option<&str>,
+    file: Option<&str>,
+) -> Result<(Option<String>, Option<String>), String> {
+    if let Some(filename) = file {
+        let (grade, topic) = resolve_file_hierarchy(grade, topic, filename)?;
+        return Ok((Some(grade), Some(topic)));
+    }
+    if grade.is_none() && topic.is_some() {
+        return Err("A topic requires a grade.".to_string());
+    }
+    Ok((grade.map(str::to_string), topic.map(str::to_string)))
 }
 
 pub fn document_unchanged(conn: &Connection, key: &str, fingerprint: &str) -> Result<bool, String> {
@@ -702,6 +755,54 @@ fn chunk_total(conn: &Connection) -> Result<i64, String> {
         .map_err(|e| e.to_string())
 }
 
+pub fn is_index_outdated(
+    conn: &Connection,
+    embedder_id: &str,
+    chunker_version: &str,
+) -> Result<bool, String> {
+    let same_embedder = get_meta(conn, META_EMBEDDER_ID)?.as_deref() == Some(embedder_id);
+    let same_chunker = get_meta(conn, META_CHUNKER_VERSION)?.as_deref() == Some(chunker_version);
+    Ok(!(same_embedder && same_chunker))
+}
+
+/// Virtual Lore documents that an outdated-index reset would delete. They have
+/// no PDF copy in the vault, so callers must warn and obtain confirmation
+/// before discarding them.
+pub fn outdated_lore_documents(
+    conn: &Connection,
+    embedder_id: &str,
+    chunker_version: &str,
+) -> Result<Vec<VirtualDocumentRef>, String> {
+    if !is_index_outdated(conn, embedder_id, chunker_version)? {
+        return Ok(Vec::new());
+    }
+    if !table_exists(conn, "documents")? {
+        return Ok(Vec::new());
+    }
+    let mut stmt = conn
+        .prepare(
+            "SELECT c.subject, c.grade, c.topic, c.source_file
+             FROM chunks c
+             JOIN documents d ON d.doc_key = c.doc_key
+             WHERE d.fingerprint LIKE 'lore:%'
+             GROUP BY c.subject, c.grade, c.topic, c.source_file
+             ORDER BY c.subject, c.grade, c.topic, c.source_file",
+        )
+        .map_err(|e| format!("Failed to inspect imported Lore books: {e}"))?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(VirtualDocumentRef {
+                subject: r.get(0)?,
+                grade: r.get(1)?,
+                topic: r.get(2)?,
+                filename: r.get(3)?,
+            })
+        })
+        .map_err(|e| format!("Failed to inspect imported Lore books: {e}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("Failed to inspect imported Lore books: {e}"))
+}
+
 /// Clear the whole index when it was built with a different embedding model
 /// or chunker version (different model vectors are not comparable; old chunks
 /// should be rebuilt with the current chunking). Returns true if reset.
@@ -710,9 +811,7 @@ pub fn reset_if_index_outdated(
     embedder_id: &str,
     chunker_version: &str,
 ) -> Result<bool, String> {
-    let same_embedder = get_meta(conn, META_EMBEDDER_ID)?.as_deref() == Some(embedder_id);
-    let same_chunker = get_meta(conn, META_CHUNKER_VERSION)?.as_deref() == Some(chunker_version);
-    if same_embedder && same_chunker {
+    if !is_index_outdated(conn, embedder_id, chunker_version)? {
         return Ok(false);
     }
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
@@ -920,6 +1019,102 @@ mod tests {
     }
 
     #[test]
+    fn resolve_file_hierarchy_matches_synthetic_and_explicit_scopes() {
+        assert_eq!(
+            resolve_file_hierarchy(None, None, "Test.pdf").unwrap(),
+            ("Test".to_string(), "Test".to_string())
+        );
+        assert_eq!(
+            resolve_file_hierarchy(Some("9"), None, "Test.pdf").unwrap(),
+            ("9".to_string(), "Test".to_string())
+        );
+        assert_eq!(
+            resolve_file_hierarchy(Some("9"), Some("Grammatik"), "Test.pdf").unwrap(),
+            ("9".to_string(), "Grammatik".to_string())
+        );
+        assert!(resolve_file_hierarchy(None, Some("Grammatik"), "Test.pdf").is_err());
+        assert_eq!(resolve_query_scope(None, None, None).unwrap(), (None, None));
+        assert_eq!(
+            resolve_query_scope(Some("9"), None, None).unwrap(),
+            (Some("9".to_string()), None)
+        );
+        assert_eq!(
+            resolve_query_scope(None, None, Some("Test.pdf")).unwrap(),
+            (Some("Test".to_string()), Some("Test".to_string()))
+        );
+    }
+
+    #[test]
+    fn same_named_pdfs_at_each_depth_retrieve_only_the_selected_document() {
+        let (_dir, conn) = fixture();
+        let insert_at = |grade: &str, topic: &str, text: &str, hash: &str| {
+            replace_document(
+                &conn,
+                "English",
+                grade,
+                topic,
+                "Test.pdf",
+                &[(text.into(), 1, "de".into(), vec![1.0, 0.0])],
+                hash,
+            )
+            .unwrap();
+        };
+        insert_at("Test", "Test", "subjektblatt gemeinsam", "h1");
+        insert_at("9", "Test", "notenblatt gemeinsam", "h2");
+        insert_at("9", "Grammatik", "themablat gemeinsam", "h3");
+        insert_at("10", "Test", "zehnblatt gemeinsam", "h4");
+
+        let cases = [
+            (None, None, "subjektblatt"),
+            (Some("9"), None, "notenblatt"),
+            (Some("9"), Some("Grammatik"), "themablat"),
+            (Some("10"), None, "zehnblatt"),
+        ];
+        for (grade, topic, expected_text) in cases {
+            let (resolved_grade, resolved_topic) =
+                resolve_query_scope(grade, topic, Some("Test.pdf")).unwrap();
+            let dense = dense_search(
+                &conn,
+                "English",
+                resolved_grade.as_deref(),
+                resolved_topic.as_deref(),
+                Some("Test.pdf"),
+                &[1.0, 0.0],
+                10,
+            )
+            .unwrap();
+            assert_eq!(dense.len(), 1, "dense for {:?}/{:?}", grade, topic);
+            assert!(dense[0].row.text.contains(expected_text));
+            let fts = fts_search_precise(
+                &conn,
+                "English",
+                resolved_grade.as_deref(),
+                resolved_topic.as_deref(),
+                Some("Test.pdf"),
+                expected_text,
+                10,
+            )
+            .unwrap();
+            assert_eq!(fts.len(), 1, "fts for {:?}/{:?}", grade, topic);
+            assert!(fts[0].row.text.contains(expected_text));
+            let fused = fuse(dense, fts, 10);
+            assert_eq!(fused.len(), 1, "fused for {:?}/{:?}", grade, topic);
+            assert!(fused[0].row.text.contains(expected_text));
+        }
+
+        // Folder-wide selections keep their wildcard semantics.
+        let all_subject =
+            dense_search(&conn, "English", None, None, None, &[1.0, 0.0], 10).unwrap();
+        assert_eq!(all_subject.len(), 4);
+        let all_grade =
+            dense_search(&conn, "English", Some("9"), None, None, &[1.0, 0.0], 10).unwrap();
+        assert_eq!(all_grade.len(), 2);
+        assert!(all_grade
+            .iter()
+            .all(|row| row.row.source_file == "Test.pdf"));
+    }
+
+    #[test]
     fn same_named_pdfs_in_other_topics_survive_scoped_deletion() {
         let (_dir, conn) = fixture();
         insert(&conn, "Grammar", "lesson.pdf", "grammar", "hash-one");
@@ -1049,6 +1244,61 @@ mod tests {
             "hash-one"
         )
         .unwrap());
+    }
+
+    #[test]
+    fn reports_virtual_lore_books_before_an_outdated_index_reset() {
+        let (_dir, conn) = fixture();
+        assert!(reset_if_index_outdated(&conn, "model-one", "chunker-v1").unwrap());
+        insert(&conn, "Grammar", "lesson.pdf", "grammar", "hash-one");
+        replace_document(
+            &conn,
+            "English",
+            "9",
+            "Grammar",
+            "book-a.lore",
+            &[("lore a".into(), 1, "de".into(), vec![1.0, 0.0])],
+            "lore:demo:a",
+        )
+        .unwrap();
+        replace_document(
+            &conn,
+            "English",
+            "10",
+            "Writing",
+            "book-b.lore",
+            &[("lore b".into(), 1, "de".into(), vec![1.0, 0.0])],
+            "lore:demo:b",
+        )
+        .unwrap();
+
+        assert!(!is_index_outdated(&conn, "model-one", "chunker-v1").unwrap());
+        assert!(outdated_lore_documents(&conn, "model-one", "chunker-v1")
+            .unwrap()
+            .is_empty());
+
+        assert!(is_index_outdated(&conn, "model-two", "chunker-v1").unwrap());
+        let lore = outdated_lore_documents(&conn, "model-two", "chunker-v1").unwrap();
+        assert_eq!(lore.len(), 2);
+        assert!(lore
+            .iter()
+            .any(|book| book.filename == "book-a.lore" && book.grade == "9"));
+        assert!(lore
+            .iter()
+            .any(|book| book.filename == "book-b.lore" && book.grade == "10"));
+
+        assert!(is_index_outdated(&conn, "model-one", "chunker-v2").unwrap());
+        assert_eq!(
+            outdated_lore_documents(&conn, "model-one", "chunker-v2")
+                .unwrap()
+                .len(),
+            2
+        );
+        assert!(reset_if_index_outdated(&conn, "model-two", "chunker-v1").unwrap());
+        assert!(outdated_lore_documents(&conn, "model-two", "chunker-v1")
+            .unwrap()
+            .is_empty());
+        assert_eq!(chunk_total(&conn).unwrap(), 0);
     }
 
     #[test]
