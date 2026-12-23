@@ -52,7 +52,7 @@ import { enqueueDocumentWrite, waitForDocumentWrites } from "../utils/documentWr
 import { createAiSlice } from "./aiSlice";
 import { createCalendarSlice } from "./calendarSlice";
 import { createEditorSlice } from "./editorSlice";
-import type { AiSlice, AppState, CalendarSlice, EditorSlice, UiSlice, VaultSlice } from "./types";
+import type { AiSlice, AppState, CalendarSlice, EditorSlice, LessonData, UiSlice, VaultSlice } from "./types";
 import { createUiSlice } from "./uiSlice";
 import { createVaultSlice } from "./vaultSlice";
 
@@ -187,13 +187,19 @@ describe("calendarSlice reducers", () => {
     const lessonA = "/vault/Lesson Plans/A.json";
     const lessonB = "/vault/Lesson Plans/B.json";
     mocks.files.set(lessonA, JSON.stringify({ version: 1, metadata: { topic: "A", createdAt: "t" }, content: {} }));
-    mocks.files.set(lessonB, JSON.stringify({ version: 1, metadata: { topic: "B", createdAt: "t" }, content: {} }));
+    const activeB: LessonData = {
+      version: 1,
+      id: "lesson-b",
+      metadata: { createdAt: "t", plannedFor: null, subject: "", topic: "B" },
+      content: { type: "doc", content: [] },
+    };
+    mocks.files.set(lessonB, JSON.stringify(activeB));
 
     const refreshVault = vi.fn(async () => {});
     const store = create<CalendarSlice & Pick<AppState, "vaultPath" | "activeFilePath" | "activeFileContent" | "refreshVault">>()((set, get, api) => ({
       vaultPath: "/vault",
       activeFilePath: lessonB,
-      activeFileContent: null,
+      activeFileContent: activeB,
       refreshVault,
       ...createCalendarSlice(set as never, get as never, api as never),
     }));

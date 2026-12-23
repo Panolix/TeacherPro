@@ -8,11 +8,18 @@ const mocks = vi.hoisted(() => ({
   open: vi.fn(), ask: vi.fn(), message: vi.fn(), invoke: vi.fn(),
   write: vi.fn(), rename: vi.fn(), copy: vi.fn(),
   beforeRead: null as null | ((path: string) => Promise<void>),
+  beforeJoin: null as null | ((path: string) => Promise<void>),
 }));
 const normalize = (path: string) => path.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open, ask: mocks.ask, message: mocks.message }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
-vi.mock("@tauri-apps/api/path", () => ({ join: async (...parts: string[]) => normalize(parts.join("/")) }));
+vi.mock("@tauri-apps/api/path", () => ({
+  join: async (...parts: string[]) => {
+    const joined = normalize(parts.join("/"));
+    if (mocks.beforeJoin) await mocks.beforeJoin(joined);
+    return joined;
+  },
+}));
 vi.mock("./i18n/translations", () => ({ t: (_language: string, key: string) => key }));
 vi.mock("@tauri-apps/plugin-store", () => ({ load: async () => ({
   get: async (key: string) => mocks.settings.get(key),
@@ -44,6 +51,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.files.clear(); mocks.settings.clear();
   mocks.beforeRead = null;
+  mocks.beforeJoin = null;
   mocks.files.set(pathA, JSON.stringify(lesson));
   mocks.open.mockResolvedValue("/vaultB");
   mocks.ask.mockResolvedValue(false);
@@ -492,6 +500,96 @@ describe("document persistence", () => {
     mocks.files.set("/vaultA/Lesson Plans/Broken.json", "{not json");
     await useAppStore.getState().openLesson("Broken.json");
     expect(useAppStore.getState().recents.map((r) => r.relativePath)).not.toContain("Broken.json");
+  });
+
+  it("keeps a newly opened lesson intact when a calendar reorder finishes later", async () => {
+    const lessonA: LessonData = {
+      version: 1,
+      id: "calendar-a",
+      notes: "A notes",
+      metadata: {
+        createdAt: "2026-01-01T12:00:00.000Z",
+        plannedFor: "2026-01-05T12:00:00.000Z",
+        subject: "English",
+        className: "9a",
+        period: "1",
+        room: "Room A",
+        topic: "Topic A",
+        calendarOrder: 2,
+      },
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Body A" }] }] },
+    };
+    const lessonB: LessonData = {
+      ...lessonA,
+      id: "calendar-b",
+      notes: "B notes",
+      metadata: { ...lessonA.metadata, topic: "Topic B", calendarOrder: 5 },
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Body B" }] }] },
+    };
+    const lessonC: LessonData = {
+      version: 1,
+      id: "calendar-c",
+      notes: "C notes",
+      metadata: {
+        createdAt: "2026-01-02T12:00:00.000Z",
+        plannedFor: "2026-01-06T12:00:00.000Z",
+        subject: "History",
+        className: "10b",
+        period: "3",
+        room: "Room C",
+        topic: "Topic C",
+        calendarOrder: 3,
+      },
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Body C" }] }] },
+    };
+    const pathB = "/vaultA/Lesson Plans/B.json";
+    const pathC = "/vaultA/Lesson Plans/C.json";
+    mocks.files.set(pathA, JSON.stringify(lessonA));
+    mocks.files.set(pathB, JSON.stringify(lessonB));
+    mocks.files.set(pathC, JSON.stringify(lessonC));
+    await useAppStore.getState().openLesson("A.json");
+    expect(useAppStore.getState().activeFileContent?.id).toBe("calendar-a");
+
+    let blockBJoin = true;
+    let releaseBJoin!: () => void;
+    const bJoinGate = new Promise<void>((resolve) => { releaseBJoin = resolve; });
+    mocks.beforeJoin = async (path) => {
+      if (blockBJoin && path === pathB) {
+        blockBJoin = false;
+        await bJoinGate;
+      }
+    };
+
+    const reorder = useAppStore.getState().reorderCalendarLessons(["A.json", "B.json"]);
+    await vi.waitFor(() => expect(blockBJoin).toBe(false));
+    await useAppStore.getState().openLesson("C.json");
+    const cBeforeReorderFinishes = useAppStore.getState().activeFileContent;
+    const cDiskBeforeSave = mocks.files.get(pathC);
+    releaseBJoin();
+    await reorder;
+
+    const state = useAppStore.getState();
+    expect(state.activeFilePath).toBe(pathC);
+    expect(state.activeFileContent?.id).toBe("calendar-c");
+    expect(state.activeFileContent?.notes).toBe("C notes");
+    expect(state.activeFileContent?.metadata).toEqual(lessonC.metadata);
+    expect(state.activeFileContent?.content).toEqual(lessonC.content);
+    expect(mocks.files.get(pathC)).toBe(cDiskBeforeSave);
+    expect(JSON.parse(mocks.files.get(pathA)!).metadata.calendarOrder).toBe(0);
+    expect(JSON.parse(mocks.files.get(pathB)!).metadata.calendarOrder).toBe(1);
+    expect(JSON.parse(mocks.files.get(pathA)!).metadata.topic).toBe("Topic A");
+    expect(JSON.parse(mocks.files.get(pathB)!).metadata.topic).toBe("Topic B");
+
+    const liveC = state.activeFileContent!;
+    await expect(
+      useAppStore.getState().saveActiveLesson(liveC.content, {}, liveC.notes),
+    ).resolves.toBe(true);
+    const savedC = JSON.parse(mocks.files.get(pathC)!);
+    expect(savedC.id).toBe("calendar-c");
+    expect(savedC.notes).toBe("C notes");
+    expect(savedC.metadata).toEqual(lessonC.metadata);
+    expect(savedC.content).toEqual(lessonC.content);
+    expect(cBeforeReorderFinishes?.id).toBe("calendar-c");
   });
 
   it("normalizes each day's calendar order and skips unchanged writes", async () => {

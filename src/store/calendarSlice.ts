@@ -124,7 +124,11 @@ export const createCalendarSlice: AppSlice<CalendarSlice> = (set, get) => ({
     const lessonPlansFolder = await join(vaultPath, "Lesson Plans");
     const updates: Record<string, number> = {};
     const dayCounters = new Map<string, number>();
-    let activeUpdate: LessonData | null = null;
+    let activeUpdate: {
+      filePath: string;
+      documentId: string | null;
+      calendarOrder: number;
+    } | null = null;
 
     try {
       for (const relativePath of orderedRelativePaths) {
@@ -164,18 +168,46 @@ export const createCalendarSlice: AppSlice<CalendarSlice> = (set, get) => ({
 
         updates[relativePath] = nextLessonData.metadata.calendarOrder ?? 0;
         const currentActivePath = get().activeFilePath;
-        if (currentActivePath && sameVaultPath(currentActivePath, filePath)) {
-          activeUpdate = nextLessonData;
+        const currentActiveContent = get().activeFileContent;
+        if (
+          currentActivePath &&
+          currentActiveContent &&
+          sameVaultPath(currentActivePath, filePath)
+        ) {
+          activeUpdate = {
+            filePath,
+            documentId: currentActiveContent.id ?? null,
+            calendarOrder: nextLessonData.metadata.calendarOrder ?? 0,
+          };
         }
       }
 
-      set((state) => ({
-        lessonCalendarOrderIndex: {
+      set((state) => {
+        const lessonCalendarOrderIndex = {
           ...state.lessonCalendarOrderIndex,
           ...updates,
-        },
-        ...(activeUpdate ? { activeFileContent: activeUpdate } : {}),
-      }));
+        };
+        if (!activeUpdate) return { lessonCalendarOrderIndex };
+
+        const liveContent = state.activeFileContent;
+        const activeStillMatches =
+          !!liveContent &&
+          !!state.activeFilePath &&
+          sameVaultPath(state.activeFilePath, activeUpdate.filePath) &&
+          (liveContent.id ?? null) === activeUpdate.documentId;
+        if (!activeStillMatches) return { lessonCalendarOrderIndex };
+
+        return {
+          lessonCalendarOrderIndex,
+          activeFileContent: {
+            ...liveContent,
+            metadata: {
+              ...liveContent.metadata,
+              calendarOrder: activeUpdate.calendarOrder,
+            },
+          },
+        };
+      });
 
       // Rebuild the metadata index from disk. This also invalidates any
       // in-flight index build from a just-finished reschedule.
