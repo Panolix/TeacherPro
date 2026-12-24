@@ -96,7 +96,7 @@ export function EditorContextMenu({
   const contextMenuMiniBtn = (active = false) =>
     `h-6 w-6 inline-flex items-center justify-center rounded transition-colors ${
       active
-        ? "text-[var(--tp-accent)] bg-[rgba(45,134,165,0.15)]"
+        ? "text-[var(--tp-accent)] bg-[rgba(56,174,230,0.15)]"
         : "text-gray-200 hover:bg-[#2d2d2d]"
     }`;
 

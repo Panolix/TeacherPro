@@ -298,6 +298,7 @@ button.tp-color-option:active {
   padding: 0 14px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   background: transparent;
   border: 1px solid #333333;
@@ -305,9 +306,10 @@ button.tp-color-option:active {
   font-family: inherit;
   font-size: var(--tp-font-body-sm);
   font-weight: 500;
+  line-height: 1.2;
   cursor: pointer;
   border-radius: var(--tp-radius-control);
-  transition: all 120ms;
+  transition: all 140ms ease;
 }
 
 .tp-btn:hover {
@@ -319,13 +321,14 @@ button.tp-color-option:active {
 .tp-btn-primary {
   background: var(--tp-accent);
   border-color: transparent;
-  color: white;
+  color: #06131c;
+  font-weight: 600;
 }
 
 .tp-btn-primary:hover {
   background: var(--tp-accent);
   filter: brightness(1.08);
-  color: white;
+  color: #06131c;
 }
 
 /* Legacy context menus (Editor table, Mindmap node) — inherit craft v2 look
@@ -451,7 +454,7 @@ button.tp-color-option:active {
 .tp-drop-target {
   outline: 2px solid var(--tp-accent);
   outline-offset: -2px;
-  background: rgba(45, 134, 165, 0.08) !important;
+  background: rgba(56, 174, 230, 0.08) !important;
 }
 
 @media print {

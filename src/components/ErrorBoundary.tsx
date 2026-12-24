@@ -82,10 +82,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               onClick={this.handleReset}
               style={{
                 padding: "8px 16px",
-                borderRadius: "8px",
+                borderRadius: "6px",
                 border: "none",
-                background: "#2d86a5",
-                color: "white",
+                background: "#38aee6",
+                color: "#06131c",
+                fontWeight: 600,
                 fontSize: "13px",
                 cursor: "pointer",
               }}

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.3] - 2026-12-24
+
+- Switch default accent color to sky blue (`#38aee6`) with dark `#06131c` ink across TopBar, `Button`, `MethodBankPanel`, `AiChatPanel`, `ErrorBoundary`, context menus, and `editor.css`; keep neutral `#181818` / `#1e1e1e` shell.
+- Standardize danger buttons (`rgba(244, 67, 54, 0.12)` / `0.40` border / `#f87171`), clean border-only keyboard focus, and centered `.tp-btn` text.
+- Swap **Notes** icon to `StickyNote`, swap **AI Chat** send icon to `ArrowRight` (`6px` radius), align **Weekly View** to exact `28px` / `gap-1.5`, match **Method Bank** **Insert** button to `h-8`, and improve **AI Chat** header spacing, active **Thinking mode** pill, and disabled `Trash2`/`Brain` visibility.
+
 ## [1.4.2] - 2026-12-23
 
 - Remove flag emoji from the **Settings → Appearance** language buttons so the **English** / **Deutsch** switcher looks identical on macOS and Windows (Windows lacks flag glyphs in its emoji font and showed fallback letters instead).

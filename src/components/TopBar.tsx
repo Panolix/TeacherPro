@@ -2,7 +2,7 @@ import { useRef } from "react";
 import {
   ChevronRight,
   PanelLeft,
-  FileText,
+  StickyNote,
   CalendarDays,
   MessageSquare,
   BookOpen,
@@ -107,7 +107,7 @@ export function TopBar() {
           type="button"
           onClick={toggleWeeklyView}
           aria-pressed={calendarActive}
-          className={`tp-topbar-tab inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-[12px] font-medium${
+          className={`tp-topbar-tab inline-flex h-[var(--tp-control-md)] items-center gap-1.5 px-2.5 rounded-md text-[12px] font-medium${
             calendarActive ? " tp-topbar-tab--active" : ""
           }`}
           title={t('topbar.openWeeklyPlanner')}
@@ -181,7 +181,7 @@ export function TopBar() {
             )}
             <TopAct
               label={t('topbar.notes')}
-              icon={<FileText className="w-4 h-4" />}
+              icon={<StickyNote className="w-4 h-4" />}
               onClick={editorActions.toggleNotes}
               active={editorActions.notesOpen}
             />
@@ -299,7 +299,7 @@ function TopAct({
 }) {
   const showActionButtonLabels = useAppStore((s) => s.showActionButtonLabels);
   const toneClass = primary
-    ? "border border-transparent bg-[var(--tp-accent)] text-white hover:brightness-110"
+    ? "border border-transparent bg-[var(--tp-accent)] text-[#06131c] font-semibold hover:brightness-[1.08] focus-visible:brightness-[1.08] focus-visible:border-transparent"
     : active
       ? "border border-[var(--tp-accent)] bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
       : "border border-[var(--tp-b-1)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]";

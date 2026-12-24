@@ -56,7 +56,7 @@ export function AppearanceTab({
           ))}
           <input
             type="color"
-            value={accentColor.startsWith("#") ? accentColor : "#2d86a5"}
+            value={accentColor.startsWith("#") ? accentColor : "#38aee6"}
             onChange={(e) => setAccentColor(e.target.value.toLowerCase())}
             className="tp-color-custom"
             title={t("settings.appearance.customColor")}

@@ -187,7 +187,7 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
                 <button
                   type="button"
                   onClick={() => onInsert(selectedItem)}
-                  className="mt-1 w-full rounded-md bg-[var(--tp-accent)] px-3 py-1.5 text-[12.5px] font-semibold text-white hover:opacity-90"
+                  className="mt-1 inline-flex h-8 w-full items-center justify-center rounded-[var(--tp-radius-control)] bg-[var(--tp-accent)] px-3 text-[12.5px] font-semibold text-[#06131c] hover:brightness-[1.08]"
                 >
                   {t("editor.methodBank.insert")}
                 </button>

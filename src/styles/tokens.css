@@ -17,14 +17,14 @@ body {
   --color-panel: #1e1e1e;
   --color-border: #3a3a3a;
   --color-muted: #a3a3a3;
-  --color-accent: #2d86a5;
-  --color-accent-hover: #267691;
+  --color-accent: #38aee6;
+  --color-accent-hover: #52c0f2;
   --color-hover: #2a2a2a;
 }
 
 :root {
   /* ========== Legacy tokens (kept for backwards compat) ========== */
-  --tp-accent: #2d86a5;
+  --tp-accent: #38aee6;
   --tp-app-bg: #121212;
   --tp-panel-bg: #1e1e1e;
   --tp-panel-elevated: #181818;
@@ -60,10 +60,10 @@ body {
   --tp-t-3:       #9a9a9a;  /* tertiary */
   --tp-t-4:       #8f8f8f;  /* quaternary (labels, captions) */
 
-  /* Accent (unchanged) + soft variants */
-  --tp-accent-hover:  #3497b8;
-  --tp-accent-soft:   rgba(45, 134, 165, 0.15);
-  --tp-accent-softer: rgba(45, 134, 165, 0.08);
+  /* Accent (Sky #38aee6 — doc/book/teacher suite) + soft variants */
+  --tp-accent-hover:  #52c0f2;
+  --tp-accent-soft:   rgba(56, 174, 230, 0.15);
+  --tp-accent-softer: rgba(56, 174, 230, 0.08);
 
   /* Semantic status colors */
   --tp-green: #22c55e;
@@ -190,20 +190,28 @@ button,
   user-select: none;
 }
 
-/* Visible focus ring for keyboard users, including buttons that
-   suppress the default outline for mouse/touch users. Form controls
-   with custom borders/underlines/wrappers manage their own focus state
-   so they don't get a second competing rectangular outline. */
+/* Clean border-only focus ring for keyboard users (no floating double box).
+   Borderless controls (links, checkboxes, radios, ranges, summary) keep a
+   compact outline for accessibility. */
 button:not(.tp-meta-input):focus-visible,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.tp-meta-input):focus-visible,
+select:not(.tp-meta-input):focus-visible,
+textarea:focus-visible {
+  outline: none !important;
+  border-color: var(--tp-accent);
+}
+
 [role="button"]:focus-visible,
 summary:focus-visible,
 a:focus-visible,
-input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]):focus-visible,
-input:not(.tp-input):not(.tp-meta-input):not(.tp-topic-input):not(.outline-none):not([class*="focus:"]):focus-visible,
-select:not(.tp-input):not(.tp-meta-input):not(.outline-none):not([class*="focus:"]):focus-visible,
-textarea:not(.tp-input):not(.outline-none):not([class*="focus:"]):focus-visible {
+input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]):focus-visible {
   outline: 2px solid var(--tp-accent) !important;
   outline-offset: 2px;
+}
+
+.tp-btn-primary:focus-visible {
+  border-color: transparent;
+  filter: brightness(1.08);
 }
 
 /* ProseMirror owns its caret; a ring around the whole page would look wrong. */

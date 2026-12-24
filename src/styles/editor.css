@@ -498,7 +498,7 @@ html[data-tp-lesson-paper="light"] .ProseMirror blockquote,
 }
 
 .ProseMirror ul[data-type="taskList"] > li > label input[type="checkbox"] {
-  accent-color: #2d86a5;
+  accent-color: #38aee6;
   width: 13px;
   height: 13px;
   cursor: pointer;

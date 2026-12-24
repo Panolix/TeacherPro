@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import {
+  ArrowRight,
   Brain,
   MessageSquare,
-  Send,
   Sparkles,
   Square,
   Trash2,
@@ -114,7 +114,7 @@ export function AiChatPanel({
               >
                 {modelId}
               </span>
-              <div className="flex items-center gap-0.5">
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={onOpenDraftGenerator}
@@ -129,7 +129,7 @@ export function AiChatPanel({
                   onClick={() => onClearMessages()}
                   title={t("editor.panels.clearChatHistory")}
                   aria-label={t("editor.panels.clearChatHistory")}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-red-400 disabled:text-[var(--tp-b-2)] disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-[var(--tp-b-2)]"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors text-[var(--tp-t-3)] hover:bg-[rgba(244,67,54,0.12)] hover:text-[#f87171] disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-[var(--tp-t-3)]"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -149,10 +149,10 @@ export function AiChatPanel({
                   }
                   className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
                     modelSupportsThinking && thinkingEnabled
-                      ? "text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)]"
+                      ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)] hover:brightness-110"
                       : modelSupportsThinking
                         ? "text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)]"
-                        : "text-[var(--tp-b-2)] cursor-not-allowed"
+                        : "text-[var(--tp-t-3)] opacity-40 cursor-not-allowed"
                   }`}
                   aria-disabled={!modelSupportsThinking}
                 >
@@ -222,7 +222,7 @@ export function AiChatPanel({
                 <div key={message.id} className="w-full">
                   {message.role === "user" ? (
                     <div className="flex justify-end">
-                      <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[var(--tp-accent)] px-3.5 py-2 text-[13px] leading-relaxed text-white whitespace-pre-wrap">
+                      <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[var(--tp-accent)] px-3.5 py-2 text-[13px] leading-relaxed text-[#06131c] font-medium whitespace-pre-wrap">
                         {message.text}
                       </div>
                     </div>
@@ -323,10 +323,10 @@ export function AiChatPanel({
                 <button
                   onClick={() => { void onSend(); }}
                   disabled={busy || !input.trim()}
-                  className="h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-lg bg-[var(--tp-accent)] text-white hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-md bg-[var(--tp-accent)] text-[#06131c] hover:brightness-[1.08] disabled:opacity-40 disabled:cursor-not-allowed"
                   title={busy ? t("editor.panels.aiIsResponding") : t("editor.panels.send")}
                 >
-                  <Send className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
               <p className="mt-1.5 text-center text-[11px] text-[var(--tp-t-3)]">{t("editor.panels.enterToSend")}</p>

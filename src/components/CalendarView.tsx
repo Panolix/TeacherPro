@@ -482,7 +482,7 @@ export function CalendarView() {
           pointerEvents: "none",
           zIndex: "9999",
           background: "var(--tp-bg-3, #2a2a2a)",
-          border: "2px solid var(--tp-accent, #2d86a5)",
+          border: "2px solid var(--tp-accent, #38aee6)",
           borderRadius: "8px",
           padding: "5px 10px",
           fontSize: "13px",
