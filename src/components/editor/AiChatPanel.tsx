@@ -323,7 +323,7 @@ export function AiChatPanel({
                 <button
                   onClick={() => { void onSend(); }}
                   disabled={busy || !input.trim()}
-                  className="h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-md bg-[var(--tp-accent)] text-[#06131c] hover:brightness-[1.08] disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-md bg-[var(--tp-accent)] text-[#06131c] hover:bg-[var(--tp-accent-hover)] disabled:opacity-40 disabled:cursor-not-allowed"
                   title={busy ? t("editor.panels.aiIsResponding") : t("editor.panels.send")}
                 >
                   <ArrowRight className="w-3.5 h-3.5" />

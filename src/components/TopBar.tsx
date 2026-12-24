@@ -299,7 +299,7 @@ function TopAct({
 }) {
   const showActionButtonLabels = useAppStore((s) => s.showActionButtonLabels);
   const toneClass = primary
-    ? "border border-transparent bg-[var(--tp-accent)] text-[#06131c] font-semibold hover:brightness-[1.08] focus-visible:brightness-[1.08] focus-visible:border-transparent"
+    ? "border border-transparent bg-[var(--tp-accent)] text-[#06131c] font-semibold hover:bg-[var(--tp-accent-hover)] focus-visible:bg-[var(--tp-accent-hover)] focus-visible:border-transparent"
     : active
       ? "border border-[var(--tp-accent)] bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
       : "border border-[var(--tp-b-1)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]";

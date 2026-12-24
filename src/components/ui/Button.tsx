@@ -11,7 +11,7 @@ const SIZE_CLASS: Record<ButtonSize, string> = {
 
 const VARIANT_CLASS: Record<ButtonVariant, string> = {
   primary:
-    "bg-[var(--tp-accent)] text-[#06131c] font-semibold hover:brightness-[1.08] focus-visible:brightness-[1.08] border border-transparent focus-visible:border-transparent",
+    "bg-[var(--tp-accent)] text-[#06131c] font-semibold hover:bg-[var(--tp-accent-hover)] focus-visible:bg-[var(--tp-accent-hover)] border border-transparent focus-visible:border-transparent",
   secondary:
     "bg-[var(--tp-bg-3)] text-[var(--tp-t-1)] border border-[var(--tp-b-2)] hover:bg-[var(--tp-bg-4)] hover:border-[var(--tp-b-3)]",
   ghost:

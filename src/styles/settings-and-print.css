@@ -326,8 +326,7 @@ button.tp-color-option:active {
 }
 
 .tp-btn-primary:hover {
-  background: var(--tp-accent);
-  filter: brightness(1.08);
+  background: var(--tp-accent-hover);
   color: #06131c;
 }
 

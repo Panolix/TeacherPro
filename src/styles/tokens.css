@@ -4,6 +4,8 @@
    existing lessons render and print exactly as before. */
 body {
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 #lesson-plan-export-content,
@@ -211,7 +213,7 @@ input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [typ
 
 .tp-btn-primary:focus-visible {
   border-color: transparent;
-  filter: brightness(1.08);
+  background: var(--tp-accent-hover);
 }
 
 /* ProseMirror owns its caret; a ring around the whole page would look wrong. */
