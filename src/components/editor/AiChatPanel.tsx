@@ -110,7 +110,7 @@ export function AiChatPanel({
               </span>
               <span
                 title={modelTitle ?? modelId}
-                className="inline-flex max-w-[140px] shrink items-center truncate rounded-full bg-[var(--tp-bg-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--tp-t-3)]"
+                className="inline-flex h-[22px] max-w-[140px] shrink items-center truncate rounded-[5px] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] px-[7px] text-[11.5px] font-medium text-[var(--tp-t-3)]"
               >
                 {modelId}
               </span>
@@ -165,7 +165,7 @@ export function AiChatPanel({
                   title={t("editor.panels.closeAiChat")}
                   aria-label={t("editor.panels.closeAiChat")}
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="h-[18px] w-[18px]" strokeWidth={2.15} />
                 </button>
               </div>
             </div>
@@ -244,7 +244,7 @@ export function AiChatPanel({
                             <span
                               key={`${c.source}-${c.page}-${i}`}
                               title={citationLabel(c, message.citations ?? visible)}
-                              className="inline-flex max-w-full items-center truncate rounded-full bg-[var(--tp-bg-2)] px-2 py-0.5 text-[11px] text-[var(--tp-t-3)]"
+                              className="inline-flex h-[22px] max-w-full items-center truncate rounded-[5px] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] px-[7px] text-[11.5px] font-medium text-[var(--tp-t-3)]"
                             >
                               {citationLabel(c, visible)}, {t("editor.chat.citationPage")} {c.page}
                             </span>
@@ -304,7 +304,7 @@ export function AiChatPanel({
 
             {/* Input bar */}
             <div className="shrink-0 border-t border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] px-3 py-3">
-              <div className="flex items-center gap-2 rounded-xl border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] px-3 py-2 focus-within:border-[var(--tp-accent)]">
+              <div className="flex items-center gap-2 rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] px-3 py-2 focus-within:border-[var(--tp-accent)]">
                 <textarea
                   value={input}
                   aria-label={t("editor.panels.messageAi")}

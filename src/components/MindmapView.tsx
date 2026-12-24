@@ -1272,7 +1272,7 @@ export function MindmapView() {
           </p>
           <button
             onClick={() => createNewMindmap()}
-            className="tp-accent-btn text-white px-6 py-2.5 rounded-lg shadow-sm transition-colors font-medium flex items-center gap-2 mx-auto"
+            className="tp-accent-btn px-6 h-8 rounded-[var(--tp-radius-control)] shadow-sm transition-colors text-[13px] font-semibold whitespace-nowrap flex items-center gap-2 mx-auto"
           >
             <Plus className="w-5 h-5" />
             {t("mindmap.createNewMindmap")}
@@ -1322,11 +1322,17 @@ export function MindmapView() {
       {/* Custom Node Edit Modal */}
       {editingNodeId && (
         <div className="absolute inset-0 z-50 bg-black/50 flex items-center justify-center">
-          <div className="bg-[#1e1e1e] border border-[#333] p-6 rounded-xl shadow-xl min-w-[300px]">
+          <div className="bg-[#1e1e1e] border border-[#333] p-6 rounded-[var(--tp-radius-modal)] shadow-xl min-w-[300px]">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-white font-semibold">{t("mindmap.editNode")}</h3>
-              <button onClick={() => setEditingNodeId(null)} className="text-gray-400 hover:text-white">
-                <X className="w-5 h-5" />
+              <button
+                type="button"
+                onClick={() => setEditingNodeId(null)}
+                aria-label={t("mindmap.cancel")}
+                title={t("mindmap.cancel")}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] transition-colors"
+              >
+                <X className="h-[18px] w-[18px]" strokeWidth={2.15} />
               </button>
             </div>
             <input
@@ -1338,10 +1344,10 @@ export function MindmapView() {
               autoFocus
             />
             <div className="flex justify-end gap-2">
-              <button onClick={() => setEditingNodeId(null)} className="px-4 py-2 text-sm text-gray-400 hover:text-white">
+              <button onClick={() => setEditingNodeId(null)} className="px-4 py-2 text-[13px] font-medium whitespace-nowrap text-gray-400 hover:text-white">
                 {t("mindmap.cancel")}
               </button>
-              <button onClick={saveEdit} className="tp-accent-btn px-4 py-2 text-sm text-white rounded-md">
+              <button onClick={saveEdit} className="tp-accent-btn px-4 py-2 text-[13px] font-semibold whitespace-nowrap rounded-md">
                 {t("mindmap.save")}
               </button>
             </div>

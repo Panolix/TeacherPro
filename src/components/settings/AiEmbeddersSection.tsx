@@ -51,7 +51,7 @@ export function AiEmbeddersSection({
           return (
             <div
               key={meta.id}
-              className="rounded-lg border px-3 py-2"
+              className="rounded-[var(--tp-radius-card)] border px-3 py-2"
               style={{
                 borderColor: selected ? "var(--tp-accent)" : "var(--tp-b-2)",
                 background: "var(--tp-bg-2)",

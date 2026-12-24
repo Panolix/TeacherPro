@@ -77,7 +77,7 @@ export function AiModelsSection({
           return (
             <div
               key={model.id}
-              className="flex items-center gap-3 rounded-lg border px-3 py-2"
+              className="flex items-center gap-3 rounded-[var(--tp-radius-card)] border px-3 py-2"
               style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}
             >
               <div className="min-w-0 flex-1">
@@ -87,14 +87,14 @@ export function AiModelsSection({
                   </span>
                   {model.recommendedForHardware && (
                     <span
-                      className="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium"
-                      style={{ background: "var(--tp-accent)", color: "#fff" }}
+                      className="shrink-0 inline-flex h-[22px] items-center rounded-[5px] px-[7px] text-[11.5px] font-medium"
+                      style={{ background: "var(--tp-accent)", color: "#06131c" }}
                     >
                       {t("settings.aiV3.recommendedForPc")}
                     </span>
                   )}
                   <span
-                    className="shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px]"
+                    className="shrink-0 inline-flex h-[22px] items-center gap-1 rounded-[5px] px-[7px] text-[11.5px] font-medium"
                     style={translationBadgeStyle(model.translationQuality)}
                   >
                     <Languages className="w-3 h-3" />
@@ -102,8 +102,8 @@ export function AiModelsSection({
                   </span>
                   {model.origin === "eu" && (
                     <span
-                      className="shrink-0 rounded-full px-1.5 py-0.5 text-[11px]"
-                      style={{ background: "var(--tp-accent)", color: "#fff" }}
+                      className="shrink-0 inline-flex h-[22px] items-center rounded-[5px] px-[7px] text-[11.5px] font-medium"
+                      style={{ background: "var(--tp-accent)", color: "#06131c" }}
                     >
                       EU
                     </span>

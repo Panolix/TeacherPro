@@ -28,7 +28,7 @@ function LessonMetaTag({
 }) {
   return (
     <span
-      className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-[4px] border px-1.5 py-[1px] text-[11px] font-semibold leading-[1.5] tracking-wide"
+      className="inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-[5px] border px-[7px] text-[11.5px] font-medium leading-none"
       style={{
         borderColor: "var(--tp-b-2)",
         background: "var(--tp-bg-4)",

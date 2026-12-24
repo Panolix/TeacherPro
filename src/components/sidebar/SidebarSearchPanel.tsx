@@ -58,8 +58,11 @@ export function SidebarSearchPanel({
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => onSearchQueryChange("")}
-              className="h-5 w-5 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
+              aria-label={t("common.clear")}
+              title={t("common.clear")}
+              className="h-6 w-6 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
             >
               <X className="w-3 h-3" />
             </button>

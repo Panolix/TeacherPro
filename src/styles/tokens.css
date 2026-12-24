@@ -13,6 +13,10 @@ body {
   font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 }
 
+.tp-mindmap button {
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
 @theme {
   --color-background: #121212;
   --color-foreground: #f8f8f8;
@@ -69,7 +73,7 @@ body {
 
   /* Semantic status colors */
   --tp-green: #22c55e;
-  --tp-red:   #ef4444;
+  --tp-red:   #f87171;
   --tp-amber: #f59e0b;
   --tp-purple:#8b5cf6;
 
@@ -126,7 +130,7 @@ body {
   /* Control heights: icon / compact / control / top bar */
   --tp-control-sm: 24px;
   --tp-control-md: 28px;
-  --tp-control-lg: 34px;
+  --tp-control-lg: 32px;
   --tp-control-xl: 48px;
 
   /* One z-index ladder. Drawers sit above content/sidebars, modals above drawers, dialogs/nested menus above modals. */
@@ -285,9 +289,10 @@ html[data-tp-theme="light"] {
 
 .tp-accent-btn {
   background-color: var(--tp-accent);
+  color: #06131c;
 }
 
 .tp-accent-btn:hover {
-  filter: brightness(1.08);
+  background-color: var(--tp-accent-hover);
 }
 

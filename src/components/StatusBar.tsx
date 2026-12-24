@@ -197,7 +197,7 @@ export function StatusBar() {
 
           {zoomMenuOpen && (
             <div
-              className="absolute bottom-full right-0 z-[var(--tp-z-popover)] mb-1.5 min-w-[150px] rounded-[var(--tp-radius-control)] py-1 shadow-lg"
+              className="absolute bottom-full right-0 z-[var(--tp-z-popover)] mb-1.5 min-w-[150px] rounded-[var(--tp-radius-card)] py-1 shadow-lg"
               style={{
                 background: "var(--tp-bg-2)",
                 border: "1px solid var(--tp-b-2)",

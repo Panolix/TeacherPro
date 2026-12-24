@@ -7,7 +7,7 @@ import { ask, open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import {
   Folder, Trash2, RefreshCw, AlertCircle, CheckCircle2,
   Loader2, Database, Plus, ChevronDown, ChevronRight, Upload, FolderPlus,
-  File, BookOpen, SlidersHorizontal,
+  File, BookOpen, SlidersHorizontal, X,
 } from "lucide-react";
 import { useAppStore, type SubjectDbInfo, type SubjectDbFile } from "../store";
 import { useShallow } from "zustand/react/shallow";
@@ -552,7 +552,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
 
       {/* Knowledge-base embedder status: downloads live in Settings → AI, never in import */}
       {embedderStatusKnown && !embedderReady && (
-        <div className="mb-3 px-3 py-2 rounded-lg border text-[12.5px] flex items-center gap-2 flex-wrap"
+        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] border text-[12.5px] flex items-center gap-2 flex-wrap"
           style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}>
           {selectedEmbedderActive && selectedEmbedderStatus ? (
             <div className="flex items-center gap-2 flex-1 min-w-[180px]">
@@ -614,7 +614,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       {hasOcrWarning && ocr && (
         <div
           role="status"
-          className="mb-3 px-3 py-2 rounded-lg border text-[12.5px] flex items-center gap-2 text-amber-300"
+          className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] border text-[12.5px] flex items-center gap-2 text-amber-300"
           style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}
         >
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -628,7 +628,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
 
       {/* Lore book import form */}
       {lorePreview && loreBookDir && !importing && (
-        <div className="mb-3 px-3 py-2.5 rounded-lg border space-y-2"
+        <div className="mb-3 px-3 py-2.5 rounded-[var(--tp-radius-card)] border space-y-2"
           style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}>
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -642,8 +642,14 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                 })}
               </div>
             </div>
-            <button onClick={cancelLoreForm} className="text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] text-[12px]">
-              ✕
+            <button
+              type="button"
+              onClick={cancelLoreForm}
+              aria-label={t("common.cancel")}
+              title={t("common.cancel")}
+              className="h-6 w-6 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+            >
+              <X className="h-3.5 w-3.5" strokeWidth={2} />
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -671,7 +677,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-[11px] text-[var(--tp-t-4)]">{t("subjectDb.loreNote")}</span>
             <button onClick={() => void handleImportLore()} disabled={!loreFormValid}
-              className="tp-action-btn px-2.5 py-1.5 rounded-md text-[12.5px] font-medium disabled:opacity-40 disabled:cursor-not-allowed">
+              className="tp-action-btn px-2.5 py-1.5 rounded-md text-[13px] font-medium whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
               {t("subjectDb.loreImportButton")}
             </button>
           </div>
@@ -680,21 +686,29 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
 
       {/* Inline add form for new subject */}
       {adding?.type === "subject" && (
-        <div className="mb-3 px-3 py-2 rounded-lg border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] flex items-center gap-2">
+        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] flex items-center gap-2">
           <Folder className="w-4 h-4 shrink-0 text-[var(--tp-accent)]" />
           <input type="text" value={inputValue} onChange={(e) => setInputValue(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") void confirmAdd(); if (e.key === "Escape") cancelAdding(); }}
             placeholder={t("subjectDb.newSubjectPlaceholder")}
             className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--tp-t-1)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
           <button onClick={confirmAdd} disabled={!inputValue.trim()}
-            className="tp-action-btn px-2 py-1 rounded text-[12.5px] font-medium disabled:opacity-40">{t("common.ok")}</button>
-          <button onClick={cancelAdding} className="text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] text-[12.5px]">✕</button>
+            className="tp-action-btn px-2 py-0.5 rounded-[6px] text-[12px] font-medium disabled:opacity-40">{t("common.ok")}</button>
+          <button
+            type="button"
+            onClick={cancelAdding}
+            aria-label={t("common.cancel")}
+            title={t("common.cancel")}
+            className="h-6 w-6 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={2} />
+          </button>
         </div>
       )}
 
       {/* Progress bar */}
       {importing !== null && (
-        <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--tp-bg-2)] text-[12.5px] space-y-1">
+        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] bg-[var(--tp-bg-2)] text-[12.5px] space-y-1">
           <div className="flex items-center gap-2">
             <Loader2 className="w-3 h-3 animate-spin text-[var(--tp-accent)]" />
             <span className="text-[var(--tp-t-3)]">
@@ -718,7 +732,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       {/* Result/Error */}
       {reviewed && <p role="status" className="mb-2 text-[12.5px] text-emerald-400">{t("subjectDb.reviewed", { name: reviewed })}</p>}
       {importResult && (
-        <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--tp-bg-2)] text-[12.5px]">
+        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] bg-[var(--tp-bg-2)] text-[12.5px]">
           {importResult.cancelled ? (
             <p className="text-amber-400 flex items-center gap-1.5">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -756,7 +770,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         </div>
       )}
       {error && (
-        <div className="mb-3 px-3 py-2 rounded-lg bg-red-900/30 text-[12.5px] text-red-400 flex items-center gap-1.5">
+        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] bg-red-900/30 text-[12.5px] text-red-400 flex items-center gap-1.5">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />{error}
         </div>
       )}
@@ -772,7 +786,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       {/* ── Tree ── */}
       <div className="space-y-2">
         {subjectDatabases.map((subject) => (
-          <div key={subject.subject} className="rounded-lg border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] overflow-hidden">
+          <div key={subject.subject} className="rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] overflow-hidden">
             {/* Subject row */}
             <div className="flex items-center justify-between px-3 py-2.5 bg-[var(--tp-bg-1)] gap-2">
               <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -836,9 +850,16 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                       placeholder={t("subjectDb.newGradePlaceholder")}
                       className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--tp-t-1)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
                     <button onClick={confirmAdd} disabled={!inputValue.trim()}
-                      className="tp-action-btn px-1.5 py-0.5 rounded text-[11px] font-medium disabled:opacity-40">{t("common.ok")}</button>
-                    <button onClick={cancelAdding}
-                      className="text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] text-[11px]">✕</button>
+                      className="tp-action-btn px-2 py-0.5 rounded-[6px] text-[12px] font-medium disabled:opacity-40">{t("common.ok")}</button>
+                    <button
+                      type="button"
+                      onClick={cancelAdding}
+                      aria-label={t("common.cancel")}
+                      title={t("common.cancel")}
+                      className="h-6 w-6 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={2} />
+                    </button>
                   </div>
                 )}
 
@@ -903,9 +924,16 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                                 placeholder={t("subjectDb.newTopicPlaceholder")}
                                 className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--tp-t-1)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
                               <button onClick={confirmAdd} disabled={!inputValue.trim()}
-                                className="tp-action-btn px-1.5 py-0.5 rounded text-[11px] font-medium disabled:opacity-40">{t("common.ok")}</button>
-                              <button onClick={cancelAdding}
-                                className="text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] text-[11px]">✕</button>
+                                className="tp-action-btn px-2 py-0.5 rounded-[6px] text-[12px] font-medium disabled:opacity-40">{t("common.ok")}</button>
+                              <button
+                                type="button"
+                                onClick={cancelAdding}
+                                aria-label={t("common.cancel")}
+                                title={t("common.cancel")}
+                                className="h-6 w-6 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                              >
+                                <X className="h-3.5 w-3.5" strokeWidth={2} />
+                              </button>
                             </div>
                           )}
 
@@ -938,7 +966,14 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                                       : t("subjectDb.notEmbedded")}
                                   </span>
                                   {topic.pending_pdfs > 0 && (
-                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-900/40 text-[11px] text-amber-300">
+                                    <span
+                                      className="inline-flex h-[22px] items-center gap-1.5 rounded-full border px-[9px] text-[11.5px] font-medium text-[#fbbf24]"
+                                      style={{
+                                        background: "rgba(251,191,36,0.10)",
+                                        borderColor: "rgba(251,191,36,0.30)",
+                                      }}
+                                    >
+                                      <span className="h-1.5 w-1.5 rounded-full bg-[#fbbf24]" aria-hidden="true" />
                                       {topic.pending_pdfs}
                                     </span>
                                   )}
@@ -996,9 +1031,13 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
           <span className="inline-flex items-center gap-2 min-w-0">
             {recheckPdfs && (
               <span
-                className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium text-amber-300"
-                style={{ background: "rgba(245,158,11,0.14)" }}
+                className="shrink-0 inline-flex h-[22px] items-center gap-1.5 rounded-full border px-[9px] text-[11.5px] font-medium text-[#fbbf24]"
+                style={{
+                  background: "rgba(251,191,36,0.10)",
+                  borderColor: "rgba(251,191,36,0.30)",
+                }}
               >
+                <span className="h-1.5 w-1.5 rounded-full bg-[#fbbf24]" aria-hidden="true" />
                 {t("subjectDb.recheckPdfsBadge")}
               </span>
             )}

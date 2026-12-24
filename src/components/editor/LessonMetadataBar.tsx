@@ -222,7 +222,7 @@ export function LessonMetadataBar({
                 </button>
 
                 {plannedCalendarOpen && (
-                  <div className="tp-menu-surface absolute top-full mt-2 right-0 z-[var(--tp-z-popover)] w-[252px] rounded-lg border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-3.5 shadow-2xl print:hidden lesson-export-calendar-popover">
+                  <div className="tp-menu-surface absolute top-full mt-2 right-0 z-[var(--tp-z-popover)] w-[252px] rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-3.5 shadow-2xl print:hidden lesson-export-calendar-popover">
                     <div className="mb-2.5 flex items-center justify-between">
                       <span
                         className="text-sm font-semibold tracking-[-0.01em]"
@@ -356,7 +356,7 @@ export function LessonMetadataBar({
                   <div
                     role="listbox"
                     aria-label={t("editor.meta.subject")}
-                    className="tp-menu-surface absolute top-full mt-2 left-1/2 -translate-x-1/2 z-[var(--tp-z-popover)] min-w-[180px] max-w-[240px] max-h-[240px] overflow-y-auto rounded-lg border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-1 shadow-2xl print:hidden text-left text-[var(--tp-t-1)]"
+                    className="tp-menu-surface absolute top-full mt-2 left-1/2 -translate-x-1/2 z-[var(--tp-z-popover)] min-w-[180px] max-w-[240px] max-h-[240px] overflow-y-auto rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-1 shadow-2xl print:hidden text-left text-[var(--tp-t-1)]"
                   >
                     <button
                       type="button"

@@ -98,10 +98,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               onClick={() => window.location.reload()}
               style={{
                 padding: "8px 16px",
-                borderRadius: "8px",
+                borderRadius: "6px",
                 border: "1px solid #4b5563",
                 background: "transparent",
                 color: "#e5e7eb",
+                fontWeight: 500,
                 fontSize: "13px",
                 cursor: "pointer",
               }}

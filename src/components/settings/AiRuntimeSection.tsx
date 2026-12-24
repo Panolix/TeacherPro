@@ -65,7 +65,7 @@ export function AiRuntimeSection({
         rerankerStatus?.downloaded ||
         isActiveDownloadState(rerankerStatus?.state)) && (
         <div
-          className="mt-2 flex items-center gap-3 rounded-lg border px-3 py-2"
+          className="mt-2 flex items-center gap-3 rounded-[var(--tp-radius-card)] border px-3 py-2"
           style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}
         >
           <div className="min-w-0 flex-1">

@@ -4,7 +4,7 @@
   max-width: 280px;
   background: var(--tp-bg-2);
   border: 1px solid var(--tp-b-2);
-  border-radius: var(--tp-radius-control);
+  border-radius: var(--tp-radius-card);
   padding: 4px;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.3);
   font-family: inherit;
@@ -16,7 +16,7 @@
   align-items: center;
   gap: 10px;
   padding: 9px 10px;
-  border-radius: 8px;
+  border-radius: var(--tp-radius-control);
   font-size: 13px;
   color: #b8b8b8;
   cursor: pointer;
@@ -35,12 +35,12 @@
 }
 
 .tp-cm-item.danger {
-  color: #ef4444;
+  color: #f87171;
 }
 
 .tp-cm-item.danger:hover {
-  background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
+  background: rgba(244, 67, 54, 0.14);
+  color: #f87171;
 }
 
 .tp-cm-item.disabled {

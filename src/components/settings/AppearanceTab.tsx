@@ -28,14 +28,14 @@ export function AppearanceTab({
         <div className="flex gap-2">
           <button
             onClick={() => setLanguage("en")}
-            className={`tp-action-btn px-3 py-1.5 rounded-md text-sm font-medium ${language === "en" ? "ring-2 ring-[var(--tp-accent)]" : ""}`}
+            className={`tp-action-btn px-3 py-1.5 rounded-md text-[13px] font-medium ${language === "en" ? "ring-2 ring-[var(--tp-accent)]" : ""}`}
             title={t("languages.en")}
           >
             {t("languages.en")}
           </button>
           <button
             onClick={() => setLanguage("de")}
-            className={`tp-action-btn px-3 py-1.5 rounded-md text-sm font-medium ${language === "de" ? "ring-2 ring-[var(--tp-accent)]" : ""}`}
+            className={`tp-action-btn px-3 py-1.5 rounded-md text-[13px] font-medium ${language === "de" ? "ring-2 ring-[var(--tp-accent)]" : ""}`}
             title={t("languages.de")}
           >
             {t("languages.de")}

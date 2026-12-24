@@ -87,7 +87,7 @@ export function SidebarRail({
         {trashTotalCount > 0 && (
           <span
             className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[11px] font-semibold flex items-center justify-center"
-            style={{ background: "var(--tp-accent)", color: "#fff" }}
+            style={{ background: "var(--tp-accent)", color: "#06131c" }}
           >
             {trashTotalCount}
           </span>

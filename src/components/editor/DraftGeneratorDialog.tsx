@@ -384,7 +384,7 @@ export function DraftGeneratorDialog({
         aria-modal="true"
         aria-label={t("editor.aiDraft.title")}
         tabIndex={-1}
-        className="w-[720px] max-w-[94vw] max-h-[92vh] overflow-y-auto rounded-xl border shadow-2xl p-6"
+        className="w-[720px] max-w-[94vw] max-h-[92vh] overflow-y-auto rounded-[var(--tp-radius-modal)] border shadow-2xl p-6"
         style={{ background: "var(--tp-bg-1)", borderColor: "var(--tp-b-2)", color: "var(--tp-t-1)" }}
       >
         <div className="mb-4 flex items-center gap-2">
@@ -393,10 +393,13 @@ export function DraftGeneratorDialog({
             {t("editor.aiDraft.title")}
           </span>
           <button
+            type="button"
             onClick={onClose}
+            title={t("common.close")}
+            aria-label={t("common.close")}
             className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
           >
-            <X className="w-4 h-4" />
+            <X className="h-[18px] w-[18px]" strokeWidth={2.15} />
           </button>
         </div>
 
@@ -472,26 +475,6 @@ export function DraftGeneratorDialog({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              className="tp-btn inline-flex items-center justify-center gap-2"
-              disabled={busy || !topic.trim()}
-              onClick={() => void generate()}
-            >
-              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-              {busy ? t("editor.aiDraft.generating") : result ? t("editor.aiDraft.regenerate") : t("editor.aiDraft.generate")}
-            </button>
-            {busy && (
-              <button
-                type="button"
-                className="tp-btn inline-flex items-center justify-center gap-2"
-                onClick={cancelGeneration}
-              >
-                {t("common.cancel")}
-              </button>
-            )}
-          </div>
-
           {error && (
             <div className="rounded-md px-3 py-2 text-[12.5px]" style={{ background: "var(--tp-bg-2)", border: "1px solid var(--tp-b-2)", color: "#f87171" }}>
               {error}
@@ -499,7 +482,7 @@ export function DraftGeneratorDialog({
           )}
 
           {result && (
-            <div className="rounded-lg border p-3" style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}>
+            <div className="rounded-[var(--tp-radius-card)] border p-3" style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}>
               <div className="text-[13px] font-semibold text-[var(--tp-t-1)]">{result.title}</div>
               {result.objectives.length > 0 && (
                 <ul className="mt-2 list-disc pl-5 text-[12.5px] text-[var(--tp-t-4)]">
@@ -533,10 +516,32 @@ export function DraftGeneratorDialog({
             </div>
           )}
 
+        </div>
+
+        <div
+          className="mt-4 flex items-center justify-end gap-2 border-t pt-3"
+          style={{ borderColor: "var(--tp-b-1)" }}
+        >
+          <button
+            type="button"
+            className="tp-btn"
+            onClick={busy ? cancelGeneration : onClose}
+          >
+            {t("common.cancel")}
+          </button>
+          <button
+            type="button"
+            className={`tp-btn inline-flex items-center justify-center gap-2 ${result ? "" : "tp-btn-primary"}`}
+            disabled={busy || !topic.trim()}
+            onClick={() => void generate()}
+          >
+            {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            {busy ? t("editor.aiDraft.generating") : result ? t("editor.aiDraft.regenerate") : t("editor.aiDraft.generate")}
+          </button>
           {result && (
             <button
-              className="tp-btn inline-flex items-center justify-center gap-2"
-              style={{ background: "var(--tp-accent)", color: "#fff" }}
+              type="button"
+              className="tp-btn tp-btn-primary inline-flex items-center justify-center gap-2"
               onClick={insert}
             >
               {t("editor.aiDraft.insert")}

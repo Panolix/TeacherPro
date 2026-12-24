@@ -45,7 +45,7 @@ export function SlashMethodMenu({
 
   return (
     <div
-      className="fixed z-[var(--tp-z-popover)] w-[320px] overflow-hidden rounded-lg border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] shadow-2xl print:hidden"
+      className="fixed z-[var(--tp-z-popover)] w-[320px] overflow-hidden rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] shadow-2xl print:hidden"
       style={{ left: slashMenu.x, top: slashMenu.y }}
     >
       <div className="border-b border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] px-3 py-2 text-[11px] text-[var(--tp-t-3)]">

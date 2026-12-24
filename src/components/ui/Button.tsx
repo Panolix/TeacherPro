@@ -5,8 +5,8 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "sm" | "md";
 
 const SIZE_CLASS: Record<ButtonSize, string> = {
-  sm: "h-[var(--tp-control-md)] px-2.5 text-[12px]",
-  md: "h-[var(--tp-control-lg)] px-3.5 text-[12px]",
+  sm: "h-[var(--tp-control-md)] px-2.5 text-[13px]",
+  md: "h-[var(--tp-control-lg)] px-3.5 text-[13px]",
 };
 
 const VARIANT_CLASS: Record<ButtonVariant, string> = {
@@ -56,7 +56,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={[
-        "inline-flex select-none items-center justify-center gap-1.5 rounded-[var(--tp-radius-control)] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--tp-radius-control)] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
         SIZE_CLASS[size],
         VARIANT_CLASS[variant],
         fullWidth ? "w-full" : "",

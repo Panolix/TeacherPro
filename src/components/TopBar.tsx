@@ -107,7 +107,7 @@ export function TopBar() {
           type="button"
           onClick={toggleWeeklyView}
           aria-pressed={calendarActive}
-          className={`tp-topbar-tab inline-flex h-[var(--tp-control-md)] items-center gap-1.5 px-2.5 rounded-md text-[12px] font-medium${
+          className={`tp-topbar-tab inline-flex h-[var(--tp-control-md)] items-center gap-1.5 whitespace-nowrap px-2.5 rounded-md text-[13px] font-medium${
             calendarActive ? " tp-topbar-tab--active" : ""
           }`}
           title={t('topbar.openWeeklyPlanner')}
@@ -312,7 +312,7 @@ function TopAct({
       title={title ?? label}
       aria-label={title ?? label}
       aria-pressed={active}
-      className={`inline-flex h-[var(--tp-control-md)] select-none items-center gap-1.5 rounded-[var(--tp-radius-control)] text-[12px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`inline-flex h-[var(--tp-control-md)] select-none items-center gap-1.5 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
         hasVisibleLabel ? "px-1.5 @min-[1000px]:px-2.5" : "px-1.5"
       } ${toneClass}`}
     >

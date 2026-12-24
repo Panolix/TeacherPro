@@ -225,8 +225,8 @@ export function Dialog({
             <IconButton
               label={closeLabel}
               onClick={onClose}
-              size="sm"
-              icon={<X className="h-4 w-4" />}
+              size="md"
+              icon={<X className="h-[18px] w-[18px]" strokeWidth={2.15} />}
             />
           </div>
         </div>

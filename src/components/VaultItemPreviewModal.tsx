@@ -161,7 +161,7 @@ export function VaultItemPreviewModal({
         <div className="p-6">
           {/* Metadata Card */}
           <div 
-            className="rounded-lg p-4 mb-6"
+            className="rounded-[var(--tp-radius-card)] p-4 mb-6"
             style={{ background: "var(--tp-bg-2)", border: "1px solid var(--tp-b-1)" }}
           >
             {lessonData.metadata?.topic && (
@@ -217,7 +217,7 @@ export function VaultItemPreviewModal({
 
           {/* Lesson Content */}
           <div 
-            className="rounded-lg p-6"
+            className="rounded-[var(--tp-radius-card)] p-6"
             style={{ background: "var(--tp-bg-2)", border: "1px solid var(--tp-b-1)" }}
           >
             <div 

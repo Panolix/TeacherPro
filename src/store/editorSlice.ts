@@ -724,7 +724,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
             id: "1",
             data: { label: "New Brainstorm" },
             position: { x: 250, y: 150 },
-            style: { background: "#2d86a5", color: "white", border: "none", borderRadius: "8px", padding: "10px 20px", fontWeight: "bold" },
+            style: { background: "#38aee6", color: "#06131c", border: "none", borderRadius: "8px", padding: "10px 20px", fontWeight: "bold" },
           },
         ],
         edges: [],

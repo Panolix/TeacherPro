@@ -1013,11 +1013,11 @@ export function SidebarMinimal() {
             <>
               {/* Action buttons */}
               <div className="shrink-0 px-3 pt-3 pb-2">
-                <div className="flex gap-1.5">
+                <div className="grid grid-cols-[75px_1fr_75px] gap-1.5">
                   <button
                     onClick={handleCreateLesson}
                     title={selectedFolder ? t('sidebar.tooltips.newLesson', { section: selectedFolder }) : t('sidebar.tooltips.newLessonRoot')}
-                    className="tp-action-btn flex-1 min-w-0 h-7 inline-flex items-center justify-center gap-1.5 rounded-md text-[12px] font-medium"
+                    className="tp-action-btn min-w-0 h-7 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium"
                   >
                     <FileText className="w-3.5 h-3.5 shrink-0" />
                     <span className="max-w-full truncate">{t('sidebar.actions.newLesson')}</span>
@@ -1025,7 +1025,7 @@ export function SidebarMinimal() {
                   <button
                     onClick={handleCreateMindmap}
                     title={selectedFolder ? t('sidebar.tooltips.newMindmap', { section: selectedFolder }) : t('sidebar.tooltips.newMindmapRoot')}
-                    className="tp-action-btn flex-1 min-w-0 h-7 inline-flex items-center justify-center gap-1.5 rounded-md text-[12px] font-medium"
+                    className="tp-action-btn min-w-0 h-7 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium"
                   >
                     <Network className="w-3.5 h-3.5 shrink-0" />
                     <span className="max-w-full truncate">{t('sidebar.actions.newMindmap')}</span>
@@ -1033,7 +1033,7 @@ export function SidebarMinimal() {
                   <button
                     onClick={handleCreateFolder}
                     title={selectedFolder ? t('sidebar.tooltips.newFolderIn', { section: selectedFolder }) : t('sidebar.tooltips.newFolderIn', { section: t('sidebar.sections.lessonPlans') })}
-                    className="tp-action-btn flex-1 min-w-0 h-7 inline-flex items-center justify-center gap-1.5 rounded-md text-[12px] font-medium"
+                    className="tp-action-btn min-w-0 h-7 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium"
                   >
                     <FolderPlus className="w-3.5 h-3.5 shrink-0" />
                     <span className="max-w-full truncate">{t('sidebar.actions.newFolder')}</span>

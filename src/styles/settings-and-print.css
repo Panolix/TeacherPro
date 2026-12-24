@@ -2,7 +2,7 @@
 .tp-settings-modal {
   background: #222222;
   border: 1px solid #2a2a2a;
-  border-radius: 12px;
+  border-radius: var(--tp-radius-modal);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
 }
 
@@ -30,7 +30,7 @@
   background: transparent;
   border: none;
   color: #888888;
-  border-radius: 8px;
+  border-radius: var(--tp-radius-control);
   cursor: pointer;
   transition: all 120ms;
 }
@@ -63,7 +63,7 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: var(--tp-radius-control);
   transition: all 120ms;
   text-align: left;
 }
@@ -257,7 +257,7 @@ button.tp-color-option:active {
   background: #252525;
   border: 1px solid #2a2a2a;
   color: #b8b8b8;
-  border-radius: 8px;
+  border-radius: var(--tp-radius-control);
   cursor: pointer;
   transition: all 120ms;
 }
@@ -304,9 +304,10 @@ button.tp-color-option:active {
   border: 1px solid #333333;
   color: #b8b8b8;
   font-family: inherit;
-  font-size: var(--tp-font-body-sm);
+  font-size: 13px;
   font-weight: 500;
   line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
   border-radius: var(--tp-radius-control);
   transition: all 140ms ease;
@@ -340,7 +341,7 @@ button.tp-color-option:active {
   width: 100%;
   text-align: left;
   padding: 9px 10px;
-  border-radius: 8px;
+  border-radius: var(--tp-radius-control);
   font-size: 13px;
   color: #b8b8b8;
   background: transparent;
@@ -360,13 +361,13 @@ button.tp-color-option:active {
 .tp-context-menu--legacy button.text-red-300,
 .tp-context-menu--legacy button.text-red-400,
 .tp-context-menu--legacy button.text-red-500 {
-  color: #ef4444;
+  color: #f87171;
 }
 .tp-context-menu--legacy button.text-red-300:hover:not(:disabled),
 .tp-context-menu--legacy button.text-red-400:hover:not(:disabled),
 .tp-context-menu--legacy button.text-red-500:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
+  background: rgba(244, 67, 54, 0.14);
+  color: #f87171;
 }
 
 /* Rich controls inside legacy context menus (mindmap colour / shape / line pickers).
@@ -403,7 +404,7 @@ button.tp-color-option:active {
   text-align: center;
   background: transparent;
   border: 1px solid #3e3e3e;
-  border-radius: 7px;
+  border-radius: var(--tp-radius-control);
 }
 .tp-context-menu--legacy button.tp-cm-icon-btn:hover:not(:disabled) {
   background: var(--tp-bg-4);
@@ -423,7 +424,7 @@ button.tp-color-option:active {
   text-align: center;
   background: transparent;
   border: 1px solid #3e3e3e;
-  border-radius: 7px;
+  border-radius: var(--tp-radius-control);
   font-size: 11.5px;
   line-height: 1.25;
   color: #d4d4d8;

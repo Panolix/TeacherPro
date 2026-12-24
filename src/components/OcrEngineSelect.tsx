@@ -187,7 +187,7 @@ export function OcrEngineSelect({
             role="listbox"
             aria-labelledby={labelId}
             className={[
-              "tp-menu-surface absolute right-0 z-[var(--tp-z-popover)] min-w-[256px] rounded-lg border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-1 shadow-2xl",
+              "tp-menu-surface absolute right-0 z-[var(--tp-z-popover)] min-w-[256px] rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-1 shadow-2xl",
               placement === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5",
             ].join(" ")}
           >

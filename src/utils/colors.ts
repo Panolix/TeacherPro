@@ -8,7 +8,7 @@ export interface AccentOption {
 }
 
 export const ACCENT_OPTIONS: AccentOption[] = [
-  { value: "blue", label: "Blue", labelKey: "settings.accentLabels.blue", color: "#2d86a5" },
+  { value: "blue", label: "Blue", labelKey: "settings.accentLabels.blue", color: "#38aee6" },
   { value: "emerald", label: "Emerald", labelKey: "settings.accentLabels.emerald", color: "#059669" },
   { value: "indigo", label: "Indigo", labelKey: "settings.accentLabels.indigo", color: "#3b82f6" },
   { value: "violet", label: "Violet", labelKey: "settings.accentLabels.violet", color: "#a855f7" },

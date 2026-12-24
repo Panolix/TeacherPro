@@ -72,11 +72,13 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
             <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--tp-accent)]" />
             <span className="flex-1 truncate text-sm font-semibold text-[var(--tp-t-1)]">{t("editor.panels.methodBank")}</span>
             <button
+              type="button"
               onClick={() => onClose()}
               className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
               title={t("editor.panels.closeMethodBank")}
+              aria-label={t("editor.panels.closeMethodBank")}
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-[18px] w-[18px]" strokeWidth={2.15} />
             </button>
           </div>
 
@@ -187,7 +189,7 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
                 <button
                   type="button"
                   onClick={() => onInsert(selectedItem)}
-                  className="mt-1 inline-flex h-8 w-full items-center justify-center rounded-[var(--tp-radius-control)] bg-[var(--tp-accent)] px-3 text-[12.5px] font-semibold text-[#06131c] hover:bg-[var(--tp-accent-hover)]"
+                  className="mt-1 inline-flex h-8 w-full items-center justify-center whitespace-nowrap rounded-[var(--tp-radius-control)] bg-[var(--tp-accent)] px-3 text-[13px] font-semibold text-[#06131c] hover:bg-[var(--tp-accent-hover)]"
                 >
                   {t("editor.methodBank.insert")}
                 </button>

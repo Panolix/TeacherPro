@@ -179,7 +179,7 @@ export function SettingsModal({ open, onClose }: Props) {
             className="tp-settings-close"
             aria-label={t("settings.close")}
           >
-            <X className="w-4 h-4" />
+            <X className="h-[18px] w-[18px]" strokeWidth={2.15} />
           </button>
         </div>
 

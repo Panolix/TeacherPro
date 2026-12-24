@@ -427,7 +427,7 @@ export const MenuBar = ({
           const left = rect ? rect.left - 92 : 0; // 84px width + 8px gap
           return (
             <div
-              className="py-1 rounded-lg shadow-2xl"
+              className="py-1 rounded-[var(--tp-radius-card)] shadow-2xl"
               style={{
                 position: "fixed",
                 top,
@@ -484,7 +484,7 @@ export const MenuBar = ({
           const left = rect ? rect.left - 180 : 0; // 172px width + 8px gap
           return (
             <div
-              className="py-1 rounded-lg shadow-2xl"
+              className="py-1 rounded-[var(--tp-radius-card)] shadow-2xl"
               style={{
                 position: "fixed",
                 top,
@@ -655,7 +655,7 @@ export const MenuBar = ({
       {palette && (
         <div
           id="tp-rail-color-palette"
-          className="fixed z-[var(--tp-z-dialog)] p-1.5 rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.38)]"
+          className="fixed z-[var(--tp-z-dialog)] p-1.5 rounded-[var(--tp-radius-card)] shadow-[0_8px_24px_rgba(0,0,0,0.38)]"
           style={{
             top: palette.top,
             left: palette.left,
@@ -879,7 +879,7 @@ export const MenuBar = ({
           const left = rect ? rect.left - 264 : 0; // 256px width + 8px gap
           return (
             <div
-              className="p-2 rounded-lg shadow-2xl flex flex-col gap-1.5"
+              className="p-2 rounded-[var(--tp-radius-card)] shadow-2xl flex flex-col gap-1.5"
               style={{
                 position: "fixed",
                 top,
@@ -906,7 +906,7 @@ export const MenuBar = ({
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={applyLink}
-                  className="tp-accent-btn text-white flex-1 h-7 rounded text-[12px] font-medium"
+                  className="tp-accent-btn flex-1 h-7 rounded-[6px] text-[13px] font-semibold whitespace-nowrap"
                 >
                   {t("editor.toolbar.linkApply")}
                 </button>

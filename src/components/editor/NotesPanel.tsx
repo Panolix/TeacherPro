@@ -66,7 +66,7 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
               title={t("editor.panels.closeNotes")}
               aria-label={t("editor.panels.closeNotes")}
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="h-[18px] w-[18px]" strokeWidth={2.15} />
             </button>
           </div>
 

@@ -47,7 +47,7 @@ export function CustomTableDialog({
         role="dialog"
         aria-modal="true"
         aria-label={t("editor.insertTableDialog.title")}
-        className="w-[320px] rounded-xl overflow-hidden shadow-2xl"
+        className="w-[320px] rounded-[var(--tp-radius-modal)] overflow-hidden shadow-2xl"
         style={{ background: "var(--tp-bg-1)", border: "1px solid var(--tp-b-2)" }}
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -151,15 +151,14 @@ export function CustomTableDialog({
         >
           <button
             onClick={() => onChange(null)}
-            className="h-7 px-3 rounded-md text-[12px] font-medium transition-colors hover:brightness-125"
+            className="h-7 px-3 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors hover:brightness-125"
             style={{ background: "var(--tp-bg-3)", color: "var(--tp-t-2)", border: "1px solid var(--tp-b-2)" }}
           >
             {t("common.cancel")}
           </button>
           <button
             onClick={onConfirm}
-            className="h-7 px-4 rounded-md text-[12px] font-medium text-white transition-colors hover:brightness-110"
-            style={{ background: "var(--tp-accent)" }}
+            className="h-7 px-4 rounded-md text-[13px] font-semibold whitespace-nowrap text-[#06131c] bg-[var(--tp-accent)] hover:bg-[var(--tp-accent-hover)] transition-colors"
           >
             {t("editor.insertTableDialog.title")}
           </button>

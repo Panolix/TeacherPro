@@ -205,7 +205,7 @@ export const MATERIAL_NODE_STYLE = {
 
 export const NODE_COLOR_PRESETS: NodeColorPreset[] = [
   { id: "slate", label: "Slate", style: buildNodeColorStyle("#2d2d2d") },
-  { id: "blue", label: "Blue", style: buildNodeColorStyle("#2d86a5") },
+  { id: "blue", label: "Blue", style: { background: "#38aee6", color: "#06131c", border: "1px solid #2b9ad0" } },
   { id: "emerald", label: "Emerald", style: buildNodeColorStyle("#059669") },
   { id: "amber", label: "Amber", style: buildNodeColorStyle("#d97706") },
   { id: "rose", label: "Rose", style: buildNodeColorStyle("#e11d48") },

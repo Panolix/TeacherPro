@@ -49,7 +49,7 @@ export function MiniCalendar() {
   return (
     <div className="tp-mini-calendar px-2 pb-3">
       <div
-        className="rounded-lg p-4"
+        className="rounded-[var(--tp-radius-card)] p-4"
         style={{
           background: "var(--tp-bg-2)",
           border: "1px solid var(--tp-b-1)",
@@ -137,7 +137,7 @@ export function MiniCalendar() {
         {vaultPath && (
           <button
             onClick={handleCreateLessonForDate}
-            className="tp-mini-cal-create mt-3 w-full h-7 inline-flex items-center justify-center gap-1.5 rounded-md text-[12px] font-medium"
+            className="tp-mini-cal-create mt-3 w-full h-7 inline-flex items-center justify-center gap-1.5 rounded-md text-[13px] font-medium whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             {t("calendar.createLesson", { date: format(selectedDate, "MMM d", { locale: dateLocale }) })}
