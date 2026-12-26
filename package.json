@@ -59,7 +59,7 @@
     "@tiptap/starter-kit": "^3.35.3",
     "@xyflow/react": "^13.1.0",
     "date-fns": "^4.1.0",
-    "html-to-image": "^2.2.4",
+    "html-to-image": "^2.3.17",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.95.0",
     "react": "^19.1.0",
