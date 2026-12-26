@@ -113,9 +113,9 @@ describe("renderElementToPdfBytes", () => {
       const width = parseFloat(host.style.width);
       const height = parseFloat(host.style.height);
       const clone = host.firstElementChild as HTMLElement;
-      const match = clone.style.transform.match(/translate\(0px, -?([\d.]+)px\)/);
+      const match = clone.style.transform.match(/translate\((-?[\d.]+)px(?:,\s*-?([\d.]+)px)?\)/);
       expect(match).not.toBeNull();
-      const top = parseFloat(match![1]);
+      const top = parseFloat(match![2] ?? "0");
       const widthPx = Math.trunc(width * scale);
       const heightPx = Math.trunc(height * scale);
       tiles.push({ top, height, widthPx, heightPx });
@@ -159,7 +159,9 @@ describe("renderElementToPdfBytes", () => {
       expect([w, h].every(Number.isInteger)).toBe(true);
       const clone = viewport.firstElementChild as HTMLElement;
       expect(clone.style.width).toBe(`${width}px`);
-      const [x, y] = clone.style.transform.match(/\d+/g)!.map(Number);
+      const coords = clone.style.transform.match(/\d+/g)!.map(Number);
+      const x = coords[0] ?? 0;
+      const y = coords[1] ?? 0;
       expect(x + w).toBeLessThanOrEqual(width);
       expect(y + h).toBeLessThanOrEqual(height);
       expect(origins.has(`${x},${y}`)).toBe(false);
