@@ -105,10 +105,11 @@ impl Default for RerankerJobState {
 }
 
 static RERANK_DOWNLOAD_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(15))
-        .timeout_read(Duration::from_secs(120))
+    ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_per_read(Some(Duration::from_secs(120)))
         .build()
+        .into()
 });
 
 static RERANK_JOB: LazyLock<Mutex<RerankerJobState>> =

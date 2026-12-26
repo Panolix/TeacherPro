@@ -38,20 +38,22 @@ fn safe_mtp_draft_max(model: &ModelEntry) -> u32 {
 }
 
 static WARMUP_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
-    ureq::AgentBuilder::new()
-        .redirects(0)
-        .timeout_connect(Duration::from_secs(5))
-        .timeout_read(Duration::from_secs(30))
-        .timeout(Duration::from_secs(35))
+    ureq::Agent::config_builder()
+        .max_redirects(0)
+        .timeout_connect(Some(Duration::from_secs(5)))
+        .timeout_per_read(Some(Duration::from_secs(30)))
+        .timeout_global(Some(Duration::from_secs(35)))
         .build()
+        .into()
 });
 
 static HEALTH_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
-    ureq::AgentBuilder::new()
-        .redirects(0)
-        .timeout_connect(Duration::from_secs(2))
-        .timeout(Duration::from_secs(2))
+    ureq::Agent::config_builder()
+        .max_redirects(0)
+        .timeout_connect(Some(Duration::from_secs(2)))
+        .timeout_global(Some(Duration::from_secs(2)))
         .build()
+        .into()
 });
 
 pub struct EngineState {
@@ -511,10 +513,10 @@ fn warmup_model(port: u16, api_key: &str, model_id: &str) {
         "stream": false,
     });
     let _ = WARMUP_AGENT
-        .post(&format!("http://127.0.0.1:{port}/v1/chat/completions"))
-        .set("Authorization", &format!("Bearer {api_key}"))
-        .set("Content-Type", "application/json")
-        .send_string(&body.to_string());
+        .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
+        .header("Authorization", format!("Bearer {api_key}"))
+        .header("Content-Type", "application/json")
+        .send(body.to_string());
 }
 
 /// Whether a background poller/warmup thread still owns the live engine.
@@ -574,7 +576,7 @@ fn poll_until_ready(app: AppHandle, model_id: &str, generation: u64, run_warmup:
         let url = format!("http://127.0.0.1:{port}/health");
         let result = HEALTH_AGENT
             .get(&url)
-            .set("Authorization", &format!("Bearer {key}"))
+            .header("Authorization", format!("Bearer {key}"))
             .call();
 
         match result {
@@ -616,7 +618,7 @@ fn poll_until_ready(app: AppHandle, model_id: &str, generation: u64, run_warmup:
                 }
                 return;
             }
-            Err(ureq::Error::Status(code, _)) => {
+            Err(ureq::Error::StatusCode(code)) => {
                 if code == 503 {
                     with_app_state(&app, |e| {
                         if owns_engine(e, model_id, generation) {

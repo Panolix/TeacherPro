@@ -94,16 +94,16 @@ pub(crate) fn download_part_with_resume(
             0
         };
 
-        let request = agent.get(url).set("User-Agent", "teacherpro-fetch");
+        let request = agent.get(url).header("User-Agent", "teacherpro-fetch");
         let request = if existing > 0 {
-            request.set("Range", &format!("bytes={existing}-"))
+            request.header("Range", format!("bytes={existing}-"))
         } else {
             request
         };
 
         let response = match request.call() {
             Ok(response) => response,
-            Err(ureq::Error::Status(416, _)) if existing > 0 => {
+            Err(ureq::Error::StatusCode(416)) if existing > 0 => {
                 // Server rejected `bytes={existing}-`; either the part file is already
                 // complete or it overshot size_hint / failed verification.
                 if size_hint > 0 && existing > size_hint {
@@ -129,14 +129,14 @@ pub(crate) fn download_part_with_resume(
                 }
                 return Ok(PartDownloadOutcome::Downloaded);
             }
-            Err(ureq::Error::Status(code, _)) => {
+            Err(ureq::Error::StatusCode(code)) => {
                 if (code == 408 || code == 429 || code >= 500) && attempt < MAX_ATTEMPTS {
                     std::thread::sleep(Duration::from_millis(400 * u64::from(attempt.min(4))));
                     continue;
                 }
                 return Err(format!("Unexpected HTTP status: {code}"));
             }
-            Err(ureq::Error::Transport(e)) => {
+            Err(e) => {
                 if attempt < MAX_ATTEMPTS {
                     std::thread::sleep(Duration::from_millis(400 * u64::from(attempt.min(4))));
                     continue;
@@ -147,19 +147,24 @@ pub(crate) fn download_part_with_resume(
             }
         };
 
-        let resumed = response.status() == 206;
-        if response.status() == 200 {
+        let status = response.status().as_u16();
+        let resumed = status == 206;
+        if status == 200 {
             let _ = std::fs::remove_file(part);
         } else if !resumed {
-            return Err(format!("Unexpected HTTP status: {}", response.status()));
+            return Err(format!("Unexpected HTTP status: {status}"));
         }
 
         let total = response
-            .header("content-range")
+            .headers()
+            .get("content-range")
+            .and_then(|v| v.to_str().ok())
             .and_then(parse_total_from_range)
             .or_else(|| {
                 response
-                    .header("content-length")
+                    .headers()
+                    .get("content-length")
+                    .and_then(|v| v.to_str().ok())
                     .and_then(|l| l.parse::<u64>().ok())
                     .map(|len| {
                         if resumed {
@@ -182,7 +187,7 @@ pub(crate) fn download_part_with_resume(
         let mut received = if resumed { existing } else { 0 };
         on_progress(received, total);
 
-        let mut reader = response.into_reader();
+        let mut reader = response.into_body().into_reader();
         let mut buffer = vec![0u8; CHUNK_SIZE];
         let mut read_error: Option<std::io::Error> = None;
         loop {

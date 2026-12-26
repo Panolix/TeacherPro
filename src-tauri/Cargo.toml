@@ -31,7 +31,7 @@ tauri-plugin-dialog = "2.9.0"
 tauri-plugin-fs = "2.8.0"
 tauri-plugin-os = "2.4.0"
 tauri-plugin-store = "2.5.1"
-ureq = { version = "2", features = ["json"] }
+ureq = { version = "3", features = ["json"] }
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
 tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
 pdf_oxide = { version = "0.3.78", default-features = false }

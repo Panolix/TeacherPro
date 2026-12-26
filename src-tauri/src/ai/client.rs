@@ -1,5 +1,5 @@
 //! OpenAI-compatible client for the llama-server sidecar: streaming chat relay,
-//! one-shot generation, reasoning_content routing, ureq v2 timeout semantics, cancellation.
+//! one-shot generation, reasoning_content routing, ureq v3 timeout semantics, cancellation.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
@@ -17,21 +17,23 @@ use super::stream::{Cancellation, StreamReader};
 const FLUSH_INTERVAL_MS: u128 = 50;
 
 static TOKENIZE_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
-    ureq::AgentBuilder::new()
-        .redirects(0)
-        .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(30))
-        .timeout(Duration::from_secs(60))
+    ureq::Agent::config_builder()
+        .max_redirects(0)
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_per_read(Some(Duration::from_secs(30)))
+        .timeout_global(Some(Duration::from_secs(60)))
         .build()
+        .into()
 });
 
 static BENCHMARK_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
-    ureq::AgentBuilder::new()
-        .redirects(0)
-        .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(180))
-        .timeout(Duration::from_secs(300))
+    ureq::Agent::config_builder()
+        .max_redirects(0)
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_per_read(Some(Duration::from_secs(180)))
+        .timeout_global(Some(Duration::from_secs(300)))
         .build()
+        .into()
 });
 
 static STRUCTURED_CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
@@ -758,12 +760,13 @@ fn count_tokens_sync(
         let body = serde_json::json!({ "content": text, "add_special": false });
         let response = TOKENIZE_AGENT
             .post(&url)
-            .set("Authorization", &format!("Bearer {key}"))
-            .set("Content-Type", "application/json")
-            .send_string(&body.to_string())
+            .header("Authorization", format!("Bearer {key}"))
+            .header("Content-Type", "application/json")
+            .send(body.to_string())
             .map_err(|e| format!("Tokenize request failed: {e}"))?;
         let parsed: serde_json::Value = response
-            .into_json()
+            .into_body()
+            .read_json()
             .map_err(|e| format!("Invalid tokenize response: {e}"))?;
         let n = parsed["tokens"]
             .as_array()
@@ -828,13 +831,13 @@ fn benchmark_sync(
 
     let start = Instant::now();
     let response = BENCHMARK_AGENT
-        .post(&format!("http://127.0.0.1:{port}/v1/chat/completions"))
-        .set("Authorization", &format!("Bearer {key}"))
-        .set("Content-Type", "application/json")
-        .send_string(&body)
+        .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
+        .header("Authorization", format!("Bearer {key}"))
+        .header("Content-Type", "application/json")
+        .send(body)
         .map_err(|e| format!("Benchmark request failed: {e}"))?;
 
-    let mut reader = std::io::BufReader::new(response.into_reader());
+    let mut reader = std::io::BufReader::new(response.into_body().into_reader());
     let mut first_token: Option<Duration> = None;
     let mut usage: Option<Usage> = None;
     let mut completed = false;
