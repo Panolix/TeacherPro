@@ -49,7 +49,7 @@ jobs:
           if [ -f "docs/releases/v${VERSION}.md" ]; then
             NOTES_FILE="docs/releases/v${VERSION}.md"
           else
-            NOTES_FILE="release-notes/RELEASE_NOTES_v${VERSION}.md"
+            NOTES_FILE="docs/releases/archive/RELEASE_NOTES_v${VERSION}.md"
           fi
           DELIM="RELEASE_BODY_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_${RANDOM}"
 

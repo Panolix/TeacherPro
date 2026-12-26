@@ -6,7 +6,7 @@ import globals from "globals";
 // Strict lint configuration enforced with --max-warnings=0 in package.json and CI.
 export default [
   {
-    ignores: ["dist", "node_modules", "src-tauri", "mockups", "release-notes", "docs"],
+    ignores: ["dist", "node_modules", "src-tauri", "mockups", "docs"],
   },
   {
     files: ["src/**/*.{ts,tsx}"],
