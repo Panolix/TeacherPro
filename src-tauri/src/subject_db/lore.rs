@@ -30,6 +30,8 @@ pub struct LoreBookPreview {
     pub grades: Vec<String>,
     pub page_count: Option<u64>,
     pub unit_count: usize,
+    #[serde(default)]
+    pub review_page_count: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -221,6 +223,26 @@ pub fn preview_book(book_dir: &Path) -> Result<LoreBookPreview, String> {
     Ok(build_preview(book_dir, book, unit_count))
 }
 
+fn read_sidecar_review_count(book_dir: &Path) -> usize {
+    let path = book_dir.join("scanner-sidecar.json");
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return 0;
+    };
+    let Ok(value) = serde_json::from_str::<Value>(&raw) else {
+        return 0;
+    };
+    value
+        .get("pages")
+        .and_then(Value::as_array)
+        .map(|pages| {
+            pages
+                .iter()
+                .filter(|p| p.get("needs_review").and_then(Value::as_bool) == Some(true))
+                .count()
+        })
+        .unwrap_or(0)
+}
+
 fn build_preview(book_dir: &Path, book: BookJson, unit_count: usize) -> LoreBookPreview {
     let folder_slug = book_dir
         .file_name()
@@ -245,6 +267,7 @@ fn build_preview(book_dir: &Path, book: BookJson, unit_count: usize) -> LoreBook
         grades: book.grades,
         page_count: book.page_count,
         unit_count,
+        review_page_count: read_sidecar_review_count(book_dir),
     }
 }
 
@@ -325,6 +348,15 @@ mod tests {
         assert_eq!(preview.page_count, Some(12));
         // book.json counts.chunks takes precedence for the preview.
         assert_eq!(preview.unit_count, 3);
+        assert_eq!(preview.review_page_count, 0);
+
+        std::fs::write(
+            dir.path().join("scanner-sidecar.json"),
+            r#"{"schema_version":1,"pages":[{"pdf_page":1,"needs_review":true},{"pdf_page":2,"needs_review":false},{"pdf_page":3,"needs_review":true}]}"#,
+        )
+        .unwrap();
+        let preview_with_sidecar = preview_book(dir.path()).unwrap();
+        assert_eq!(preview_with_sidecar.review_page_count, 2);
     }
 
     #[test]
