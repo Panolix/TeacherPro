@@ -352,6 +352,20 @@ fn is_pipe_verb(word: &str) -> bool {
     )
 }
 
+fn is_pipe_contraction(tail: &str) -> bool {
+    let Some(rest) = tail.strip_prefix('\'').or_else(|| tail.strip_prefix('’')) else {
+        return false;
+    };
+    ["m", "ve", "ll", "d"].iter().any(|suffix| {
+        rest.strip_prefix(suffix).is_some_and(|after| {
+            after
+                .chars()
+                .next()
+                .is_none_or(|c| !c.is_alphanumeric() && c != '_')
+        })
+    })
+}
+
 fn fix_ocr_pipe_pronoun(line: &str) -> String {
     if !line.contains('|') {
         return line.to_string();
@@ -381,7 +395,7 @@ fn fix_ocr_pipe_pronoun(line: &str) -> String {
                 .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’'))
                 .next()
                 .unwrap_or("");
-            if prev_ok && has_ws && is_pipe_verb(word) {
+            if prev_ok && (is_pipe_contraction(tail) || (has_ws && is_pipe_verb(word))) {
                 out.push('I');
                 idx = next_idx;
                 continue;
@@ -663,6 +677,11 @@ mod tests {
             clean_page_text("Sydney is great and | love it."),
             "Sydney is great and I love it."
         );
+        assert_eq!(clean_page_text("|'m ready."), "I'm ready.");
+        assert_eq!(clean_page_text("Now |'ve seen it."), "Now I've seen it.");
+        assert_eq!(clean_page_text("Yes, |\u{2019}ll go."), "Yes, I\u{2019}ll go.");
+        assert_eq!(clean_page_text("|'d prefer tea."), "I'd prefer tea.");
+        assert_eq!(clean_page_text("a|'m |'more Hund | dog"), "a|'m |'more Hund | dog");
         let table = "| | have | a note |";
         assert_eq!(clean_page_text(table), table);
         let ipa = "breakfast ['brekfast] Frühstück | have breakfast frühstücken";

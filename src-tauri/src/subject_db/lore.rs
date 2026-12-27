@@ -72,6 +72,11 @@ fn value_to_string(value: Option<&Value>) -> Option<String> {
     }
 }
 
+/// Strip a UTF-8 byte-order mark written by some Windows editors.
+fn strip_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
 fn parse_book_json(book_dir: &Path) -> Result<BookJson, String> {
     let path = book_dir.join("book.json");
     let metadata = std::fs::metadata(&path)
@@ -80,7 +85,7 @@ fn parse_book_json(book_dir: &Path) -> Result<BookJson, String> {
         return Err("Lore book.json is too large.".to_string());
     }
     let raw = std::fs::read_to_string(&path).map_err(|e| format!("Failed to read book.json: {e}"))?;
-    let value: Value = serde_json::from_str(&raw).map_err(|e| format!("Invalid book.json: {e}"))?;
+    let value: Value = serde_json::from_str(strip_bom(&raw)).map_err(|e| format!("Invalid book.json: {e}"))?;
     let obj = value
         .as_object()
         .ok_or_else(|| "Invalid book.json: expected a JSON object.".to_string())?;
@@ -140,7 +145,7 @@ fn count_non_empty_lines(path: &Path) -> Result<usize, String> {
         return Err("Lore units file is too large (limit 128 MB).".to_string());
     }
     let raw = std::fs::read_to_string(path).map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
-    Ok(raw.lines().filter(|line| !line.trim().is_empty()).count())
+    Ok(strip_bom(&raw).lines().filter(|line| !line.trim().is_empty()).count())
 }
 
 /// Parse the first positive integer in `pages`, `printed_pages`, or similar
@@ -179,7 +184,7 @@ fn load_units_file(path: &Path) -> Result<Vec<LoreUnit>, String> {
     }
     let raw = std::fs::read_to_string(path).map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
     let mut units = Vec::new();
-    for (line_no, line) in raw.lines().enumerate() {
+    for (line_no, line) in strip_bom(&raw).lines().enumerate() {
         let line = line.trim();
         if line.is_empty() {
             continue;
@@ -228,7 +233,7 @@ fn read_sidecar_review_count(book_dir: &Path) -> usize {
     let Ok(raw) = std::fs::read_to_string(path) else {
         return 0;
     };
-    let Ok(value) = serde_json::from_str::<Value>(&raw) else {
+    let Ok(value) = serde_json::from_str::<Value>(strip_bom(&raw)) else {
         return 0;
     };
     value
@@ -400,5 +405,31 @@ mod tests {
         assert_eq!(preview.title, "T");
         let book = read_book(dir.path()).unwrap();
         assert_eq!(book.units[0].page, 4);
+    }
+
+    #[test]
+    fn strips_utf8_bom_across_lore_files() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("book.json"), "\u{feff}{\"title\":\"BOM Book\"}").unwrap();
+        std::fs::write(
+            dir.path().join("units.jsonl"),
+            "\u{feff}{\"text\":\"Text nach BOM.\",\"pages\":\"2\"}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("scanner-sidecar.json"),
+            "\u{feff}{\"schema_version\":1,\"pages\":[{\"pdf_page\":1,\"needs_review\":true}]}",
+        )
+        .unwrap();
+
+        let preview = preview_book(dir.path()).unwrap();
+        assert_eq!(preview.title, "BOM Book");
+        assert_eq!(preview.unit_count, 1);
+        assert_eq!(preview.review_page_count, 1);
+
+        let book = read_book(dir.path()).unwrap();
+        assert_eq!(book.units.len(), 1);
+        assert_eq!(book.units[0].text, "Text nach BOM.");
+        assert_eq!(book.units[0].page, 2);
     }
 }
