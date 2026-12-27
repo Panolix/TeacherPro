@@ -59,7 +59,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
         aria-busy={busy || undefined}
         title={showTooltip ? label : undefined}
         className={[
-          "inline-flex shrink-0 select-none items-center justify-center rounded-[var(--tp-radius-control)] transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+          "inline-flex shrink-0 select-none items-center justify-center rounded-[var(--tp-radius-control)] disabled:cursor-not-allowed disabled:opacity-40",
           SIZE_CLASS[size],
           TONE_CLASS[tone],
           className,

@@ -11,7 +11,7 @@ const SIZE_CLASS: Record<ButtonSize, string> = {
 
 const VARIANT_CLASS: Record<ButtonVariant, string> = {
   primary:
-    "bg-[var(--tp-accent)] text-[#06131c] font-semibold hover:bg-[var(--tp-accent-hover)] focus-visible:bg-[var(--tp-accent-hover)] border border-transparent focus-visible:border-transparent",
+    "bg-[var(--tp-accent)] text-[#06131c] font-semibold hover:bg-[var(--tp-accent-hover)] focus-visible:shadow-[0_0_0_2px_var(--tp-bg-app),0_0_0_4px_var(--tp-accent)] border border-transparent focus-visible:border-transparent",
   secondary:
     "bg-[var(--tp-bg-3)] text-[var(--tp-t-1)] border border-[var(--tp-b-2)] hover:bg-[var(--tp-bg-4)] hover:border-[var(--tp-b-3)]",
   ghost:
@@ -56,7 +56,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={[
-        "inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--tp-radius-control)] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--tp-radius-control)] font-medium disabled:cursor-not-allowed disabled:opacity-50",
         SIZE_CLASS[size],
         VARIANT_CLASS[variant],
         fullWidth ? "w-full" : "",

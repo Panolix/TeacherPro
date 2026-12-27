@@ -159,7 +159,7 @@ export function Dialog({
         .join(" ")}
     >
       <div
-        className="absolute inset-0 bg-black/55 backdrop-blur-[2px]"
+        className="tp-modal-backdrop absolute inset-0 bg-black/55 backdrop-blur-[2px]"
         onMouseDown={onClose}
         aria-hidden="true"
       />

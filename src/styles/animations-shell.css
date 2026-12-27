@@ -1,70 +1,69 @@
-/* ====== v3 Fluid Animations & Transparency ====== */
+/* ====== Calm Studio & Silk Press Motion (Unified Suite) ====== */
 
-/* Unified button interaction: subtle lift on hover, soft press.
-   Uses :where() so intentional one-off transforms (e.g. colour swatches)
-   still win without needing !important. */
 :root {
-  --tp-lift: -0.25px;
-  --tp-press: 0.98;
+  --tp-press: 0.982;
+  --tp-press-dim: 0.93;
 }
 
-/* Keep the app easing on inputs/links too */
 button, a, input, select, textarea {
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-timing-function: var(--tp-ease);
 }
 
+/* Silk Press: calm 200ms hover fade, 110ms gentle press scale + dim (no color flip, no subpixel lift jitter) */
 button:not(:disabled) {
   transition:
-    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 150ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1),
-    filter 150ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-button:where(:hover):not(:disabled) {
-  transform: translateY(var(--tp-lift));
+    background-color 200ms var(--tp-ease),
+    color 200ms var(--tp-ease),
+    border-color 200ms var(--tp-ease),
+    box-shadow 200ms var(--tp-ease),
+    filter 140ms var(--tp-ease),
+    transform 180ms var(--tp-ease);
 }
 
 button:where(:active):not(:disabled) {
-  transform: translateY(0) scale(var(--tp-press));
+  transform: scale(var(--tp-press));
+  filter: brightness(var(--tp-press-dim));
+  transition-duration: 110ms;
 }
 
-/* Smooth hover micro-interactions for buttons */
 .tp-rail-btn,
 .tp-chrome-btn,
 .tp-rail-btn-active {
-  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    background-color 200ms var(--tp-ease),
+    color 200ms var(--tp-ease),
+    border-color 200ms var(--tp-ease),
+    transform 180ms var(--tp-ease),
+    filter 140ms var(--tp-ease);
 }
 
-/* View tab pill animation */
 [role="tablist"] button {
-  transition: all 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    background-color 200ms var(--tp-ease),
+    color 200ms var(--tp-ease),
+    border-color 200ms var(--tp-ease);
 }
 
-/* Side panel overlay — smooth slide+fade */
+/* Calm Studio overlay & panel animations */
 .tp-side-panel-overlay {
-  animation: tp-fade-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tp-fade-in 180ms var(--tp-ease) both;
 }
 @keyframes tp-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
-/* Modal backdrop smooth entry */
 .tp-modal-backdrop {
-  animation: tp-fade-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tp-fade-in 180ms var(--tp-ease) both;
 }
 
-/* Modal card scale-in */
 .tp-modal-card {
-  animation: tp-scale-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tp-scale-in 210ms var(--tp-ease) both;
 }
 @keyframes tp-scale-in {
   from {
     opacity: 0;
-    transform: scale(0.95) translateY(4px);
+    transform: scale(0.975) translateY(3px);
   }
   to {
     opacity: 1;
@@ -72,21 +71,24 @@ button:where(:active):not(:disabled) {
   }
 }
 
-/* Context menu pop-in */
 .tp-context-menu {
-  animation: tp-context-pop 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tp-context-pop 160ms var(--tp-ease) both;
+  transform-origin: top left;
 }
 @keyframes tp-context-pop {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* Accent buttons (primary) — brighten on hover, unified motion */
 .tp-accent-btn {
-  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    background-color 200ms var(--tp-ease),
+    color 200ms var(--tp-ease),
+    transform 180ms var(--tp-ease),
+    filter 140ms var(--tp-ease),
+    box-shadow 200ms var(--tp-ease);
 }
 
-/* Sidebar action buttons (Lesson / Mindmap / Folder) */
 .tp-action-btn {
   background: var(--tp-bg-2);
   border: 1px solid var(--tp-b-1);
@@ -98,38 +100,49 @@ button:where(:active):not(:disabled) {
   color: var(--tp-t-1);
 }
 
-/* Mini calendar — create-lesson button (rail-style hover/press) */
 .tp-mini-cal-create {
   background: var(--tp-bg-3);
   border: 1px solid var(--tp-b-2);
   color: var(--tp-t-2);
   cursor: pointer;
-  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    background-color 200ms var(--tp-ease),
+    color 200ms var(--tp-ease),
+    border-color 200ms var(--tp-ease),
+    transform 180ms var(--tp-ease),
+    filter 140ms var(--tp-ease);
 }
 .tp-mini-cal-create:hover {
   background: var(--tp-bg-4);
   color: var(--tp-t-1);
 }
 
-/* Mini calendar — month navigation chevrons */
 .tp-mini-cal-nav {
   color: var(--tp-t-3);
   background: transparent;
   border: none;
   cursor: pointer;
-  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    background-color 200ms var(--tp-ease),
+    color 200ms var(--tp-ease),
+    transform 180ms var(--tp-ease);
 }
 .tp-mini-cal-nav:hover {
   background: var(--tp-bg-4);
   color: var(--tp-t-1);
 }
 
-/* Top bar buttons — same hover/press language as the sidebar rail */
 .tp-chrome-btn,
 .tp-topact,
 .tp-topbar-tab {
   cursor: pointer;
-  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    background-color 200ms var(--tp-ease),
+    color 200ms var(--tp-ease),
+    border-color 200ms var(--tp-ease),
+    transform 180ms var(--tp-ease),
+    filter 140ms var(--tp-ease),
+    box-shadow 200ms var(--tp-ease);
 }
 
 .tp-chrome-btn {
@@ -155,10 +168,11 @@ button:where(:active):not(:disabled) {
 .tp-topact--accent:hover:not(:disabled) {
   background: var(--tp-accent);
   border-color: var(--tp-accent);
-  color: #fff;
+  color: #06131c;
 }
 .tp-topact--accent:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: var(--tp-accent-hover);
+  border-color: var(--tp-accent-hover);
 }
 .tp-topact:disabled {
   cursor: not-allowed;
@@ -179,9 +193,8 @@ button:where(:active):not(:disabled) {
   color: var(--tp-t-1);
 }
 
-/* Sidebar items smooth highlight */
 .tp-sidebar-item {
-  transition: all 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 200ms var(--tp-ease), color 200ms var(--tp-ease);
 }
 
 /* ===== Shared tree row (explorer, search, recents, materials, trash) =====

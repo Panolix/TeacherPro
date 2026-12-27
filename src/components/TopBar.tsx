@@ -299,7 +299,7 @@ function TopAct({
 }) {
   const showActionButtonLabels = useAppStore((s) => s.showActionButtonLabels);
   const toneClass = primary
-    ? "border border-transparent bg-[var(--tp-accent)] text-[#06131c] font-semibold hover:bg-[var(--tp-accent-hover)] focus-visible:bg-[var(--tp-accent-hover)] focus-visible:border-transparent"
+    ? "border border-transparent bg-[var(--tp-accent)] text-[#06131c] font-semibold hover:bg-[var(--tp-accent-hover)] focus-visible:shadow-[0_0_0_2px_var(--tp-bg-1),0_0_0_4px_var(--tp-accent)] focus-visible:border-transparent"
     : active
       ? "border border-[var(--tp-accent)] bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
       : "border border-[var(--tp-b-1)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]";
@@ -312,7 +312,7 @@ function TopAct({
       title={title ?? label}
       aria-label={title ?? label}
       aria-pressed={active}
-      className={`inline-flex h-[var(--tp-control-md)] select-none items-center gap-1.5 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`inline-flex h-[var(--tp-control-md)] select-none items-center gap-1.5 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
         hasVisibleLabel ? "px-1.5 @min-[1000px]:px-2.5" : "px-1.5"
       } ${toneClass}`}
     >
