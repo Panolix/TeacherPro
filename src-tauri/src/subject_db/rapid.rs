@@ -130,6 +130,7 @@ fn accel_lock() -> &'static std::sync::Mutex<()> {
     &LOCK
 }
 
+#[cfg(any(target_os = "macos", windows))]
 fn acceleration_enabled() -> bool {
     std::env::var("TEACHERPRO_OCR_ACCELERATION").as_deref() == Ok("1")
 }
