@@ -4,6 +4,8 @@ use std::sync::OnceLock;
 
 #[path = "pdf_layout.rs"]
 mod layout;
+#[path = "glare.rs"]
+mod glare;
 #[path = "rapid.rs"]
 mod rapid;
 #[path = "render.rs"]

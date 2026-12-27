@@ -34,22 +34,58 @@ pub fn chunk_pages(pages: &[PageText], meta: &FolderMeta, source_file: &str) -> 
     chunks
 }
 
-// Expand typographic glyphs for embedding and FTS without guessing whether
-// visible hyphens are part of a name (Baden-Württemberg) or a line wrap.
+// Expand typographic glyphs and strip control/PUA junk for embedding and FTS
+// without guessing whether visible hyphens are part of a name
+// (Baden-Württemberg) or a line wrap.
 pub(super) fn normalize_glyphs(text: &str) -> std::borrow::Cow<'_, str> {
-    if !text.contains(['\u{ad}', 'ﬀ', 'ﬁ', 'ﬂ', 'ﬃ', 'ﬄ', '\u{200b}']) {
+    let needs = text.chars().any(|ch| {
+        matches!(
+            ch,
+            '\u{00}'..='\u{08}'
+                | '\u{0b}'
+                | '\u{0e}'..='\u{1f}'
+                | '\u{ad}'
+                | '\u{200b}'
+                | '\u{2010}'
+                | '\u{2011}'
+                | '\u{2212}'
+                | '\u{e000}'..='\u{f8ff}'
+                | 'ﬀ'
+                | 'ﬁ'
+                | 'ﬂ'
+                | 'ﬃ'
+                | 'ﬄ'
+                | 'ﬅ'
+                | 'ﬆ'
+        )
+    });
+    if !needs {
         return text.into();
     }
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
         match ch {
-            'ﬀ' => out.push_str("ff"), 'ﬁ' => out.push_str("fi"), 'ﬂ' => out.push_str("fl"),
-            'ﬃ' => out.push_str("ffi"), 'ﬄ' => out.push_str("ffl"),
+            'ﬀ' => out.push_str("ff"),
+            'ﬁ' => out.push_str("fi"),
+            'ﬂ' => out.push_str("fl"),
+            'ﬃ' => out.push_str("ffi"),
+            'ﬄ' => out.push_str("ffl"),
+            'ﬅ' | 'ﬆ' => out.push_str("st"),
+            '\u{2010}' | '\u{2011}' | '\u{2212}' => out.push('-'),
             '\u{200b}' => (),
+            '\u{00}'..='\u{08}' | '\u{0b}' | '\u{0e}'..='\u{1f}' | '\u{e000}'..='\u{f8ff}' => {
+                if !out.ends_with([' ', '\n', '\t']) && !out.is_empty() {
+                    out.push(' ');
+                }
+            }
             '\u{ad}' => {
-                if chars.peek() == Some(&'\r') { chars.next(); }
-                if chars.peek() == Some(&'\n') { chars.next(); }
+                if chars.peek() == Some(&'\r') {
+                    chars.next();
+                }
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
             }
             _ => out.push(ch),
         }
@@ -57,11 +93,354 @@ pub(super) fn normalize_glyphs(text: &str) -> std::borrow::Cow<'_, str> {
     out.into()
 }
 
+fn is_spelled_page_number_footer(line: &str) -> bool {
+    let trimmed = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    if trimmed.is_empty() || trimmed.len() > 64 {
+        return false;
+    }
+    let mut parts = trimmed.splitn(2, ' ');
+    let Some(num) = parts.next() else {
+        return false;
+    };
+    let Some(words) = parts.next() else {
+        return false;
+    };
+    if num.is_empty() || num.len() > 4 || !num.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let lower = words.to_ascii_lowercase();
+    let has_number_word = ["hundred", "ty", "teen", "hundert", "zig"]
+        .iter()
+        .any(|w| lower.contains(w));
+    if !has_number_word {
+        return false;
+    }
+    lower.split([' ', '-']).all(|tok| {
+        matches!(
+            tok,
+            "and"
+                | "und"
+                | "zero"
+                | "one"
+                | "two"
+                | "three"
+                | "four"
+                | "five"
+                | "six"
+                | "seven"
+                | "eight"
+                | "nine"
+                | "ten"
+                | "eleven"
+                | "twelve"
+                | "thirteen"
+                | "fourteen"
+                | "fifteen"
+                | "sixteen"
+                | "seventeen"
+                | "eighteen"
+                | "nineteen"
+                | "twenty"
+                | "thirty"
+                | "forty"
+                | "fifty"
+                | "sixty"
+                | "seventy"
+                | "eighty"
+                | "ninety"
+                | "hundred"
+                | "ein"
+                | "eins"
+                | "zwei"
+                | "drei"
+                | "vier"
+                | "fünf"
+                | "sechs"
+                | "sieben"
+                | "acht"
+                | "neun"
+                | "zehn"
+                | "elf"
+                | "zwölf"
+                | "zwanzig"
+                | "dreißig"
+                | "vierzig"
+                | "fünfzig"
+                | "sechzig"
+                | "siebzig"
+                | "achtzig"
+                | "neunzig"
+                | "hundert"
+        ) || tok.ends_with("hundert")
+            || tok.ends_with("zig")
+            || tok.ends_with("ßig")
+    })
+}
+
+fn fix_ordinal_date_spacing(line: &str) -> String {
+    if !line.contains('.') {
+        return line.to_string();
+    }
+    const MONTHS: [&str; 13] = [
+        "Januar",
+        "Februar",
+        "März",
+        "Maerz",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ];
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(dot) = rest.find('.') {
+        let before = &rest[..dot];
+        let after = &rest[dot + 1..];
+        let digits_len = before
+            .bytes()
+            .rev()
+            .take_while(|b| b.is_ascii_digit())
+            .count();
+        let is_day = (1..=2).contains(&digits_len)
+            && (before.len() == digits_len
+                || !before.as_bytes()[before.len() - digits_len - 1].is_ascii_alphanumeric());
+        let is_month = MONTHS.iter().any(|m| {
+            after.strip_prefix(m).is_some_and(|tail| {
+                tail.chars()
+                    .next()
+                    .is_none_or(|c| !c.is_alphanumeric())
+            })
+        });
+        out.push_str(before);
+        out.push('.');
+        if is_day && is_month {
+            out.push(' ');
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn has_ipa_bracket(line: &str) -> bool {
+    let mut rest = line;
+    while let Some(open) = rest.find('[') {
+        let after = &rest[open + 1..];
+        if let Some(close) = after.find(']') {
+            let len = after[..close].chars().count();
+            if (2..=40).contains(&len) {
+                return true;
+            }
+            rest = &after[close + 1..];
+        } else {
+            break;
+        }
+    }
+    false
+}
+
+fn is_pipe_verb(word: &str) -> bool {
+    matches!(
+        word,
+        "am" | "was"
+            | "were"
+            | "have"
+            | "had"
+            | "will"
+            | "would"
+            | "can"
+            | "could"
+            | "shall"
+            | "should"
+            | "shouldn't"
+            | "shouldn’t"
+            | "couldn't"
+            | "couldn’t"
+            | "wouldn't"
+            | "wouldn’t"
+            | "won't"
+            | "won’t"
+            | "can't"
+            | "can’t"
+            | "don't"
+            | "don’t"
+            | "didn't"
+            | "didn’t"
+            | "haven't"
+            | "haven’t"
+            | "do"
+            | "did"
+            | "know"
+            | "knew"
+            | "think"
+            | "thought"
+            | "want"
+            | "wanted"
+            | "wonder"
+            | "wondered"
+            | "ask"
+            | "asked"
+            | "like"
+            | "liked"
+            | "love"
+            | "loved"
+            | "enjoy"
+            | "hate"
+            | "need"
+            | "needed"
+            | "feel"
+            | "felt"
+            | "hope"
+            | "hoped"
+            | "mean"
+            | "meant"
+            | "believe"
+            | "wish"
+            | "guess"
+            | "suppose"
+            | "remember"
+            | "used"
+            | "got"
+            | "went"
+            | "saw"
+            | "made"
+            | "said"
+            | "told"
+            | "arrived"
+            | "study"
+            | "studied"
+            | "speak"
+            | "spoke"
+            | "live"
+            | "lived"
+            | "read"
+            | "write"
+            | "wrote"
+            | "learn"
+            | "learned"
+            | "play"
+            | "played"
+            | "work"
+            | "worked"
+            | "watch"
+            | "watched"
+            | "use"
+            | "listen"
+            | "start"
+            | "finish"
+            | "try"
+            | "help"
+            | "meet"
+            | "see"
+            | "hear"
+            | "call"
+            | "talk"
+            | "visit"
+            | "just"
+            | "really"
+            | "always"
+            | "never"
+            | "also"
+            | "still"
+            | "often"
+            | "only"
+    )
+}
+
+fn fix_ocr_pipe_pronoun(line: &str) -> String {
+    if !line.contains('|') {
+        return line.to_string();
+    }
+    let stripped = line.trim_start();
+    if (stripped.starts_with("| ") && line.matches('|').count() >= 2 && stripped.trim_end().ends_with('|'))
+        || has_ipa_bracket(line)
+    {
+        return line.to_string();
+    }
+    let bytes = line.as_bytes();
+    let mut out = String::with_capacity(line.len());
+    let mut idx = 0;
+    while idx < bytes.len() {
+        let ch = line[idx..].chars().next().unwrap();
+        let next_idx = idx + ch.len_utf8();
+        if ch == '|' {
+            let prev_ok = idx == 0
+                || line[..idx]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| c.is_whitespace() || matches!(c, '(' | '"' | '\'' | '“' | '‘'));
+            let tail = &line[next_idx..];
+            let after_ws = tail.trim_start_matches([' ', '\t']);
+            let has_ws = after_ws.len() < tail.len();
+            let word = after_ws
+                .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’'))
+                .next()
+                .unwrap_or("");
+            if prev_ok && has_ws && is_pipe_verb(word) {
+                out.push('I');
+                idx = next_idx;
+                continue;
+            }
+        }
+        out.push(ch);
+        idx = next_idx;
+    }
+    out
+}
+
+fn collapse_repeated_table_cells(line: &str) -> String {
+    let delimiter = if line.contains('\t') {
+        '\t'
+    } else if line.matches('|').count() >= 2 {
+        '|'
+    } else {
+        return line.to_string();
+    };
+    let mut prev_norm: Option<String> = None;
+    let mut changed = false;
+    let cells: Vec<String> = line
+        .split(delimiter)
+        .map(|cell| {
+            let norm = cell.split_whitespace().collect::<Vec<_>>().join(" ");
+            if norm.chars().count() >= 16 && prev_norm.as_deref() == Some(norm.as_str()) {
+                changed = true;
+                String::new()
+            } else {
+                prev_norm = Some(norm);
+                cell.to_string()
+            }
+        })
+        .collect();
+    if !changed {
+        return line.to_string();
+    }
+    cells.join(if delimiter == '\t' { "\t" } else { "|" })
+}
+
+fn clean_page_text(text: &str) -> String {
+    let normalized = normalize_glyphs(text);
+    normalized
+        .lines()
+        .filter(|line| !is_spelled_page_number_footer(line))
+        .map(|line| {
+            let line = fix_ordinal_date_spacing(line);
+            let line = fix_ocr_pipe_pronoun(&line);
+            collapse_repeated_table_cells(&line)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 // Large, consistently delimited tables need the column names in every
 // retrieval result. Leave short tables and ordinary prose on the old path.
 fn split_page(text: &str) -> Vec<String> {
-    let normalized = normalize_glyphs(text);
-    let text = normalized.as_ref();
+    let cleaned = clean_page_text(text);
+    let text = cleaned.as_str();
     if !text.contains(['\t', '|']) || text.chars().count() <= CHUNK_SIZE {
         return split_text(text);
     }
@@ -273,8 +652,30 @@ mod tests {
     #[test]
     fn repairs_discretionary_hyphens_and_ligatures_only() {
         assert_eq!(normalize_glyphs("Über\u{ad}\nprüfung oﬃce Pﬂanze Baden-Württemberg"), "Überprüfung office Pflanze Baden-Württemberg");
+        assert_eq!(normalize_glyphs("ﬁrst ﬂow ﬆop 1\u{2011}2 \u{07}\u{e101}ok"), "first flow stop 1-2 ok");
         let ordinary = "Staats- und Regierungschefs in Baden-Württemberg.".repeat(80);
         assert_eq!(split_page(&ordinary), split_text(&ordinary));
+    }
+
+    #[test]
+    fn cleans_pipe_pronouns_dates_footers_and_duplicate_table_cells() {
+        assert_eq!(
+            clean_page_text("Sydney is great and | love it."),
+            "Sydney is great and I love it."
+        );
+        let table = "| | have | a note |";
+        assert_eq!(clean_page_text(table), table);
+        let ipa = "breakfast ['brekfast] Frühstück | have breakfast frühstücken";
+        assert_eq!(clean_page_text(ipa), ipa);
+        assert_eq!(clean_page_text("Am 17.Juli 1945"), "Am 17. Juli 1945");
+        assert_eq!(
+            clean_page_text("122 one hundred and twenty-two\nReal body paragraph."),
+            "Real body paragraph."
+        );
+        assert_eq!(
+            clean_page_text("Alpha\tLong repeated merged cell text\tLong repeated merged cell text\tBeta"),
+            "Alpha\tLong repeated merged cell text\t\tBeta"
+        );
     }
 
     #[test]

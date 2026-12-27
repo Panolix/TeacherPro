@@ -35,6 +35,105 @@ pub(super) fn available() -> bool {
     directory().is_some()
 }
 
+fn cpu_threads() -> usize {
+    let logical = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let physical = physical_cpu_cores();
+    physical.unwrap_or(logical).clamp(1, logical).min(4)
+}
+
+#[cfg(target_os = "macos")]
+fn physical_cpu_cores() -> Option<usize> {
+    let out = std::process::Command::new("sysctl")
+        .args(["-n", "hw.perflevel0.physicalcpu"])
+        .output()
+        .ok()?;
+    String::from_utf8(out.stdout).ok()?.trim().parse().ok()
+}
+
+#[cfg(windows)]
+fn physical_cpu_cores() -> Option<usize> {
+    use windows_sys::Win32::System::SystemInformation::{
+        GetLogicalProcessorInformationEx, RelationProcessorCore,
+        SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
+    };
+    let mut len: u32 = 0;
+    // First call discovers required buffer size.
+    unsafe {
+        GetLogicalProcessorInformationEx(RelationProcessorCore, std::ptr::null_mut(), &mut len);
+    }
+    if len == 0 {
+        return None;
+    }
+    let mut buf = vec![0u8; len as usize];
+    let ok = unsafe {
+        GetLogicalProcessorInformationEx(
+            RelationProcessorCore,
+            buf.as_mut_ptr().cast::<SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(),
+            &mut len,
+        )
+    };
+    if ok == 0 {
+        return None;
+    }
+    let mut offset = 0usize;
+    let mut cores = 0usize;
+    while offset + 8 <= len as usize {
+        let rel = i32::from_ne_bytes(buf[offset..offset + 4].try_into().ok()?);
+        let size = u32::from_ne_bytes(buf[offset + 4..offset + 8].try_into().ok()?) as usize;
+        if size < 8 {
+            return None;
+        }
+        if rel == RelationProcessorCore {
+            cores += 1;
+        }
+        offset += size;
+    }
+    (offset == len as usize && cores > 0).then_some(cores)
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn physical_cpu_cores() -> Option<usize> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn coreml_cache_dir() -> PathBuf {
+    std::env::temp_dir().join("teacherpro-coreml-cache")
+}
+
+/// Remove half-written ML Program packages left by an interrupted CoreML compile.
+#[cfg(target_os = "macos")]
+fn prune_incomplete_coreml_cache(cache: &Path) {
+    let Ok(groups) = std::fs::read_dir(cache) else {
+        return;
+    };
+    for group in groups.flatten() {
+        let Ok(entries) = std::fs::read_dir(group.path()) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if !name.to_string_lossy().ends_with("_mlprogram") {
+                continue;
+            }
+            let model_dir = entry.path().join("model");
+            if model_dir.is_dir() && !model_dir.join("Manifest.json").is_file() {
+                let _ = std::fs::remove_dir_all(&model_dir);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn accel_lock() -> &'static std::sync::Mutex<()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    &LOCK
+}
+
+fn acceleration_enabled() -> bool {
+    std::env::var("TEACHERPRO_OCR_ACCELERATION").as_deref() == Ok("1")
+}
+
 fn session(dir: &Path, model: Model) -> Result<Session, String> {
     let bytes = std::fs::read(dir.join(&model.file)).map_err(|e| e.to_string())?;
     let digest = Sha256::digest(&bytes);
@@ -46,7 +145,7 @@ fn session(dir: &Path, model: Model) -> Result<Session, String> {
     {
         return Err(format!("OCR model checksum mismatch: {}", model.file));
     }
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let threads = cpu_threads();
     let mut builder = Session::builder(&crate::ai::onnx_environment()?)
         .map_err(|e| e.to_string())?
         .with_intra_threads(threads)
@@ -56,11 +155,18 @@ fn session(dir: &Path, model: Model) -> Result<Session, String> {
     // Opt-in only. Dynamic OCR shapes can make hardware compilation slower
     // than CPU execution. Never change the embedder's provider settings.
     #[cfg(any(target_os = "macos", windows))]
-    if std::env::var("TEACHERPRO_OCR_ACCELERATION").as_deref() == Ok("1") {
+    if acceleration_enabled() {
         #[cfg(target_os = "macos")]
-        let provider = ort::ep::CoreML::default()
-            .with_model_format(ort::ep::coreml::ModelFormat::MLProgram)
-            .build();
+        let provider = {
+            let cache = coreml_cache_dir();
+            let _ = std::fs::create_dir_all(&cache);
+            prune_incomplete_coreml_cache(&cache);
+            ort::ep::CoreML::default()
+                .with_model_format(ort::ep::coreml::ModelFormat::MLProgram)
+                .with_compute_units(ort::ep::coreml::ComputeUnits::CPUAndGPU)
+                .with_model_cache_dir(cache.to_string_lossy())
+                .build()
+        };
         #[cfg(windows)]
         let provider = ort::ep::DirectML::default().build();
         if let Err(e) = provider.register(&mut builder) {
@@ -115,9 +221,41 @@ impl Engine {
         image: &RgbImage,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Reading, String> {
+        self.read_inner(image, true, cancelled)
+    }
+
+    #[cfg(test)]
+    pub(super) fn read_raw(
+        &mut self,
+        image: &RgbImage,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Reading, String> {
+        self.read_inner(image, false, cancelled)
+    }
+
+    fn read_inner(
+        &mut self,
+        image: &RgbImage,
+        apply_glare: bool,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Reading, String> {
         if cancelled() {
             return Err("cancelled".into());
         }
+        // Conservative physical de-veiling: exact no-op on clean digital PDFs
+        // and flatbed scans; only copies when specular glare is detected.
+        let deveiled = apply_glare
+            .then(|| super::glare::deveil_if_needed(image))
+            .flatten();
+        if let Some(ref res) = deveiled {
+            if res.has_clipped {
+                eprintln!(
+                    "PP-OCRv6: clipped glare detected ({}); retake page if text is missing",
+                    res.mode
+                );
+            }
+        }
+        let image = deveiled.as_ref().map_or(image, |g| &g.image);
         let mut boxes = self.detect(image)?;
         let tilt = page_tilt(&boxes);
         boxes.sort_by_key(|b| b.rec_width());
@@ -149,6 +287,8 @@ impl Engine {
             }
             let input = Tensor::from_array(([batch.len(), 3, 48, width], input))
                 .map_err(|e| e.to_string())?;
+            #[cfg(windows)]
+            let _dml_guard = acceleration_enabled().then(|| accel_lock().lock().ok());
             let outputs = self
                 .recognizer
                 .run(ort::inputs![input])
@@ -167,7 +307,7 @@ impl Engine {
             for (b, logits) in batch.iter().zip(data.chunks_exact(stride)) {
                 let (text, confidence) = decode(logits, &self.alphabet);
                 region_scores += confidence;
-                if confidence < 50.0 || text.is_empty() {
+                if confidence < 50.0 || text.is_empty() || is_ocr_garbage_region(&text, confidence) {
                     continue;
                 }
                 regions.push(Region {
@@ -206,6 +346,8 @@ impl Engine {
         .sample(image, width, height, width, &mut input);
         let input =
             Tensor::from_array(([1, 3, height, width], input)).map_err(|e| e.to_string())?;
+        #[cfg(windows)]
+        let _dml_guard = acceleration_enabled().then(|| accel_lock().lock().ok());
         let outputs = self
             .detector
             .run(ort::inputs![input])
@@ -381,9 +523,94 @@ fn components(
     Ok(boxes)
 }
 
+/// Conservatively detect photo/border OCR hallucinations (ported from Lore).
+/// Never drops IPA pronunciation blocks, digits/equations, or normal words.
+fn is_ocr_garbage_region(text: &str, confidence: f32) -> bool {
+    let compact = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if compact.is_empty() {
+        return true;
+    }
+    // Preserve IPA pronunciation entries like "dolphin ['dɔlfɪn] Delfin".
+    let has_ipa = compact.find('[').is_some_and(|open| {
+        compact[open + 1..].find(']').is_some_and(|close| {
+            let len = compact[open + 1..open + 1 + close].chars().count();
+            (2..=40).contains(&len)
+        })
+    });
+    if has_ipa {
+        return false;
+    }
+    if !compact.chars().any(char::is_alphanumeric) {
+        return true;
+    }
+    if compact.chars().count() == 1
+        && !compact.chars().all(|c| c.is_ascii_digit())
+        && confidence < 70.0
+    {
+        return true;
+    }
+    let tokens: Vec<&str> = compact.split_whitespace().collect();
+    if tokens.len() >= 4 {
+        let sym_tokens = tokens
+            .iter()
+            .filter(|tok| {
+                !tok.chars().any(char::is_alphanumeric)
+                    && !tok
+                        .chars()
+                        .all(|c| matches!(c, '=' | '+' | '-' | '×' | '÷' | '(' | ')' | '_'))
+            })
+            .count();
+        if sym_tokens * 2 >= tokens.len() {
+            return true;
+        }
+    }
+    if tokens.len() >= 6
+        && !compact
+            .chars()
+            .any(|c| c.is_ascii_digit() || matches!(c, '=' | '+' | '-' | '×' | '÷' | '/'))
+    {
+        let short_tokens = tokens
+            .iter()
+            .filter(|tok| tok.chars().count() <= 2)
+            .count();
+        if short_tokens as f32 / tokens.len() as f32 >= 0.65 {
+            return true;
+        }
+    }
+    if compact.chars().count() >= 10 && tokens.len() >= 3 && confidence < 75.0 {
+        let mut prev = None;
+        let mut run = 0usize;
+        for ch in compact.chars() {
+            if ch.is_ascii_alphanumeric() && Some(ch) == prev {
+                run += 1;
+                if run >= 5 {
+                    return true;
+                }
+            } else {
+                prev = Some(ch);
+                run = 1;
+            }
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn garbage_filter_drops_soup_and_preserves_real_text() {
+        assert!(is_ocr_garbage_region("| > > |", 85.0));
+        assert!(is_ocr_garbage_region("x", 60.0));
+        assert!(is_ocr_garbage_region("D > > > D P > F > D >", 90.0));
+        assert!(is_ocr_garbage_region("N An An A A A Ar rt A a", 80.0));
+        assert!(is_ocr_garbage_region("OOOOO OOO DC pe oO", 65.0));
+        assert!(!is_ocr_garbage_region("5", 55.0));
+        assert!(!is_ocr_garbage_region("dolphin ['dɔlfɪn] Delfin", 60.0));
+        assert!(!is_ocr_garbage_region("2 + 3 = 5", 80.0));
+        assert!(!is_ocr_garbage_region("Die Verfassung", 95.0));
+    }
 
     #[test]
     fn skew_requires_consistent_text_baselines() {
