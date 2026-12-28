@@ -6,6 +6,7 @@ import {
   estimateTokens,
   filterCitedSources,
   formatRagExcerpts,
+  formatSectionLabel,
   selectBoundedHistoryMessages,
 } from "./aiChatHelpers";
 import type { AiChatMessage } from "./AiChatPanel";
@@ -29,6 +30,12 @@ describe("filterCitedSources", () => {
     const d = { source: "the_passive_voice_6.pdf", page: 10 };
     const answer = "Only [the_passive_voice_6.pdf, p.10] cited";
     expect(filterCitedSources(answer, [b, d])).toEqual([d]);
+  });
+
+  it("matches German S. page citations", () => {
+    const answer = "Frauen galten als Besitz des Mannes [Arbeitsblatt3.2.pdf, S. 2].";
+    expect(filterCitedSources(answer, [a, b, c])).toEqual([a]);
+    expect(filterCitedSources("[Arbeitsblatt3.2.pdf, S.2]", [a, b])).toEqual([a]);
   });
 
   it("falls back to all retrieved sources when the model did not cite inline", () => {
@@ -179,5 +186,27 @@ describe("formatRagExcerpts", () => {
     const citations = dedupeRagCitations([loreChunk]);
     expect(filterCitedSources("Siehe [Entdecken.pdf, p.42].", citations)).toEqual(citations);
     expect(filterCitedSources("Siehe [Entdecken.pdf, p.46].", citations)).toEqual(citations);
+    const deCtx = formatRagExcerpts([loreChunk], "Geschichte", 500, "de");
+    expect(deCtx.ragContext).toContain("[Entdecken.pdf, S.42 · Kapitel 3 · Aufg. 1.2]");
+    expect(filterCitedSources("Siehe [Entdecken.pdf, S. 42].", citations)).toEqual(citations);
+  });
+
+  it("uses the German page prefix for German excerpts", () => {
+    const de = formatRagExcerpts([chunk(42)], "Geschichte", 500, "de");
+    expect(de.ragContext).toContain("[Doc42.pdf, S.42]");
+  });
+});
+
+describe("formatSectionLabel", () => {
+  it("localizes Lore label tokens in German without translating chapter names", () => {
+    expect(formatSectionLabel("Kapitel 3 · Ex. 1.2 · exercise · AI-rescued", "de")).toBe(
+      "Kapitel 3 · Aufg. 1.2 · Aufgabe · KI-gerettet",
+    );
+    expect(formatSectionLabel("Exercise 5 · Ex. 1 · solution · AI-rescued", "de")).toBe(
+      "Exercise 5 · Aufg. 1 · Lösung · KI-gerettet",
+    );
+    expect(formatSectionLabel("Kapitel 3 · Ex. 1.2 · exercise · AI-rescued", "en")).toBe(
+      "Kapitel 3 · Ex. 1.2 · exercise · AI-rescued",
+    );
   });
 });

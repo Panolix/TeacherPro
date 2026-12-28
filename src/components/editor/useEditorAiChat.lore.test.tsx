@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   loreSearchCalls: [] as Array<Record<string, unknown>>,
   localSearchCalls: [] as Array<Record<string, unknown>>,
   chatCalls: [] as Array<{ messages: Array<{ role: string; content: string }> }>,
+  language: "en" as "en" | "de",
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
@@ -26,10 +27,10 @@ vi.mock("../../i18n/useTranslation", async () => {
   return {
     useTranslation: () => ({
       t: (key: string, params?: Record<string, string | number>) =>
-        translate("en", key, params),
-      language: "en",
-      isGerman: false,
-      isEnglish: true,
+        translate(mocks.language, key, params),
+      language: mocks.language,
+      isGerman: mocks.language === "de",
+      isEnglish: mocks.language === "en",
     }),
   };
 });
@@ -43,6 +44,65 @@ function Harness({ params }: { params: Parameters<typeof useEditorAiChat>[0] }) 
   return null;
 }
 
+function makeParams(): Parameters<typeof useEditorAiChat>[0] {
+  return {
+    editor: {
+      getJSON: () => ({
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Stunde zu 1923" }] }],
+      }),
+      isDestroyed: false,
+    } as unknown as Parameters<typeof useEditorAiChat>[0]["editor"],
+    vaultPath: "/vault",
+    activeFilePath: "/vault/Lesson Plans/1923.json",
+    activeFileContent: null,
+    chatOpen: true,
+    draftDialogOpen: false,
+    aiEnabled: true,
+    aiV3ChatModelId: "chat-model",
+    aiV3RewriteModelId: null,
+    aiV3ContextSize: 8192,
+    aiPersistChats: false,
+    aiChatHistoryLimit: 10,
+    aiTemperature: 0.7,
+    aiSystemPrompt: "System",
+    aiThinkingEnabled: false,
+    aiTranslateTargetLanguage: "German",
+    aiRagRerankEnabled: true,
+    loreBridgeEnabled: true,
+    loreBridgeVaultDir: "/lore-vault",
+    loreBridgeBinaryPath: "/usr/local/bin/lore",
+    loreBridgeHybrid: true,
+    loreBridgeIncludeSolutions: true,
+    activeChatSource: "lore",
+    activeChatDb: null,
+    activeChatGrade: null,
+    activeChatTopic: null,
+    activeChatFile: null,
+    activeLoreBook: "entdecken-9-10",
+    activeLoreSubject: "Geschichte",
+    activeLoreKind: "exercise",
+    topic: "Krisenjahr 1923",
+    className: "9a",
+    period: "2",
+    room: "204",
+    subject: "Geschichte",
+    plannedForInput: "",
+    setAiStatusMessage: () => {},
+    setSubjectDatabases: () => {},
+    setActiveChatSource: () => {},
+    setActiveChatDb: () => {},
+    setActiveChatGrade: () => {},
+    setActiveChatTopic: () => {},
+    setActiveChatFile: () => {},
+    setActiveLoreBook: () => {},
+    setActiveLoreSubject: () => {},
+    setActiveLoreKind: () => {},
+    setChatContextBudget: () => {},
+    logDebug: () => {},
+  };
+}
+
 describe("useEditorAiChat live Lore bridge", () => {
   beforeEach(() => {
     (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,6 +113,7 @@ describe("useEditorAiChat live Lore bridge", () => {
     mocks.localSearchCalls = [];
     mocks.chatCalls = [];
     mocks.listener = null;
+    mocks.language = "en";
     mocks.listen.mockResolvedValue(() => {});
     mocks.invoke.mockImplementation(async (command: string, args: Record<string, unknown> = {}) => {
       if (command === "ai_effective_model") {
@@ -149,62 +210,7 @@ describe("useEditorAiChat live Lore bridge", () => {
   });
 
   it("queries lore_bridge_search instead of SQLite when activeChatSource is lore", async () => {
-    const params: Parameters<typeof useEditorAiChat>[0] = {
-      editor: {
-        getJSON: () => ({
-          type: "doc",
-          content: [{ type: "paragraph", content: [{ type: "text", text: "Stunde zu 1923" }] }],
-        }),
-        isDestroyed: false,
-      } as unknown as Parameters<typeof useEditorAiChat>[0]["editor"],
-      vaultPath: "/vault",
-      activeFilePath: "/vault/Lesson Plans/1923.json",
-      activeFileContent: null,
-      chatOpen: true,
-      draftDialogOpen: false,
-      aiEnabled: true,
-      aiV3ChatModelId: "chat-model",
-      aiV3RewriteModelId: null,
-      aiV3ContextSize: 8192,
-      aiPersistChats: false,
-      aiChatHistoryLimit: 10,
-      aiTemperature: 0.7,
-      aiSystemPrompt: "System",
-      aiThinkingEnabled: false,
-      aiTranslateTargetLanguage: "German",
-      aiRagRerankEnabled: true,
-      loreBridgeEnabled: true,
-      loreBridgeVaultDir: "/lore-vault",
-      loreBridgeBinaryPath: "/usr/local/bin/lore",
-      loreBridgeHybrid: true,
-      loreBridgeIncludeSolutions: true,
-      activeChatSource: "lore",
-      activeChatDb: null,
-      activeChatGrade: null,
-      activeChatTopic: null,
-      activeChatFile: null,
-      activeLoreBook: "entdecken-9-10",
-      activeLoreSubject: "Geschichte",
-      activeLoreKind: "exercise",
-      topic: "Krisenjahr 1923",
-      className: "9a",
-      period: "2",
-      room: "204",
-      subject: "Geschichte",
-      plannedForInput: "",
-      setAiStatusMessage: () => {},
-      setSubjectDatabases: () => {},
-      setActiveChatSource: () => {},
-      setActiveChatDb: () => {},
-      setActiveChatGrade: () => {},
-      setActiveChatTopic: () => {},
-      setActiveChatFile: () => {},
-      setActiveLoreBook: () => {},
-      setActiveLoreSubject: () => {},
-      setActiveLoreKind: () => {},
-      setChatContextBudget: () => {},
-      logDebug: () => {},
-    };
+    const params = makeParams();
 
     await act(async () => {
       root.render(<Harness params={params} />);
@@ -236,5 +242,29 @@ describe("useEditorAiChat live Lore bridge", () => {
     expect(userTurn).toContain("[Media: 1 figure]");
     expect(userTurn).toContain("[Linked Solution · p.208]");
     expect(userTurn).toContain('printed_page="40"');
+  });
+
+  it("uses German S. page citations in lore excerpts when UI language is German", async () => {
+    mocks.language = "de";
+    const params = makeParams();
+
+    await act(async () => {
+      root.render(<Harness params={params} />);
+    });
+
+    await act(async () => {
+      await api?.handleSubmitChat("Was sind Aufgaben zur Hyperinflation?");
+    });
+
+    const msgs = mocks.chatCalls[0].messages;
+    const userTurn = msgs[msgs.length - 1]?.content ?? "";
+    expect(userTurn).toContain("[Verknüpfte Lösung · S.208]");
+    expect(userTurn).toContain("[Medien: 1 figure]");
+    expect(userTurn).toContain(", S.40");
+    expect(userTurn).toContain("Aufg. 2 · Aufgabe · KI-gerettet");
+    expect(userTurn).not.toContain(", p.40");
+    expect(userTurn).not.toContain("· p.208");
+    expect(userTurn).not.toContain("Linked Solution");
+    expect(userTurn).not.toContain("AI-rescued");
   });
 });

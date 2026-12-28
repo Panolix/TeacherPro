@@ -147,7 +147,7 @@ export function useEditorAiChat({
   setChatContextBudget,
   logDebug,
 }: UseEditorAiChatParams) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [isAiBusy, setIsAiBusy] = useState(false);
   const [expandedThinking, setExpandedThinking] = useState<Set<string>>(new Set());
   const [effectiveChatModelName, setEffectiveChatModelName] = useState<string | null>(null);
@@ -648,9 +648,9 @@ export function useEditorAiChat({
                   rerank: aiRagRerankEnabled,
                   includeSolutions: loreBridgeIncludeSolutions,
                 });
-                return loreHitsToScoredChunks(retry.results);
+                return loreHitsToScoredChunks(retry.results, language);
               }
-              return loreHitsToScoredChunks(res.results);
+              return loreHitsToScoredChunks(res.results, language);
             };
 
             let results: ScoredChunk[] = [];
@@ -683,7 +683,7 @@ export function useEditorAiChat({
                 rerank: aiRagRerankEnabled,
               });
             }
-            const formattedRag = formatRagExcerpts(results, ragScopeLabel, ragTokenBudget);
+            const formattedRag = formatRagExcerpts(results, ragScopeLabel, ragTokenBudget, language);
             ragChunksRef.current = formattedRag.includedResults;
             ragResults = formattedRag.includedResults;
             ragContext = formattedRag.ragContext;
@@ -1019,6 +1019,7 @@ export function useEditorAiChat({
     setChatContextBudget,
     setAiStatusMessage,
     t,
+    language,
   ]);
 
   useEffect(() => {

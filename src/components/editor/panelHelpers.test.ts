@@ -85,6 +85,12 @@ describe("formatMaterialCitation", () => {
     expect(formatMaterialCitation(citation, "en")).toBe(
       "Entdecken und Verstehen 9-10, p. 40-41 — Krisenjahr 1923 · Ex. 2",
     );
+    expect(
+      formatMaterialCitation(
+        { ...citation, section_label: "Krisenjahr 1923 · Aufg. 2 · KI-gerettet" },
+        "de",
+      ),
+    ).toBe("Entdecken und Verstehen 9-10, S. 40-41 — Krisenjahr 1923 · Aufg. 2");
   });
 });
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { BookOpen, ExternalLink, Plus } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
 import { FilePreviewBody, PreviewDialog } from "../ui/PreviewDialog";
-import type { RagCitation } from "./aiChatHelpers";
+import { formatSectionLabel, type RagCitation } from "./aiChatHelpers";
 import {
   readCitationPreviewBytes,
   resolveCitationPreviewMeta,
@@ -30,7 +30,7 @@ export function CitationPreviewModal({
   onOpenExternally,
   onInsertMaterial,
 }: Props) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [kind, setKind] = useState<"pdf" | "image" | "text" | null>(null);
   const [src, setSrc] = useState<string | null>(null);
   const [text, setText] = useState<string | null>(null);
@@ -91,7 +91,13 @@ export function CitationPreviewModal({
           ? `${t("editor.chat.citationPage")} ${citation.printed_page} (PDF ${citation.page})`
           : `${t("editor.chat.citationPage")} ${citation.page}`;
         setSubtitle(
-          [meta.fileName, pageLabel, citation.section_label]
+          [
+            meta.fileName,
+            pageLabel,
+            citation.section_label
+              ? formatSectionLabel(citation.section_label, language)
+              : undefined,
+          ]
             .filter(Boolean)
             .join(" · "),
         );
@@ -135,7 +141,7 @@ export function CitationPreviewModal({
     return () => {
       cancelled = true;
     };
-  }, [citation, loreVaultDir, t, vaultPath]);
+  }, [citation, language, loreVaultDir, t, vaultPath]);
 
   const title = citation?.source ?? t("materialPreview.title");
 

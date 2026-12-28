@@ -1,5 +1,5 @@
 import type { Editor as TipTapEditor } from "@tiptap/react";
-import type { RagCitation } from "./aiChatHelpers";
+import { formatSectionLabel, type RagCitation } from "./aiChatHelpers";
 
 /**
  * Format a citation strictly as a compact material reference (book/doc, page,
@@ -20,13 +20,11 @@ export function formatMaterialCitation(
   const label = citation.section_label
     ?.split("·")
     .map((segment) => segment.trim())
-    .filter((segment) => segment && !/^ai-rescued$/i.test(segment))
+    .filter((segment) => segment && !/^(?:ai-rescued|ki-gerettet)$/i.test(segment))
     .slice(0, 2)
     .join(" · ");
   if (label) {
-    const normalizedLabel =
-      language === "de" ? label.replace(/\bEx\.\s*/gi, "Aufg. ") : label;
-    base = `${base} — ${normalizedLabel}`;
+    base = `${base} — ${formatSectionLabel(label, language)}`;
   }
   return base;
 }

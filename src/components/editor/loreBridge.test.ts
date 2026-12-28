@@ -42,6 +42,43 @@ describe("loreHitsToScoredChunks", () => {
     expect(chunk.dense_score).toBe(0.84);
   });
 
+  it("localizes Lore media and solution labels in German", () => {
+    const [chunk] = loreHitsToScoredChunks(
+      [
+        {
+          chunkId: "u-de",
+          bookSlug: "b",
+          bookTitle: "Buch",
+          chapter: null,
+          section: null,
+          pages: "12",
+          spreadPages: null,
+          printedPages: "10",
+          kind: "exercise",
+          exerciseLabel: "1",
+          text: "Aufgabe",
+          score: 1,
+          denseScore: null,
+          verbatim: true,
+          hasMedia: true,
+          mediaSummary: "1 figure",
+          linkedSolution: {
+            chunkId: "s-de",
+            pages: "99",
+            printedPages: "95",
+            text: "Lösung",
+            verbatim: false,
+          },
+        },
+      ],
+      "de",
+    );
+    expect(chunk.text).toContain("[Medien: 1 figure]");
+    expect(chunk.text).toContain("[Verknüpfte Lösung · S.95 · KI-gerettet]: Lösung");
+    expect(chunk.text).not.toContain("Linked Solution");
+    expect(chunk.text).not.toContain("AI-rescued");
+  });
+
   it("falls back to spreadPages when printedPages is absent", () => {
     const [chunk] = loreHitsToScoredChunks([
       {

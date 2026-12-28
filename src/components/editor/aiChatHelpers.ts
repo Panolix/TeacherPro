@@ -28,6 +28,34 @@ export function escapeXmlAttr(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
+const GERMAN_SECTION_TOKENS: Record<string, string> = {
+  "ai-rescued": "KI-gerettet",
+  "ki-gerettet": "KI-gerettet",
+  exercise: "Aufgabe",
+  solution: "Lösung",
+  explanation: "Erklärung",
+  media: "Medium",
+};
+
+/**
+ * Localize canonical Lore section-label tokens for display in the active
+ * language (e.g. `Kapitel 3 · Ex. 1.2 · exercise · AI-rescued` →
+ * `Kapitel 3 · Aufg. 1.2 · Aufgabe · KI-gerettet`). Chapter/section names are
+ * left untouched so English book titles are not translated mid-label.
+ */
+export function formatSectionLabel(sectionLabel: string, language: "en" | "de"): string {
+  if (language !== "de") return sectionLabel;
+  return sectionLabel
+    .split(" · ")
+    .map((segment) => {
+      const trimmed = segment.trim();
+      const exerciseMatch = trimmed.match(/^ex(?:\.|\s)\s*(.+)$/i);
+      if (exerciseMatch) return `Aufg. ${exerciseMatch[1]}`;
+      return GERMAN_SECTION_TOKENS[trimmed.toLowerCase()] ?? segment;
+    })
+    .join(" · ");
+}
+
 /** Neutralize embedded `<excerpt>` tags in retrieved PDF chunks. */
 export function sanitizeExcerptText(value: string): string {
   return value.replace(/<\/?excerpt\b[^>]*>/gi, "[excerpt]");
@@ -143,18 +171,23 @@ export function formatRagExcerpts(
   results: ScoredChunk[],
   ragScopeLabel: string,
   ragTokenBudget: number,
+  language: "en" | "de" = "en",
 ): { ragContext: string; includedResults: ScoredChunk[]; ragTokens: number } {
   const includedResults: ScoredChunk[] = [];
   const maxTokens = Math.max(0, Math.floor(ragTokenBudget));
+  const pagePrefix = language === "de" ? "S." : "p.";
   let ragContext = "";
   const buildContext = (rows: ScoredChunk[]) => {
     const parts = rows.map((r) => {
       const source = citationLabel(r, rows);
       const displayPage = r.printed_page || String(r.page);
       const printedAttr = r.printed_page ? ` printed_page="${escapeXmlAttr(r.printed_page)}"` : "";
-      const sectionAttr = r.section_label ? ` section="${escapeXmlAttr(r.section_label)}"` : "";
-      const sectionSuffix = r.section_label ? ` · ${r.section_label}` : "";
-      return `\n<excerpt source="${escapeXmlAttr(source)}" page="${r.page}"${printedAttr}${sectionAttr} subject="${escapeXmlAttr(r.subject)}" grade="${escapeXmlAttr(r.grade)}" topic="${escapeXmlAttr(r.topic)}">\n[${source}, p.${displayPage}${sectionSuffix}]\n${sanitizeExcerptText(r.text)}\n</excerpt>`;
+      const sectionLabel = r.section_label
+        ? formatSectionLabel(r.section_label, language)
+        : undefined;
+      const sectionAttr = sectionLabel ? ` section="${escapeXmlAttr(sectionLabel)}"` : "";
+      const sectionSuffix = sectionLabel ? ` · ${sectionLabel}` : "";
+      return `\n<excerpt source="${escapeXmlAttr(source)}" page="${r.page}"${printedAttr}${sectionAttr} subject="${escapeXmlAttr(r.subject)}" grade="${escapeXmlAttr(r.grade)}" topic="${escapeXmlAttr(r.topic)}">\n[${source}, ${pagePrefix}${displayPage}${sectionSuffix}]\n${sanitizeExcerptText(r.text)}\n</excerpt>`;
     });
     return `\n<knowledge_base status="found" matches="${parts.length}" scope="${escapeXmlAttr(ragScopeLabel)}">${parts.join("")}\n</knowledge_base>`;
   };
@@ -240,8 +273,9 @@ function escapeRegExp(value: string): string {
 
 /**
  * Prefer the citations the answer actually references inline (e.g.
- * `[Arbeitsblatt3.2.pdf, p.2]`). Falls back to every retrieved source when the
- * model did not cite inline, so sources are never hidden entirely.
+ * `[Arbeitsblatt3.2.pdf, p.2]` or German `[Arbeitsblatt3.2.pdf, S. 2]`).
+ * Falls back to every retrieved source when the model did not cite inline, so
+ * sources are never hidden entirely.
  */
 export function filterCitedSources(
   answerText: string,
@@ -252,7 +286,7 @@ export function filterCitedSources(
     const pages = c.printed_page ? [String(c.page), c.printed_page] : [String(c.page)];
     return [c.source, citationLabel(c, citations)].some(label =>
       pages.some(p =>
-        new RegExp(`\\[\\s*${escapeRegExp(label)}\\s*,\\s*p\\.?\\s*${escapeRegExp(p)}\\b`, "i").test(answerText),
+        new RegExp(`\\[\\s*${escapeRegExp(label)}\\s*,\\s*(?:p|s)\\.?\\s*${escapeRegExp(p)}\\b`, "i").test(answerText),
       ),
     );
   });

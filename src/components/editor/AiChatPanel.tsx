@@ -16,7 +16,12 @@ import {
 import { useAppStore, type SubjectDbInfo } from "../../store";
 import { useTranslation } from "../../i18n/useTranslation";
 import { AiMarkdown } from "./AiMarkdown";
-import { citationLabel, filterCitedSources, type RagCitation } from "./aiChatHelpers";
+import {
+  citationLabel,
+  filterCitedSources,
+  formatSectionLabel,
+  type RagCitation,
+} from "./aiChatHelpers";
 import type { LoreBridgeBook, LoreBridgeStatus } from "./loreBridge";
 import { SubjectDbPicker, type KnowledgeSource, type LoreScope, type SubjectDbScope } from "./SubjectDbPicker";
 
@@ -120,7 +125,7 @@ export function AiChatPanel({
   onStopStreaming,
   onOpenDraftGenerator,
 }: Props) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const [ctxOpen, setCtxOpen] = useState(false);
   const [openCiteKey, setOpenCiteKey] = useState<string | null>(null);
@@ -359,7 +364,9 @@ export function AiChatPanel({
                             const isExpanded = openCiteKey === key;
                             const label = citationLabel(c, visible);
                             const pageStr = c.printed_page || String(c.page);
-                            const isRescued = Boolean(c.section_label?.includes("AI-rescued"));
+                            const isRescued = Boolean(
+                              c.section_label && /\b(?:ai-rescued|ki-gerettet)\b/i.test(c.section_label),
+                            );
                             return (
                               <div
                                 key={key}
@@ -388,7 +395,7 @@ export function AiChatPanel({
                                     </span>
                                     {isRescued && (
                                       <span className="rounded-[var(--tp-radius-control)] bg-amber-500/15 px-1.5 py-0.5 text-[13px] font-medium text-amber-300">
-                                        AI-rescued
+                                        {t("editor.chat.aiRescued")}
                                       </span>
                                     )}
                                     <div className="flex-1" />
@@ -429,8 +436,8 @@ export function AiChatPanel({
                                 </div>
                                 {isExpanded && c.section_label && (
                                   <div className="border-t border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] px-2.5 py-1.5 text-[13px] text-[var(--tp-t-2)] leading-snug">
-                                    {c.section_label}
-                                    {c.printed_page ? ` (PDF p. ${c.page})` : ""}
+                                    {formatSectionLabel(c.section_label, language)}
+                                    {c.printed_page ? ` (PDF ${t("editor.chat.citationPage")} ${c.page})` : ""}
                                   </div>
                                 )}
                               </div>

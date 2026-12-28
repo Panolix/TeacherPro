@@ -115,7 +115,14 @@ function firstPositiveInt(raw: string): number {
  * existing RAG token budgeter, XML excerpt formatter, and citation chips work
  * seamlessly while carrying chapter, exercise/solution, media, and provenance.
  */
-export function loreHitsToScoredChunks(hits: LoreBridgeHit[]): ScoredChunk[] {
+export function loreHitsToScoredChunks(
+  hits: LoreBridgeHit[],
+  language: "en" | "de" = "en",
+): ScoredChunk[] {
+  const pagePrefix = language === "de" ? "S." : "p.";
+  const mediaLabel = language === "de" ? "Medien" : "Media";
+  const solutionLabel = language === "de" ? "Verknüpfte Lösung" : "Linked Solution";
+  const rescuedLabel = language === "de" ? "KI-gerettet" : "AI-rescued";
   return hits.map((hit) => {
     const labelParts = [
       hit.chapter,
@@ -127,12 +134,12 @@ export function loreHitsToScoredChunks(hits: LoreBridgeHit[]): ScoredChunk[] {
 
     const extraBlocks: string[] = [];
     if (hit.mediaSummary) {
-      extraBlocks.push(`[Media: ${hit.mediaSummary}]`);
+      extraBlocks.push(`[${mediaLabel}: ${hit.mediaSummary}]`);
     }
     if (hit.linkedSolution) {
       const solPage = hit.linkedSolution.printedPages || hit.linkedSolution.pages;
       extraBlocks.push(
-        `[Linked Solution${solPage ? ` · p.${solPage}` : ""}${!hit.linkedSolution.verbatim ? " · AI-rescued" : ""}]: ${hit.linkedSolution.text}`,
+        `[${solutionLabel}${solPage ? ` · ${pagePrefix}${solPage}` : ""}${!hit.linkedSolution.verbatim ? ` · ${rescuedLabel}` : ""}]: ${hit.linkedSolution.text}`,
       );
     }
 
