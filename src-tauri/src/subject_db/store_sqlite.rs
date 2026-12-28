@@ -253,6 +253,7 @@ pub(super) type LoreIndexRow = (
 /// Insert/replace a Lore-imported document while storing optional
 /// `source_book_dir`, `printed_page`, and `section_label` metadata outside
 /// `chunks.text` so FTS5, language detection, and embeddings remain clean.
+#[allow(clippy::too_many_arguments)]
 pub fn replace_lore_document(
     conn: &Connection,
     subject: &str,

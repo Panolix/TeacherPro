@@ -256,10 +256,12 @@ fn parse_page_bounds(pages: &str) -> Option<(u32, u32)> {
     Some((start.min(end), start.max(end)))
 }
 
+type SpreadBuckets = BTreeMap<(String, String), Vec<(u32, u32, usize)>>;
+
 /// Group adjacent hits from the same `(book_slug, section)` into spread labels
 /// such as `"42-43"` so multi-page textbook explanations read naturally.
 fn compute_spread_labels(hits: &mut [LoreBridgeHit]) {
-    let mut buckets: BTreeMap<(String, String), Vec<(u32, u32, usize)>> = BTreeMap::new();
+    let mut buckets: SpreadBuckets = BTreeMap::new();
     for (idx, hit) in hits.iter().enumerate() {
         let Some((s, e)) = parse_page_bounds(&hit.pages) else {
             continue;
@@ -808,6 +810,7 @@ fn resolve_within_root(root: &Path, candidate: &Path) -> Option<PathBuf> {
 
 /// Resolve a citation to either a Lore rendered page PNG / source PDF or a
 /// Local DB file (PDF, DOCX, image) strictly bounded to its configured vault.
+#[allow(clippy::too_many_arguments)]
 pub fn resolve_citation_target(
     vault_path: Option<&str>,
     lore_vault_dir: Option<&str>,

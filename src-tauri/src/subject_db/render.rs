@@ -117,7 +117,7 @@ impl Document {
                 // on all platforms; copying RGB directly skips the ~33 MB RGBA Vec.
                 let mut out = Vec::with_capacity(expected);
                 for row in raw.chunks_exact(stride).take(height as usize) {
-                    for px in row[..(width as usize) * 4].chunks_exact(4) {
+                    for px in row[..(width as usize) * 4].as_chunks::<4>().0 {
                         out.extend_from_slice(&px[..3]);
                     }
                 }

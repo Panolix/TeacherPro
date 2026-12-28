@@ -370,6 +370,7 @@ pub fn chunk_units_with_meta(units: &[LoreUnit]) -> Vec<LoreChunk> {
 /// Split Lore units with TeacherPro's own chunker (oversized explanation
 /// units get sub-chunks on the same page so embeddings stay within the
 /// model's effective context). Returns `(text, page)` pairs.
+#[cfg(test)]
 pub fn chunk_units(units: &[LoreUnit]) -> Vec<(String, u32)> {
     chunk_units_with_meta(units)
         .into_iter()
