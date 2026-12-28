@@ -592,17 +592,23 @@ export function AiChatPanel({
                     type="button"
                     onClick={() => setCtxOpen((prev) => !prev)}
                     title={`${formatTokens(usedTokens)} / ${formatTokens(totalTokens)} (${ctxPct}%)`}
-                    className="inline-flex h-[28px] items-center gap-1 rounded-[var(--tp-radius-control)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-3)] px-2 font-mono text-[13px] font-medium tabular-nums text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)]"
+                    className="inline-flex h-[28px] items-center justify-center rounded-[var(--tp-radius-control)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-3)] px-2 font-mono text-[13px] font-medium tabular-nums text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)]"
                   >
-                    <span
-                      className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
-                      style={{
-                        background: `conic-gradient(var(--tp-accent) 0 ${ctxPct}%, var(--tp-b-3) ${ctxPct}% 100%)`,
-                      }}
-                    />
-                    <span className="grid justify-items-end tabular-nums">
-                      <span className="invisible col-start-1 row-start-1" aria-hidden="true">100%</span>
-                      <span className="col-start-1 row-start-1">{ctxPct}%</span>
+                    {/* Invisible widest label fixes the button width; the live dot + percent stay centred together. */}
+                    <span className="grid items-center justify-items-center">
+                      <span className="invisible col-start-1 row-start-1 inline-flex items-center gap-1" aria-hidden="true">
+                        <span className="inline-block h-2.5 w-2.5 rounded-full shrink-0" />
+                        <span>100%</span>
+                      </span>
+                      <span className="col-start-1 row-start-1 inline-flex items-center gap-1">
+                        <span
+                          className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
+                          style={{
+                            background: `conic-gradient(var(--tp-accent) 0 ${ctxPct}%, var(--tp-b-3) ${ctxPct}% 100%)`,
+                          }}
+                        />
+                        <span>{ctxPct}%</span>
+                      </span>
                     </span>
                   </button>
                 )}
