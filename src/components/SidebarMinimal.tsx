@@ -904,7 +904,7 @@ export function SidebarMinimal() {
           style={{ paddingLeft: `${8 + depth * 12 + 14}px`, WebkitUserSelect: "none" }}
           title={t('sidebar.material.tooltip', { name: entry.name })}
         >
-          <FileText className="w-4 h-4 shrink-0 text-amber-400/80" />
+          <FileText className="w-4 h-4 shrink-0" style={{ color: "var(--tp-icon-material)" }} />
           <span className="truncate">{entry.name}</span>
         </div>
       </li>

@@ -483,7 +483,7 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
         )}
 
         {/* Live WYSIWYG Editor Surface */}
-        <div className="tp-notes-editor min-h-0 flex-1 overflow-y-auto bg-[var(--tp-bg-1)] px-4 py-3 [scrollbar-width:thin] [scrollbar-color:#3a3a3a_#161616] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[#161616] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#3a3a3a]">
+        <div className="tp-notes-editor min-h-0 flex-1 overflow-y-auto bg-[var(--tp-bg-1)] px-4 py-3 [scrollbar-width:thin] [scrollbar-color:var(--tp-scrollbar-thumb)_var(--tp-scrollbar-track)] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[var(--tp-scrollbar-track)] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--tp-scrollbar-thumb)]">
           <EditorContent editor={editor} />
         </div>
       </div>

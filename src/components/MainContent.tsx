@@ -48,7 +48,7 @@ export function MainContent() {
         className={`tp-main-scroll flex-1 relative print:overflow-visible ${
           editorDocumentOpen
             ? "overflow-hidden"
-            : "overflow-y-auto [scrollbar-width:thin] [scrollbar-color:#3a3a3a_#161616] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[#161616] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#3a3a3a]"
+            : "overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--tp-scrollbar-thumb)_var(--tp-scrollbar-track)] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[var(--tp-scrollbar-track)] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--tp-scrollbar-thumb)]"
         }`}
       >
         {!isInitialized ? (

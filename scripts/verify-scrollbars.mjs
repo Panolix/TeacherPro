@@ -49,28 +49,28 @@ function validateCoreScrollbarRules(indexHtml, indexCss) {
 
   expectRegex({
     content: indexHtml,
-    regex: /::-webkit-scrollbar-track\s*\{\s*background:\s*#161616\s*!important;\s*\}/,
+    regex: /::-webkit-scrollbar-track\s*\{\s*background:\s*#141414\s*!important;\s*\}/,
     file: "index.html",
     description: "dark WebKit scrollbar track fallback",
   });
 
   expectRegex({
     content: indexHtml,
-    regex: /scrollbar-color:\s*#3a3a3a\s+#161616;/,
+    regex: /scrollbar-color:\s*#353535\s+#141414;/,
     file: "index.html",
     description: "non-transparent fallback scrollbar-color",
   });
 
   expectRegex({
     content: indexCss,
-    regex: /--tp-scrollbar-track:\s*#161616;/,
+    regex: /--tp-scrollbar-track:\s*#141414;/,
     file: "src/index.css",
     description: "scrollbar track variable",
   });
 
   expectRegex({
     content: indexCss,
-    regex: /--tp-scrollbar-thumb:\s*#3a3a3a;/,
+    regex: /--tp-scrollbar-thumb:\s*#353535;/,
     file: "src/index.css",
     description: "scrollbar thumb variable",
   });

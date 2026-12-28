@@ -30,7 +30,6 @@
 .tp-rail-color-btn:hover {
   background: var(--tp-bg-4);
   color: var(--tp-t-1);
-  transform: translateY(var(--tp-lift));
 }
 .tp-rail-color-btn:active {
   transform: translateY(0) scale(var(--tp-press));
@@ -316,26 +315,26 @@ html[data-tp-lesson-paper="light"] .tp-editor-surface .ProseMirror th {
 }
 
 html[data-tp-mindmap-paper="dark"] .tp-mindmap {
-  background-color: #121212 !important;
+  background-color: var(--tp-bg-app) !important;
 }
 
 html[data-tp-mindmap-paper="dark"] .tp-mindmap .text-gray-100,
 html[data-tp-mindmap-paper="dark"] .tp-mindmap .text-gray-200,
 html[data-tp-mindmap-paper="dark"] .tp-mindmap .text-gray-300 {
-  color: #f3f4f6 !important;
+  color: var(--tp-t-1) !important;
 }
 
 html[data-tp-mindmap-paper="dark"] .tp-mindmap .text-gray-400,
 html[data-tp-mindmap-paper="dark"] .tp-mindmap .text-gray-500 {
-  color: #9ca3af !important;
+  color: var(--tp-t-3) !important;
 }
 
 html[data-tp-mindmap-paper="dark"] .tp-mindmap .bg-\[\#2d2d2d\],
 html[data-tp-mindmap-paper="dark"] .tp-mindmap .bg-\[\#2f2f2f\],
 html[data-tp-mindmap-paper="dark"] .tp-mindmap .bg-\[\#333\] {
-  background-color: #2d2d2d !important;
-  color: #f3f4f6 !important;
-  border-color: #444 !important;
+  background-color: var(--tp-bg-2) !important;
+  color: var(--tp-t-1) !important;
+  border-color: var(--tp-b-2) !important;
 }
 
 /* In-App A4 Landscape Paper Container — px-locked to PDF export width */
@@ -498,7 +497,7 @@ html[data-tp-lesson-paper="light"] .ProseMirror blockquote,
 }
 
 .ProseMirror ul[data-type="taskList"] > li > label input[type="checkbox"] {
-  accent-color: #38aee6;
+  accent-color: var(--tp-accent);
   width: 13px;
   height: 13px;
   cursor: pointer;
@@ -683,18 +682,18 @@ html[data-tp-lesson-paper="light"] .tp-editor-surface input:-webkit-autofill:foc
 html[data-tp-lesson-paper="dark"] .tp-editor-surface input:-webkit-autofill,
 html[data-tp-lesson-paper="dark"] .tp-editor-surface input:-webkit-autofill:hover,
 html[data-tp-lesson-paper="dark"] .tp-editor-surface input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px #1e1e1e inset !important;
-  box-shadow: 0 0 0 1000px #1e1e1e inset !important;
-  -webkit-text-fill-color: #f3f4f6 !important;
-  caret-color: #f3f4f6;
+  -webkit-box-shadow: 0 0 0 1000px var(--tp-bg-1) inset !important;
+  box-shadow: 0 0 0 1000px var(--tp-bg-1) inset !important;
+  -webkit-text-fill-color: var(--tp-t-1) !important;
+  caret-color: var(--tp-t-1);
 }
 
 /* Native <select> popups inherit the document color-scheme (:root = dark).
    Match the paper/theme so options never turn dark-on-black or washed out. */
 html[data-tp-theme="dark"] select option,
 html[data-tp-lesson-paper="dark"] .tp-editor-surface select option {
-  background-color: #1e1e1e;
-  color: #f3f4f6;
+  background-color: var(--tp-bg-1);
+  color: var(--tp-t-1);
 }
 
 html[data-tp-theme="light"] select option,

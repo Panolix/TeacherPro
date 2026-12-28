@@ -47,8 +47,8 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             width: "100%",
             gap: "12px",
             padding: "32px",
-            background: "#1e1e1e",
-            color: "#e5e7eb",
+            background: "#1a1a1a",
+            color: "#f5f5f5",
             textAlign: "center",
             overflow: "auto",
           }}
@@ -58,7 +58,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               ? "Something went wrong"
               : `The ${this.props.panelName} panel crashed`}
           </h2>
-          <p style={{ margin: 0, maxWidth: "480px", fontSize: "13px", color: "#9ca3af" }}>
+          <p style={{ margin: 0, maxWidth: "480px", fontSize: "13px", color: "#a6a6a6" }}>
             {this.props.panelName === "app"
               ? "An unexpected error stopped the app from rendering. Your documents are saved on disk."
               : "An unexpected error stopped this panel from rendering. Your documents are saved on disk."}
@@ -70,7 +70,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               maxHeight: "160px",
               overflow: "auto",
               fontSize: "11px",
-              color: "#6b7280",
+              color: "#949494",
               whiteSpace: "pre-wrap",
             }}
           >
@@ -99,9 +99,9 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               style={{
                 padding: "8px 16px",
                 borderRadius: "6px",
-                border: "1px solid #4b5563",
-                background: "transparent",
-                color: "#e5e7eb",
+                border: "1px solid #353535",
+                background: "#262626",
+                color: "#f5f5f5",
                 fontWeight: 500,
                 fontSize: "13px",
                 cursor: "pointer",

@@ -143,7 +143,7 @@ export function SidebarSearchPanel({
                     ) : item.kind === "mindmap" ? (
                       <MindmapIcon />
                     ) : item.kind === "material" || item.kind === "trash-material" ? (
-                      <FileText className="w-4 h-4 shrink-0 text-amber-400/80" />
+                      <FileText className="w-4 h-4 shrink-0" style={{ color: "var(--tp-icon-material)" }} />
                     ) : (
                       <Trash2 className="w-4 h-4 shrink-0 text-[var(--tp-t-3)]" />
                     )}

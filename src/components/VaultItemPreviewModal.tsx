@@ -273,9 +273,9 @@ function MindmapPreview({
         },
         style: {
           background:
-            savedStyle.background || savedStyle.backgroundColor || "#2d2d2d",
-          color: savedStyle.color || "#e5e7eb",
-          border: "1px solid #404040",
+            savedStyle.background || savedStyle.backgroundColor || "#212121",
+          color: savedStyle.color || "#f5f5f5",
+          border: "1px solid #353535",
           borderRadius: "8px",
           padding: "10px 14px",
           fontSize: "14px",
@@ -320,8 +320,8 @@ function MindmapPreview({
         panOnScroll={true}
         proOptions={{ hideAttribution: true }}
       >
-        <Background color="#404040" gap={16} size={1} />
-        <Controls className="!bg-[#1e1e1e] !border-[#333]" />
+        <Background color="#353535" gap={16} size={1} />
+        <Controls className="!bg-[var(--tp-bg-2)] !border-[var(--tp-b-2)]" />
       </ReactFlow>
     </div>
   );

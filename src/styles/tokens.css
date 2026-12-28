@@ -4,6 +4,9 @@
    existing lessons render and print exactly as before. */
 body {
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  font-optical-sizing: auto;
+  font-feature-settings: "cv02", "cv03", "cv04";
+  letter-spacing: 0em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -18,58 +21,64 @@ body {
 }
 
 @theme {
-  --color-background: #121212;
-  --color-foreground: #f8f8f8;
-  --color-panel: #1e1e1e;
-  --color-border: #3a3a3a;
-  --color-muted: #a3a3a3;
+  --color-background: #141414;
+  --color-foreground: #f5f5f5;
+  --color-panel: #1a1a1a;
+  --color-border: #353535;
+  --color-muted: #a6a6a6;
   --color-accent: #38aee6;
-  --color-accent-hover: #4cbbf0;
-  --color-hover: #2a2a2a;
+  --color-accent-hover: #56beee;
+  --color-hover: #2c2c2c;
 }
 
 :root {
-  /* ========== Legacy tokens (kept for backwards compat) ========== */
+  /* ========== Legacy tokens (mapped onto Refined Charcoal + Suite Parity) ========== */
   --tp-accent: #38aee6;
-  --tp-app-bg: #121212;
-  --tp-panel-bg: #1e1e1e;
-  --tp-panel-elevated: #181818;
-  --tp-panel-muted: #222222;
-  --tp-border-strong: #333333;
-  --tp-border-soft: #3a3a3a;
-  --tp-text-primary: #f3f4f6;
-  --tp-text-muted: #9ca3af;
-  --tp-text-soft: #8b95a5;
+  --tp-app-bg: #141414;
+  --tp-panel-bg: #1a1a1a;
+  --tp-panel-elevated: #212121;
+  --tp-panel-muted: #262626;
+  --tp-border-strong: #353535;
+  --tp-border-soft: #474747;
+  --tp-text-primary: #f5f5f5;
+  --tp-text-muted: #a6a6a6;
+  --tp-text-soft: #949494;
   --tp-scrollbar-size: 6px;
-  --tp-scrollbar-track: #161616;
-  --tp-scrollbar-thumb: #3a3a3a;
-  --tp-scrollbar-thumb-hover: #555555;
+  --tp-scrollbar-track: #141414;
+  --tp-scrollbar-thumb: #353535;
+  --tp-scrollbar-thumb-hover: #474747;
 
-  /* ========== v3 Design Tokens (unified layer) ========== */
-  /* Surfaces — layered dark greys */
-  --tp-bg-app:    #181818;  /* app shell background (main area) */
-  --tp-bg-1:      #1e1e1e;  /* primary panel (sidebar, topbar, cards) */
-  --tp-bg-2:      #222222;  /* inputs, inner surfaces */
-  --tp-bg-3:      #252525;  /* subtle hover */
-  --tp-bg-4:      #2d2d2d;  /* stronger hover */
-  --tp-bg-5:      #333333;  /* active / pressed */
-  --tp-bg-6:      #3a3a3a;  /* ghost borders, strong hover */
+  /* ========== v4 Design Tokens — Refined Charcoal (12-token pure neutral scale) ========== */
+  /* Surfaces — balanced neutral greys with crisp step separation */
+  --tp-bg-app:    #141414;  /* app shell background (main area, mindmap canvas) */
+  --tp-bg-1:      #1a1a1a;  /* primary chrome (rail, sidebar, topbar, statusbar) */
+  --tp-bg-2:      #212121;  /* raised surfaces (cards, inputs, modals, menus, pills) */
+  --tp-bg-3:      #262626;  /* elevated controls (secondary buttons, modal inputs) */
+  --tp-bg-4:      #2c2c2c;  /* hover state, meta pills */
+  --tp-bg-5:      #343434;  /* active / pressed, toggle-off track */
+  --tp-bg-6:      #3c3c3c;  /* strong hover */
 
   /* Borders */
-  --tp-b-1:       #2a2a2a;  /* default subtle */
-  --tp-b-2:       #333333;  /* standard */
-  --tp-b-3:       #444444;  /* emphasized */
+  --tp-b-1:       #282828;  /* hairline panel dividers */
+  --tp-b-2:       #353535;  /* standard control borders */
+  --tp-b-3:       #474747;  /* emphasized borders, focus/hover frames */
 
-  /* Text scale */
-  --tp-t-1:       #ffffff;  /* primary */
-  --tp-t-2:       #b8b8b8;  /* secondary */
-  --tp-t-3:       #9a9a9a;  /* tertiary */
-  --tp-t-4:       #8f8f8f;  /* quaternary (labels, captions) */
+  /* Text scale (Suite Parity — crisp #f5 / #d4 / #a6 / #94 matching Lore & TB) */
+  --tp-t-1:       #f5f5f5;  /* primary */
+  --tp-t-2:       #d4d4d4;  /* secondary */
+  --tp-t-3:       #a6a6a6;  /* tertiary */
+  --tp-t-4:       #949494;  /* quaternary (labels, captions, placeholders) */
 
-  /* Accent (Sky #38aee6 — doc/book/teacher suite) + soft variants */
-  --tp-accent-hover:  #4cbbf0;
-  --tp-accent-soft:   rgba(56, 174, 230, 0.15);
-  --tp-accent-softer: rgba(56, 174, 230, 0.08);
+  /* Accent (auto-derived so custom accents update hover & soft tints cleanly) */
+  --tp-accent-hover:  color-mix(in srgb, var(--tp-accent) 85%, white);
+  --tp-accent-soft:   color-mix(in srgb, var(--tp-accent) 15%, transparent);
+  --tp-accent-softer: color-mix(in srgb, var(--tp-accent) 8%, transparent);
+
+  /* Suite Vivid icon tokens (Lore/TB --good #34d399 & --warn #fbbf24 + #a78bfa) */
+  --tp-icon-lesson:   #34d399;
+  --tp-icon-mindmap:  #a78bfa;
+  --tp-icon-folder:   #fbbf24;
+  --tp-icon-material: #fcd34d;
 
   /* Semantic status colors */
   --tp-green: #22c55e;
@@ -287,7 +296,6 @@ html[data-tp-theme="light"] {
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-family: ui-sans-serif, system-ui, sans-serif;
     transition: background-color var(--tp-t-med), color var(--tp-t-med);
   }
 }

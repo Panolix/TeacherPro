@@ -127,11 +127,11 @@ export function renderTipTapContent(content: JSONContent | JSONContent[] | undef
       return `<li style="display:flex;align-items:flex-start;gap:0.5em;margin:0.25em 0;"><input type="checkbox" disabled ${checked} style="margin-top:0.3em;" /><div>${renderTipTapContent(content.content)}</div></li>`;
     }
     case "blockquote":
-      return `<blockquote style="margin:0.5em 0;padding-left:1em;border-left:3px solid var(--tp-accent, #60a5fa);color:var(--tp-t-3,#9ca3af);">${renderTipTapContent(content.content)}</blockquote>`;
+      return `<blockquote style="margin:0.5em 0;padding-left:1em;border-left:3px solid var(--tp-accent, #38aee6);color:var(--tp-t-3,#a6a6a6);">${renderTipTapContent(content.content)}</blockquote>`;
     case "codeBlock":
-      return `<pre style="margin:0.5em 0;padding:8px 10px;border-radius:6px;background:var(--tp-bg-1,#1e1e1e);border:1px solid var(--tp-b-1,#374151);overflow-x:auto;font-family:monospace;"><code>${renderTipTapContent(content.content)}</code></pre>`;
+      return `<pre style="margin:0.5em 0;padding:8px 10px;border-radius:6px;background:var(--tp-bg-1,#1a1a1a);border:1px solid var(--tp-b-1,#282828);overflow-x:auto;font-family:monospace;"><code>${renderTipTapContent(content.content)}</code></pre>`;
     case "horizontalRule":
-      return `<hr style="margin:1em 0;border:none;border-top:1px solid var(--tp-b-1,#374151);" />`;
+      return `<hr style="margin:1em 0;border:none;border-top:1px solid var(--tp-b-1,#282828);" />`;
     case "hardBreak":
       return "<br />";
     case "table":
@@ -141,15 +141,15 @@ export function renderTipTapContent(content: JSONContent | JSONContent[] | undef
     case "tableCell": {
       const cellTag = attrs.header ? "th" : "td";
       const cellStyle = attrs.header
-        ? "padding:8px;border:1px solid var(--tp-b-1,#374151);background:var(--tp-bg-2,#232323);font-weight:600;text-align:left;"
-        : "padding:8px;border:1px solid var(--tp-b-1,#374151);";
+        ? "padding:8px;border:1px solid var(--tp-b-1,#282828);background:var(--tp-bg-2,#212121);font-weight:600;text-align:left;"
+        : "padding:8px;border:1px solid var(--tp-b-1,#282828);";
       return `<${cellTag} style="${cellStyle}">${renderTipTapContent(content.content)}</${cellTag}>`;
     }
     case "tableHeader":
-      return `<th style="padding:8px;border:1px solid var(--tp-b-1,#374151);background:var(--tp-bg-2,#232323);font-weight:600;text-align:left;">${renderTipTapContent(content.content)}</th>`;
+      return `<th style="padding:8px;border:1px solid var(--tp-b-1,#282828);background:var(--tp-bg-2,#212121);font-weight:600;text-align:left;">${renderTipTapContent(content.content)}</th>`;
     case "materialLink": {
       const label = attrs.fileName || attrs.filePath || "Material";
-      return `<span style="display:inline-flex;align-items:center;gap:0.35em;padding:2px 6px;border:1px solid var(--tp-b-2,#374151);border-radius:6px;font-size:0.9em;">${escapeHtml(String(label))}</span>`;
+      return `<span style="display:inline-flex;align-items:center;gap:0.35em;padding:2px 6px;border:1px solid var(--tp-b-2,#353535);border-radius:6px;font-size:0.9em;">${escapeHtml(String(label))}</span>`;
     }
     default:
       return renderTipTapContent(content.content);

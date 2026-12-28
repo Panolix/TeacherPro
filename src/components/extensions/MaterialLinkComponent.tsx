@@ -252,7 +252,7 @@ export function MaterialLinkComponent(props: NodeViewProps) {
           closeContextMenu();
           void handlePreview();
         }}
-        className="inline-flex items-center gap-2 px-2.5 py-1.5 bg-[#222] border border-[#333] rounded-lg hover:border-[color:var(--tp-accent)] transition-all shadow-sm cursor-pointer"
+        className="inline-flex items-center gap-2 px-2.5 py-1.5 bg-[var(--tp-bg-2)] border border-[var(--tp-b-2)] rounded-lg hover:border-[color:var(--tp-accent)] transition-all shadow-sm cursor-pointer"
         style={{ maxWidth: "min(24rem, 100%)" }}
         title={t("editor.materialLink.tooltip", { name: filePath || fileName })}
       >
@@ -262,7 +262,7 @@ export function MaterialLinkComponent(props: NodeViewProps) {
           <File className="w-4 h-4 shrink-0 text-[var(--tp-accent)]" />
         )}
         <span
-          className="text-[13px] text-gray-200 font-medium truncate min-w-0 max-w-[18rem]"
+          className="text-[13px] text-[var(--tp-t-1)] font-medium truncate min-w-0 max-w-[18rem]"
           title={filePath || fileName}
         >
           {fileName}

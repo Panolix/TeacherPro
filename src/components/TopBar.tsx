@@ -302,7 +302,7 @@ function TopAct({
     ? "border border-transparent bg-[var(--tp-accent)] text-[#06131c] font-semibold hover:bg-[var(--tp-accent-hover)] focus-visible:shadow-[0_0_0_2px_var(--tp-bg-1),0_0_0_4px_var(--tp-accent)] focus-visible:border-transparent"
     : active
       ? "border border-[var(--tp-accent)] bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
-      : "border border-[var(--tp-b-1)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]";
+      : "border border-[var(--tp-b-2)] bg-[var(--tp-bg-3)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] hover:border-[var(--tp-b-3)]";
   const hasVisibleLabel = !iconOnly && Boolean(label) && showActionButtonLabels;
   return (
     <button

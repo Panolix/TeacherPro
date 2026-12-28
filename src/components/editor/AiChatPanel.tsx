@@ -242,7 +242,7 @@ export function AiChatPanel({
           role="log"
           aria-live="polite"
           aria-relevant="additions"
-          className="flex-1 overflow-y-auto bg-[var(--tp-bg-app)] px-3.5 py-3.5 space-y-4 [scrollbar-width:thin] [scrollbar-color:#3a3a3a_#161616] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[#161616] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#3a3a3a]"
+          className="flex-1 overflow-y-auto bg-[var(--tp-bg-app)] px-3.5 py-3.5 space-y-4 [scrollbar-width:thin] [scrollbar-color:var(--tp-scrollbar-thumb)_var(--tp-scrollbar-track)] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[var(--tp-scrollbar-track)] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--tp-scrollbar-thumb)]"
         >
           {messages.length === 0 && (
             <div className="flex h-full flex-col items-center justify-center gap-3">

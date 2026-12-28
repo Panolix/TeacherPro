@@ -99,7 +99,7 @@ export function MindmapView() {
   const [edges, setEdges] = useState<Edge[]>([]);
   const [flowInstance, setFlowInstance] = useState<ReactFlowInstance<Node, Edge> | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  const [customNodeColor, setCustomNodeColor] = useState("#2d2d2d");
+  const [customNodeColor, setCustomNodeColor] = useState("#212121");
   const [customEdgeColor, setCustomEdgeColor] = useState(DEFAULT_EDGE_COLOR);
   const [edgeColorScope, setEdgeColorScope] = useState<EdgeColorScope>("line");
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
@@ -605,7 +605,7 @@ export function MindmapView() {
       return;
     }
 
-    const nodeBackground = normalizeHexColor(node.style?.background, "#2d2d2d");
+    const nodeBackground = normalizeHexColor(node.style?.background, "#212121");
     setCustomNodeColor(nodeBackground);
   }, [contextMenu, nodes]);
 
@@ -1283,7 +1283,7 @@ export function MindmapView() {
   }
 
   return (
-    <div className="tp-mindmap h-full w-full bg-[#121212] relative flex flex-col print:bg-white">
+    <div className="tp-mindmap h-full w-full bg-[var(--tp-bg-app)] relative flex flex-col print:bg-white">
       {nodes.length === 0 && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center print:hidden">
           <div
@@ -1322,7 +1322,7 @@ export function MindmapView() {
       {/* Custom Node Edit Modal */}
       {editingNodeId && (
         <div className="absolute inset-0 z-50 bg-black/50 flex items-center justify-center">
-          <div className="bg-[#1e1e1e] border border-[#333] p-6 rounded-[var(--tp-radius-modal)] shadow-xl min-w-[300px]">
+          <div className="bg-[var(--tp-bg-2)] border border-[var(--tp-b-2)] p-6 rounded-[var(--tp-radius-modal)] shadow-xl min-w-[300px]">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-white font-semibold">{t("mindmap.editNode")}</h3>
               <button
@@ -1340,7 +1340,7 @@ export function MindmapView() {
               value={editValue}
               onChange={(e) => setEditValue(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && saveEdit()}
-              className="w-full bg-[#121212] border border-[#333] rounded-md px-3 py-2 text-white focus:outline-none focus:border-[var(--tp-accent)] mb-4"
+              className="w-full bg-[var(--tp-bg-app)] border border-[var(--tp-b-2)] rounded-md px-3 py-2 text-[var(--tp-t-1)] focus:outline-none focus:border-[var(--tp-accent)] mb-4"
               autoFocus
             />
             <div className="flex justify-end gap-2">
@@ -1488,12 +1488,12 @@ export function MindmapView() {
             style={{
               display: "flex",
               flexDirection: "column",
-              backgroundColor: "#222",
-              fill: "#ccc",
-              border: "1px solid #333",
+              backgroundColor: "var(--tp-bg-2)",
+              fill: "var(--tp-t-2)",
+              border: "1px solid var(--tp-b-2)",
             }}
           />
-          <Background className="print:hidden" color="#333" gap={16} />
+          <Background className="print:hidden" color="var(--tp-b-2)" gap={16} />
         </ReactFlow>
       </div>
     </div>

@@ -104,20 +104,21 @@ button:where(:active):not(:disabled) {
 }
 
 .tp-action-btn {
-  background: var(--tp-bg-2);
-  border: 1px solid var(--tp-b-1);
-  color: var(--tp-t-2);
+  background: var(--tp-bg-3);
+  border: 1px solid var(--tp-b-2);
+  color: var(--tp-t-1);
   cursor: pointer;
 }
 .tp-action-btn:hover:not(:disabled) {
   background: var(--tp-bg-4);
+  border-color: var(--tp-b-3);
   color: var(--tp-t-1);
 }
 
 .tp-mini-cal-create {
   background: var(--tp-bg-3);
   border: 1px solid var(--tp-b-2);
-  color: var(--tp-t-2);
+  color: var(--tp-t-1);
   cursor: pointer;
   transition:
     background-color 200ms var(--tp-ease),
@@ -194,15 +195,16 @@ button:where(:active):not(:disabled) {
 
 .tp-topbar-tab {
   background: transparent;
-  border: 1px solid var(--tp-b-1);
+  border: 1px solid var(--tp-b-2);
   color: var(--tp-t-2);
 }
 .tp-topbar-tab:hover:not(:disabled) {
   background: var(--tp-bg-4);
+  border-color: var(--tp-b-3);
   color: var(--tp-t-1);
 }
 .tp-topbar-tab--active {
-  background: var(--tp-bg-3);
+  background: var(--tp-bg-2);
   border-color: var(--tp-accent);
   color: var(--tp-t-1);
 }

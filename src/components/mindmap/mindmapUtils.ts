@@ -153,7 +153,7 @@ function clampColorChannel(value: number): number {
 }
 
 function shiftHexColor(hexColor: string, offset: number): string {
-  const normalized = normalizeHexColor(hexColor, "#2d2d2d");
+  const normalized = normalizeHexColor(hexColor, "#212121");
   const r = clampColorChannel(Number.parseInt(normalized.slice(1, 3), 16) + offset);
   const g = clampColorChannel(Number.parseInt(normalized.slice(3, 5), 16) + offset);
   const b = clampColorChannel(Number.parseInt(normalized.slice(5, 7), 16) + offset);
@@ -161,7 +161,7 @@ function shiftHexColor(hexColor: string, offset: number): string {
 }
 
 export function getReadableTextColor(hexColor: string): string {
-  const normalized = normalizeHexColor(hexColor, "#2d2d2d");
+  const normalized = normalizeHexColor(hexColor, "#212121");
   const r = Number.parseInt(normalized.slice(1, 3), 16);
   const g = Number.parseInt(normalized.slice(3, 5), 16);
   const b = Number.parseInt(normalized.slice(5, 7), 16);
@@ -170,7 +170,7 @@ export function getReadableTextColor(hexColor: string): string {
 }
 
 export function buildNodeColorStyle(backgroundColor: string): Record<string, string> {
-  const normalizedBackground = normalizeHexColor(backgroundColor, "#2d2d2d");
+  const normalizedBackground = normalizeHexColor(backgroundColor, "#212121");
   const textColor = getReadableTextColor(normalizedBackground);
   const borderOffset = textColor === "#ffffff" ? -26 : -16;
 
@@ -182,9 +182,9 @@ export function buildNodeColorStyle(backgroundColor: string): Record<string, str
 }
 
 export const NODE_STYLE = {
-  background: "#2d2d2d",
-  color: "#e5e5e5",
-  border: "1px solid #444",
+  background: "#212121",
+  color: "#f5f5f5",
+  border: "1px solid #353535",
   borderRadius: "8px",
   padding: "10px 20px",
   fontSize: "13px",
@@ -204,7 +204,7 @@ export const MATERIAL_NODE_STYLE = {
 };
 
 export const NODE_COLOR_PRESETS: NodeColorPreset[] = [
-  { id: "slate", label: "Slate", style: buildNodeColorStyle("#2d2d2d") },
+  { id: "slate", label: "Slate", style: buildNodeColorStyle("#212121") },
   { id: "blue", label: "Blue", style: { background: "#38aee6", color: "#06131c", border: "1px solid #2b9ad0" } },
   { id: "emerald", label: "Emerald", style: buildNodeColorStyle("#059669") },
   { id: "amber", label: "Amber", style: buildNodeColorStyle("#d97706") },

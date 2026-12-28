@@ -133,7 +133,7 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
         </div>
 
         {/* Full-height card list with in-card expand & title-only Insert */}
-        <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--tp-bg-app)] p-3 [scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:#3a3a3a_#161616] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[#161616] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#3a3a3a]">
+        <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--tp-bg-app)] p-3 [scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:var(--tp-scrollbar-thumb)_var(--tp-scrollbar-track)] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[var(--tp-scrollbar-track)] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--tp-scrollbar-thumb)]">
           {loading && (
             <p className="text-[13px] text-[var(--tp-t-3)]">{t("editor.methodBank.loading")}</p>
           )}
