@@ -108,6 +108,24 @@ export function CalendarView() {
   const monthDay = language === "de" ? "d. MMM" : "MMM d";
   const monthDayYear = language === "de" ? "d. MMM yyyy" : "MMM d, yyyy";
   const weekdayMonthDay = language === "de" ? "EEE, d. MMM" : "EEE, MMM d";
+  // Widest possible date fragments for the active locale so the week label
+  // reserves a constant slot and "New lesson" never shifts while navigating.
+  const widestMonthDay = useMemo(() => {
+    let best = "";
+    for (let month = 0; month < 12; month++) {
+      const sample = format(new Date(2024, month, 28), monthDay, { locale: dateLocale });
+      if (sample.length > best.length) best = sample;
+    }
+    return best;
+  }, [dateLocale, monthDay]);
+  const widestMonthDayYear = useMemo(() => {
+    let best = "";
+    for (let month = 0; month < 12; month++) {
+      const sample = format(new Date(2024, month, 28), monthDayYear, { locale: dateLocale });
+      if (sample.length > best.length) best = sample;
+    }
+    return best;
+  }, [dateLocale, monthDayYear]);
 
   const start = useMemo(
     () => startOfWeek(currentWeek, { weekStartsOn: 1 }),
@@ -706,10 +724,15 @@ export function CalendarView() {
           {t('calendar.navigation.today')}
         </Button>
         <span
-          className="text-[14px] font-semibold tracking-[-0.01em]"
+          className="grid text-[14px] font-semibold tracking-[-0.01em] tabular-nums"
           style={{ color: "var(--tp-t-1)" }}
         >
-          {t('calendar.weekLabel', { week: format(start, "I"), start: format(start, monthDay, { locale: dateLocale }), end: format(addDays(start, SCHOOL_WEEK_DAYS - 1), monthDayYear, { locale: dateLocale }) })}
+          <span className="invisible col-start-1 row-start-1 whitespace-nowrap" aria-hidden="true">
+            {t('calendar.weekLabel', { week: "88", start: widestMonthDay, end: widestMonthDayYear })}
+          </span>
+          <span className="col-start-1 row-start-1 whitespace-nowrap">
+            {t('calendar.weekLabel', { week: format(start, "I"), start: format(start, monthDay, { locale: dateLocale }), end: format(addDays(start, SCHOOL_WEEK_DAYS - 1), monthDayYear, { locale: dateLocale }) })}
+          </span>
         </span>
 
         <Button

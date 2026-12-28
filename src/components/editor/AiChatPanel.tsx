@@ -600,7 +600,10 @@ export function AiChatPanel({
                         background: `conic-gradient(var(--tp-accent) 0 ${ctxPct}%, var(--tp-b-3) ${ctxPct}% 100%)`,
                       }}
                     />
-                    <span>{ctxPct}%</span>
+                    <span className="grid justify-items-end tabular-nums">
+                      <span className="invisible col-start-1 row-start-1" aria-hidden="true">100%</span>
+                      <span className="col-start-1 row-start-1">{ctxPct}%</span>
+                    </span>
                   </button>
                 )}
                 <button

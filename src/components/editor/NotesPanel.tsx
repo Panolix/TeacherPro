@@ -247,7 +247,7 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
               {pinnedReminder ? pinnedReminder.text : t("editor.panels.noPinnedReminder")}
             </span>
             {reminders.length > 0 && (
-              <span className="inline-flex h-[20px] items-center rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-1)] px-1.5 text-[13px] font-medium text-[var(--tp-t-3)] tabular-nums">
+              <span className="inline-flex h-[20px] min-w-[24px] items-center justify-center rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-1)] px-1.5 text-[13px] font-medium text-[var(--tp-t-3)] tabular-nums">
                 {reminders.length}
               </span>
             )}

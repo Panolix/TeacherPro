@@ -57,8 +57,14 @@ export function ChatContextBar() {
             />
           )}
         </div>
-        <span className="shrink-0 whitespace-nowrap">
-          {formatTokens(used)}/{formatTokens(totalTokens)} ({pct}%)
+        <span className="shrink-0 whitespace-nowrap tabular-nums grid justify-items-end">
+          {/* Invisible widest-case string reserves the slot so the bar never resizes. */}
+          <span className="invisible col-start-1 row-start-1" aria-hidden="true">
+            {formatTokens(totalTokens)}/{formatTokens(totalTokens)} (100%)
+          </span>
+          <span className="col-start-1 row-start-1">
+            {formatTokens(used)}/{formatTokens(totalTokens)} ({pct}%)
+          </span>
         </span>
       </div>
 

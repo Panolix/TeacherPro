@@ -75,7 +75,7 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
           <span className="flex-1 truncate text-[14px] font-semibold text-[var(--tp-t-1)]">
             {t("editor.panels.methodBank")}
           </span>
-          <span className="inline-flex h-[24px] shrink-0 items-center rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] px-[7px] text-[13px] font-medium text-[var(--tp-t-3)] tabular-nums">
+          <span className="inline-flex h-[24px] min-w-[38px] shrink-0 items-center justify-center rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] px-[7px] text-[13px] font-medium text-[var(--tp-t-3)] tabular-nums">
             {filtered.length}
           </span>
           <button
