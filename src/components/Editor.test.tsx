@@ -27,6 +27,8 @@ const editorMock = vi.hoisted(() => {
     splitCell: () => false,
     toggleHeaderRow: () => false,
     toggleHeaderColumn: () => false,
+    undo: () => false,
+    redo: () => false,
   };
   const editor = {
     getJSON: () => state.doc,
@@ -47,6 +49,8 @@ const editorMock = vi.hoisted(() => {
     },
     isDestroyed: false,
     can: () => canMethods,
+    isActive: () => false,
+    getHTML: () => "",
     chain: () => ({
       focus: () => ({
         insertContent: () => ({ run: () => true }),
@@ -66,6 +70,11 @@ vi.mock("./editor/MenuBar", () => ({ MenuBar: () => null }));
 vi.mock("./editor/EditorContextMenu", () => ({ EditorContextMenu: () => null }));
 vi.mock("./editor/LessonPdfPreviewModal", () => ({ LessonPdfPreviewModal: () => null }));
 vi.mock("./editor/MethodBankPanel", () => ({ MethodBankPanel: () => null }));
+vi.mock("./editor/NotesPanel", () => ({
+  NotesPanel: ({ notes, onChange }: { notes: string; onChange: (value: string) => void }) => (
+    <textarea aria-label="notes" value={notes} onChange={(e) => onChange(e.target.value)} />
+  ),
+}));
 vi.mock("./editor/AiChatPanel", () => ({ AiChatPanel: () => null }));
 vi.mock("./editor/DraftGeneratorDialog", () => ({ DraftGeneratorDialog: () => null }));
 vi.mock("./editor/CustomTableDialog", () => ({ CustomTableDialog: () => null }));
