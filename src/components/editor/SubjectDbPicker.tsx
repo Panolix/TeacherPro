@@ -506,8 +506,8 @@ export function SubjectDbPicker({
 
   const sourceTabs = loreEnabled ? (
     <div
-      className="flex gap-1 p-1 mb-1 rounded-[var(--tp-radius-control)] border"
-      style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}
+      className="flex gap-0.5 p-[3px] mb-1 rounded-[var(--tp-radius-control)] border"
+      style={{ borderColor: "var(--tp-b-1)", background: "var(--tp-bg-app)" }}
     >
       <button
         type="button"
@@ -518,7 +518,7 @@ export function SubjectDbPicker({
         }}
         className={`flex-auto h-[28px] inline-flex items-center justify-center rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
           activeTab === "off"
-            ? "bg-[var(--tp-bg-4)] text-[var(--tp-t-1)]"
+            ? "bg-[var(--tp-bg-4)] text-[var(--tp-accent)] shadow-[0_1px_2px_rgba(0,0,0,0.42)]"
             : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)]"
         }`}
       >
@@ -529,7 +529,7 @@ export function SubjectDbPicker({
         onClick={() => setTabOverride("local")}
         className={`flex-auto h-[28px] inline-flex items-center justify-center rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
           activeTab === "local"
-            ? "bg-[var(--tp-bg-4)] text-[var(--tp-t-1)]"
+            ? "bg-[var(--tp-bg-4)] text-[var(--tp-accent)] shadow-[0_1px_2px_rgba(0,0,0,0.42)]"
             : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)]"
         }`}
       >
@@ -545,7 +545,7 @@ export function SubjectDbPicker({
         }}
         className={`flex-auto h-[28px] inline-flex items-center justify-center gap-1 rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
           activeTab === "lore"
-            ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
+            ? "bg-[var(--tp-bg-4)] text-[var(--tp-accent)] shadow-[0_1px_2px_rgba(0,0,0,0.42)]"
             : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)]"
         }`}
       >

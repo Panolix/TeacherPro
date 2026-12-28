@@ -32,7 +32,7 @@
   color: #888888;
   border-radius: var(--tp-radius-control);
   cursor: pointer;
-  transition: all 120ms;
+  transition: background-color var(--tp-t-med), color var(--tp-t-med), transform var(--tp-t-press);
 }
 
 .tp-settings-close:hover {
@@ -64,7 +64,7 @@
   font-weight: 500;
   cursor: pointer;
   border-radius: var(--tp-radius-control);
-  transition: all 120ms;
+  transition: background-color var(--tp-t-med), color var(--tp-t-med), transform var(--tp-t-press);
   text-align: left;
 }
 
@@ -134,7 +134,7 @@
   font-family: inherit;
   font-size: 13px;
   outline: none;
-  transition: border-color 120ms;
+  transition: border-color var(--tp-t-med);
   width: 100%;
 }
 
@@ -176,7 +176,7 @@ select.tp-input {
   border-radius: 100px;
   position: relative;
   cursor: pointer;
-  transition: all 120ms;
+  transition: background-color var(--tp-t-med), border-color var(--tp-t-med);
   flex-shrink: 0;
   border: none;
   padding: 0;
@@ -199,7 +199,7 @@ select.tp-input {
   height: 20px;
   background: white;
   border-radius: 50%;
-  transition: all 120ms;
+  transition: transform var(--tp-t-med);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
@@ -219,7 +219,7 @@ select.tp-input {
   height: var(--tp-control-md);
   border-radius: 50%;
   cursor: pointer;
-  transition: all 120ms;
+  transition: transform var(--tp-t-med), border-color var(--tp-t-med), box-shadow var(--tp-t-med);
   border: 2px solid transparent;
   position: relative;
   padding: 0;
@@ -259,7 +259,7 @@ button.tp-color-option:active {
   color: #b8b8b8;
   border-radius: var(--tp-radius-control);
   cursor: pointer;
-  transition: all 120ms;
+  transition: background-color var(--tp-t-med), color var(--tp-t-med), border-color var(--tp-t-med), transform var(--tp-t-press);
 }
 
 .tp-num-btn:hover {
@@ -310,7 +310,7 @@ button.tp-color-option:active {
   white-space: nowrap;
   cursor: pointer;
   border-radius: var(--tp-radius-control);
-  transition: all 140ms ease;
+  transition: background-color var(--tp-t-med), color var(--tp-t-med), border-color var(--tp-t-med), filter var(--tp-t-fast), transform var(--tp-t-press);
 }
 
 .tp-btn:hover {
@@ -349,7 +349,7 @@ button.tp-color-option:active {
   background: transparent;
   border: none;
   cursor: pointer;
-  transition: all 100ms;
+  transition: background-color var(--tp-t-med), color var(--tp-t-med), transform var(--tp-t-press);
   font-family: inherit;
 }
 .tp-context-menu--legacy button.tp-cm-mini-btn {
@@ -399,7 +399,7 @@ button.tp-color-option:active {
   gap: 0;
   border: 1px solid #444;
   border-radius: 6px;
-  transition: transform 120ms ease, box-shadow 120ms ease;
+  transition: transform var(--tp-t-med), box-shadow var(--tp-t-med);
 }
 .tp-context-menu--legacy button.tp-cm-swatch:hover:not(:disabled) {
   transform: scale(1.08);

@@ -288,7 +288,7 @@ html[data-tp-theme="light"] {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: ui-sans-serif, system-ui, sans-serif;
-    transition: background-color 0.2s ease, color 0.2s ease;
+    transition: background-color var(--tp-t-med), color var(--tp-t-med);
   }
 }
 

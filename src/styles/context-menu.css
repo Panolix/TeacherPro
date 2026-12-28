@@ -22,7 +22,7 @@
   line-height: 18px;
   color: var(--tp-t-1);
   cursor: pointer;
-  transition: all 100ms;
+  transition: background-color var(--tp-t-med), color var(--tp-t-med), border-color var(--tp-t-med), transform var(--tp-t-press);
   position: relative;
 }
 
@@ -134,7 +134,7 @@
   height: 22px;
   border-radius: 50%;
   cursor: pointer;
-  transition: all 100ms;
+  transition: transform var(--tp-t-med), border-color var(--tp-t-med), box-shadow var(--tp-t-med);
   border: 2px solid transparent;
   padding: 0;
 }

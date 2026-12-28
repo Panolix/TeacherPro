@@ -1,8 +1,23 @@
 /* ====== Calm Studio & Silk Press Motion (Unified Suite) ====== */
 
 :root {
-  --tp-press: 0.982;
-  --tp-press-dim: 0.93;
+  --tp-press: 0.98;
+}
+
+/* Tailwind v4 resets button cursor to default; enforce consistent pointing-hand across all interactive controls. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  a[href],
+  label[for] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+  }
 }
 
 button, a, input, select, textarea {
@@ -22,7 +37,6 @@ button:not(:disabled) {
 
 button:where(:active):not(:disabled) {
   transform: scale(var(--tp-press));
-  filter: brightness(var(--tp-press-dim));
   transition-duration: 110ms;
 }
 
