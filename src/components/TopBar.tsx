@@ -8,7 +8,7 @@ import {
   BookOpen,
   Eye,
   Printer,
-  Download,
+  Upload,
   Save,
   Table,
   Plus,
@@ -107,7 +107,7 @@ export function TopBar() {
           type="button"
           onClick={toggleWeeklyView}
           aria-pressed={calendarActive}
-          className={`tp-topbar-tab inline-flex h-[var(--tp-control-md)] items-center gap-1.5 whitespace-nowrap px-2.5 rounded-md text-[13px] font-medium${
+          className={`tp-topbar-tab inline-flex h-[var(--tp-control-md)] items-center gap-1.5 whitespace-nowrap px-2.5 rounded-md text-[14px] font-medium${
             calendarActive ? " tp-topbar-tab--active" : ""
           }`}
           title={t('topbar.openWeeklyPlanner')}
@@ -119,7 +119,7 @@ export function TopBar() {
 
       {/* CENTER — breadcrumb */}
       <div
-        className="flex-1 min-w-0 flex items-center gap-1.5 px-2 text-[13px]"
+        className="flex-1 min-w-0 flex items-center gap-1.5 px-2 text-[14px]"
         style={{ color: "var(--tp-t-3)" }}
       >
         {vaultPath && (
@@ -216,7 +216,7 @@ export function TopBar() {
             <TopAct
               iconOnly
               title={t('topbar.exportPdf')}
-              icon={<Download className="w-4 h-4" />}
+              icon={<Upload className="w-4 h-4" />}
               onClick={editorActions.export}
               disabled={editorActions.isPdfBusy}
             />
@@ -261,7 +261,7 @@ export function TopBar() {
             <TopAct
               iconOnly
               title={t('topbar.exportPdf')}
-              icon={<Download className="w-4 h-4" />}
+              icon={<Upload className="w-4 h-4" />}
               onClick={mindmapActions.export}
               disabled={mindmapActions.isPdfBusy}
             />
@@ -312,8 +312,12 @@ function TopAct({
       title={title ?? label}
       aria-label={title ?? label}
       aria-pressed={active}
-      className={`inline-flex h-[var(--tp-control-md)] select-none items-center gap-1.5 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
-        hasVisibleLabel ? "px-1.5 @min-[1000px]:px-2.5" : "px-1.5"
+      className={`inline-flex h-[var(--tp-control-md)] select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[14px] font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
+        iconOnly
+          ? "w-[var(--tp-control-md)] shrink-0 px-0"
+          : hasVisibleLabel
+            ? "px-1.5 @min-[1000px]:px-2.5"
+            : "w-[var(--tp-control-md)] shrink-0 px-0"
       } ${toneClass}`}
     >
       {icon}
@@ -328,7 +332,7 @@ function TopAct({
 function BusyPill({ label }: { label: string }) {
   return (
     <span
-      className="hidden items-center gap-1.5 text-[length:var(--tp-font-body-sm)] @min-[900px]:inline-flex"
+      className="hidden items-center gap-1.5 text-[13px] @min-[900px]:inline-flex"
       style={{ color: "var(--tp-t-3)" }}
       role="status"
       aria-live="polite"

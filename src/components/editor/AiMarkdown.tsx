@@ -31,7 +31,7 @@ function renderInline(line: string, baseKey: string): ReactNode[] {
       tokens.push(<em key={`${baseKey}-i${k++}`}>{decodeHtmlEntities(match[3])}</em>);
     } else if (match[4] !== undefined) {
       tokens.push(
-        <code key={`${baseKey}-c${k++}`} className="rounded bg-black/20 px-1 font-mono text-[11px]">
+        <code key={`${baseKey}-c${k++}`} className="rounded bg-black/20 px-1 font-mono text-[13px]">
           {match[4]}
         </code>,
       );
@@ -70,7 +70,7 @@ export function AiMarkdown({ text }: { text: string }) {
         rendered.push(
           <pre
             key={`code-${startIdx}`}
-            className="my-1 overflow-x-auto rounded-md bg-black/30 p-2.5 font-mono text-[12px] leading-relaxed"
+            className="my-1 overflow-x-auto rounded-[var(--tp-radius-control)] bg-black/30 p-2.5 font-mono text-[13px] leading-relaxed"
           >
             <code>{codeLines.join("\n")}</code>
           </pre>,
@@ -86,7 +86,7 @@ export function AiMarkdown({ text }: { text: string }) {
           ? "font-bold text-[14px] mt-2 mb-0.5 text-[var(--tp-t-1)]"
           : level === 2
             ? "font-semibold text-[13px] mt-1.5 mb-0.5 text-[var(--tp-t-1)]"
-            : "font-semibold text-[12px] mt-1 mb-0.5 text-[var(--tp-t-1)]";
+            : "font-semibold text-[13px] mt-1 mb-0.5 text-[var(--tp-t-1)]";
         rendered.push(<div key={i} className={cls}>{renderInline(headingMatch[2], String(i))}</div>);
         i++; continue;
       }
@@ -140,7 +140,7 @@ export function AiMarkdown({ text }: { text: string }) {
             tableRows.push(
               <tr key={ri}>
                 {row.map((cell, ci) => (
-                  <td key={ci} className={`px-2 py-1 text-[12px] border border-[var(--tp-b-2)] ${ri === 0 ? "font-semibold bg-[var(--tp-bg-2)]" : ""}`}>
+                  <td key={ci} className={`px-2 py-1 text-[13px] border border-[var(--tp-b-2)] ${ri === 0 ? "font-semibold bg-[var(--tp-bg-2)]" : ""}`}>
                     {renderInline(cell, `${ri}-${ci}`)}
                   </td>
                 ))}

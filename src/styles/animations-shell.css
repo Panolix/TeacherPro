@@ -204,7 +204,7 @@ button:where(:active):not(:disabled) {
 .tp-tree-row {
   position: relative;
   color: var(--tp-t-2);
-  font-size: var(--tp-font-body-sm);
+  font-size: var(--tp-font-ui);
   border-radius: var(--tp-radius-control);
   transition:
     background-color 120ms var(--tp-ease),
@@ -230,20 +230,21 @@ button:where(:active):not(:disabled) {
 }
 .tp-tree-meta {
   color: var(--tp-t-4);
-  font-size: var(--tp-font-caption);
+  font-size: var(--tp-font-ui);
   font-variant-numeric: tabular-nums;
 }
 
-/* Right-rail group caption. */
+/* Right-rail section label (11px medium uppercase — fits 76px rail cleanly). */
 .tp-rail-label {
   width: 100%;
-  padding: 4px 4px 2px;
+  padding: 5px 2px 2px;
   text-align: center;
-  font-size: var(--tp-font-caption);
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--tp-t-4);
+  color: var(--tp-t-3);
   user-select: none;
+  white-space: nowrap;
 }
 

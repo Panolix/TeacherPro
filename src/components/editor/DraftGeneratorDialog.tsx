@@ -389,7 +389,7 @@ export function DraftGeneratorDialog({
       >
         <div className="mb-4 flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-[var(--tp-accent)]" />
-          <span className="flex-1 text-sm font-semibold text-[var(--tp-t-1)]">
+          <span className="flex-1 text-[14px] font-semibold text-[var(--tp-t-1)]">
             {t("editor.aiDraft.title")}
           </span>
           <button
@@ -469,14 +469,14 @@ export function DraftGeneratorDialog({
                 />
               </div>
             ) : (
-              <div className="mt-1 text-[12.5px]" style={{ color: "var(--tp-t-3)" }}>
+              <div className="mt-1 text-[13px]" style={{ color: "var(--tp-t-3)" }}>
                 {t("editor.aiDraft.noKb")}
               </div>
             )}
           </div>
 
           {error && (
-            <div className="rounded-md px-3 py-2 text-[12.5px]" style={{ background: "var(--tp-bg-2)", border: "1px solid var(--tp-b-2)", color: "#f87171" }}>
+            <div className="rounded-md px-3 py-2 text-[13px]" style={{ background: "var(--tp-bg-2)", border: "1px solid var(--tp-b-2)", color: "#f87171" }}>
               {error}
             </div>
           )}
@@ -485,13 +485,13 @@ export function DraftGeneratorDialog({
             <div className="rounded-[var(--tp-radius-card)] border p-3" style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}>
               <div className="text-[13px] font-semibold text-[var(--tp-t-1)]">{result.title}</div>
               {result.objectives.length > 0 && (
-                <ul className="mt-2 list-disc pl-5 text-[12.5px] text-[var(--tp-t-4)]">
+                <ul className="mt-2 list-disc pl-5 text-[13px] text-[var(--tp-t-4)]">
                   {result.objectives.map((o, i) => (
                     <li key={`obj-${i}`}>{o}</li>
                   ))}
                 </ul>
               )}
-              <table className="mt-3 w-full text-[11px]" style={{ color: "var(--tp-t-1)" }}>
+              <table className="mt-3 w-full text-[13px]" style={{ color: "var(--tp-t-1)" }}>
                 <thead>
                   <tr style={{ color: "var(--tp-t-4)" }}>
                     <th className="py-1 pr-2 text-left font-medium">{t("editor.table.time")}</th>

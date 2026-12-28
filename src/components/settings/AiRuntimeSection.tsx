@@ -69,16 +69,16 @@ export function AiRuntimeSection({
           style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}
         >
           <div className="min-w-0 flex-1">
-            <div className="text-[12.5px] font-medium text-[var(--tp-t-1)]">
+            <div className="text-[13px] font-medium text-[var(--tp-t-1)]">
               BAAI / BGE Reranker v2 M3
             </div>
-            <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+            <div className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
               {rerankerStatus?.downloaded
                 ? t("settings.ai.ragRerankerInstalled")
                 : t("settings.ai.ragRerankerNotDownloaded")}
             </div>
             {rerankerStatus?.error && rerankerStatus.state === "failed" && (
-              <div className="text-[11px] text-red-400">{rerankerStatus.error}</div>
+              <div className="text-[13px] text-red-400">{rerankerStatus.error}</div>
             )}
           </div>
           {rerankerStatus?.downloaded ? (
@@ -104,7 +104,7 @@ export function AiRuntimeSection({
                   }}
                 />
               </div>
-              <span className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+              <span className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
                 {rerankerStatus.state === "verifying"
                   ? t("settings.aiV3.verifying")
                   : `${rerankerStatus.total > 0 ? Math.min(100, Math.round((rerankerStatus.received / rerankerStatus.total) * 100)) : 0}%`}

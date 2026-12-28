@@ -24,6 +24,8 @@ pub struct Preview {
 pub struct PageEdit {
     page: u32,
     text: String,
+    #[serde(default)]
+    clear: bool,
 }
 
 impl Source {
@@ -143,6 +145,7 @@ fn apply_review(
     let (_, count) = pdf::review_document(&path)?;
     let mut seen = BTreeSet::new();
     let mut chunks = Vec::new();
+    let mut cleared_pages = Vec::new();
     if pages.is_empty() || pages.len() > pdf::MAX_OCR_PAGES {
         return Err("Select 1–300 reviewed pages.".into());
     }
@@ -152,6 +155,10 @@ fn apply_review(
         }
         if edit.page == 0 || edit.page as usize > count || !seen.insert(edit.page) {
             return Err("Invalid or duplicate page.".into());
+        }
+        if edit.clear {
+            cleared_pages.push(edit.page as i64);
+            continue;
         }
         let page = pdf::PageText {
             text: edit.text,
@@ -169,9 +176,13 @@ fn apply_review(
             return Err("Run Scan & Import before reviewing pages with this model.".into());
         }
     }
-    let texts: Vec<_> = chunks.iter().map(|c| c.text.clone()).collect();
-    let vectors = embed(&texts)?;
-    let rows = super::index_rows(chunks, vectors)?;
+    let rows = if chunks.is_empty() {
+        Vec::new()
+    } else {
+        let texts: Vec<_> = chunks.iter().map(|c| c.text.clone()).collect();
+        let vectors = embed(&texts)?;
+        super::index_rows(chunks, vectors)?
+    };
     if scan::fingerprint(&path)? != fingerprint {
         return Err("PDF changed during indexing.".into());
     }
@@ -180,7 +191,14 @@ fn apply_review(
     }
     let conn = store_sqlite::open(vault)?;
     store_sqlite::assert_embedder(&conn, model)?;
-    store_sqlite::replace_reviewed_pages(&conn, &meta, &source.filename, fingerprint, &rows)?;
+    store_sqlite::replace_reviewed_pages_with_clears(
+        &conn,
+        &meta,
+        &source.filename,
+        fingerprint,
+        &rows,
+        &cleared_pages,
+    )?;
     Ok(())
 }
 
@@ -223,6 +241,7 @@ mod tests {
             vec![PageEdit {
                 page: 1,
                 text: approved.into(),
+                clear: false,
             }]
         };
         let lookup = |q| store_sqlite::fts_search_precise(&conn, "History", None, None, None, q, 5).unwrap();

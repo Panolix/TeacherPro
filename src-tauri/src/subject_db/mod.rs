@@ -1,6 +1,7 @@
 pub mod pdf;
 pub mod chunk;
 pub mod lore;
+pub mod lore_bridge;
 pub mod store_sqlite;
 mod scan;
 pub mod review;
@@ -51,6 +52,10 @@ pub struct ScoredChunk {
     /// Raw cosine similarity from dense retrieval (before RRF/rerank).
     /// Exposed so callers can apply confidence floors or debug rankings.
     pub dense_score: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub printed_page: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub section_label: Option<String>,
 }
 
 /// A single PDF file visible in the tree (at any folder level).
@@ -106,7 +111,7 @@ fn subject_db_dir(vault_path: &str) -> PathBuf {
 /// Resolve SubjectDBs and refuse to use it when it is a junction/symlink that
 /// points outside the vault. All destructive SubjectDB operations go through
 /// this check before touching the filesystem.
-fn subject_db_dir_checked(vault_path: &str) -> Result<PathBuf, String> {
+pub(super) fn subject_db_dir_checked(vault_path: &str) -> Result<PathBuf, String> {
     let db_dir = crate::vault_paths::resolve_within(Path::new(vault_path), &subject_db_dir(vault_path))?;
     std::fs::create_dir_all(&db_dir).map_err(|e| format!("Failed to create SubjectDBs: {e}"))?;
     let canonical_db =
@@ -385,6 +390,7 @@ fn subject_db_list_sync(vault_path: &str) -> Result<Vec<SubjectDbInfo>, String> 
     }
 
     let mut subjects = Vec::new();
+    let mut seen_lore_topics = std::collections::HashSet::new();
     for s_entry in collect_dirs(&db_dir)? {
         let subject_name = s_entry.file_name().to_string_lossy().to_string();
         let subject_path = checked_db_target(vault_path, &s_entry.path())?;
@@ -406,6 +412,7 @@ fn subject_db_list_sync(vault_path: &str) -> Result<Vec<SubjectDbInfo>, String> 
                 let topic_name = t_entry.file_name().to_string_lossy().to_string();
                 let topic_path = checked_db_target(vault_path, &t_entry.path())?;
                 let topic_key = (subject_name.clone(), grade_name.clone(), topic_name.clone());
+                seen_lore_topics.insert(topic_key.clone());
 
                 let chunk_count = topic_counts.get(&topic_key).copied().unwrap_or(0);
 
@@ -427,6 +434,58 @@ fn subject_db_list_sync(vault_path: &str) -> Result<Vec<SubjectDbInfo>, String> 
 
         subjects.push(SubjectDbInfo { subject: subject_name, grades, files: subject_pdfs });
     }
+
+    // Surface SQLite-only Lore books even if their filesystem topic/grade/subject
+    // folder was renamed or deleted, so they stay visible and deletable.
+    let mut orphan_lore: Vec<_> = lore_by_topic
+        .into_iter()
+        .filter(|(key, _)| !seen_lore_topics.contains(key))
+        .collect();
+    orphan_lore.sort_by(|(a, _), (b, _)| a.cmp(b));
+    for ((subject_name, grade_name, topic_name), entries) in orphan_lore {
+        let key = (subject_name.clone(), grade_name.clone(), topic_name.clone());
+        let chunk_count = topic_counts.get(&key).copied().unwrap_or(0);
+        let mut files: Vec<SubjectDbFile> = entries
+            .into_iter()
+            .map(|(name, count)| SubjectDbFile {
+                name,
+                is_embedded: count > 0,
+                chunk_count: count.max(0) as usize,
+            })
+            .collect();
+        files.sort_by(|a, b| a.name.cmp(&b.name));
+        let topic = SubjectDbTopic {
+            name: topic_name,
+            chunk_count: chunk_count as usize,
+            pending_pdfs: 0,
+            files,
+        };
+        let subject_entry = match subjects.iter_mut().find(|s| s.subject == subject_name) {
+            Some(s) => s,
+            None => {
+                subjects.push(SubjectDbInfo {
+                    subject: subject_name,
+                    grades: Vec::new(),
+                    files: Vec::new(),
+                });
+                subjects.last_mut().unwrap()
+            }
+        };
+        let grade_entry = match subject_entry.grades.iter_mut().find(|g| g.name == grade_name) {
+            Some(g) => g,
+            None => {
+                subject_entry.grades.push(SubjectDbGrade {
+                    name: grade_name,
+                    topics: Vec::new(),
+                    files: Vec::new(),
+                });
+                subject_entry.grades.last_mut().unwrap()
+            }
+        };
+        grade_entry.topics.push(topic);
+        grade_entry.topics.sort_by(|a, b| a.name.cmp(&b.name));
+    }
+    subjects.sort_by(|a, b| a.subject.cmp(&b.subject));
 
     Ok(subjects)
 }
@@ -1002,24 +1061,32 @@ pub async fn subject_db_import_lore(
 
         let book = lore::read_book(Path::new(&book_dir))?;
         let unit_count = book.units.len();
-        let pairs = lore::chunk_units(&book.units);
-        if pairs.is_empty() {
+        let lore_chunks = lore::chunk_units_with_meta(&book.units);
+        if lore_chunks.is_empty() {
             return Err("The Lore book contains no text units to import.".to_string());
         }
-        let texts: Vec<String> = pairs.iter().map(|(text, _)| text.clone()).collect();
+        let texts: Vec<String> = lore_chunks.iter().map(|c| c.text.clone()).collect();
         let vectors = embeddings::embed_document_for(&app, &embedder_id, &texts, Some(&SCAN_CANCEL))?;
 
-        // Normalize for pure dot-product cosine and pair with page metadata.
-        let rows: Vec<(String, i64, String, Vec<f32>)> = pairs
+        // Normalize for pure dot-product cosine and preserve Lore metadata in
+        // optional SQLite columns without mutating `chunks.text`.
+        let rows: Vec<store_sqlite::LoreIndexRow> = lore_chunks
             .into_iter()
             .zip(vectors)
-            .map(|((text, page), mut vector)| {
+            .map(|(lc, mut vector)| {
                 let norm = vector.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
                 for x in vector.iter_mut() {
                     *x /= norm;
                 }
-                let language = chunk::detect_language(&text);
-                (text, page as i64, language, vector)
+                let language = chunk::detect_language(&lc.text);
+                (
+                    lc.text,
+                    lc.page as i64,
+                    language,
+                    lc.printed_page,
+                    lc.section_label,
+                    vector,
+                )
             })
             .collect();
         let chunk_count = rows.len();
@@ -1036,12 +1103,13 @@ pub async fn subject_db_import_lore(
         // the import below then rebuilds the DB for the active model.
         if scan_cancelled() { return Err("cancelled".into()); }
         store_sqlite::reset_if_index_outdated(&conn, &embedder_id, chunk::CHUNKER_VERSION)?;
-        store_sqlite::replace_document(
+        store_sqlite::replace_lore_document(
             &conn,
             &subject,
             &grade,
             &topic,
             &filename,
+            &book_dir,
             &rows,
             &fingerprint,
         )?;
@@ -1195,7 +1263,8 @@ pub async fn subject_db_query(
 
     let fts_query = query.clone();
     let embedder_for_index = embedder_id.clone();
-    let (dense, fts, precise_empty) = crate::ai::client::run_blocking(move || {
+    let vault_for_meta = vault_path.clone();
+    let (dense, fts, precise_empty, display_meta) = crate::ai::client::run_blocking(move || {
         // Queries only read; avoid creating the index file/schema or requiring
         // write access during retrieval.
         let conn = store_sqlite::open_read_only(&vault_path)?;
@@ -1225,10 +1294,17 @@ pub async fn subject_db_query(
                 fts = search(&terms)?;
             }
         }
+        let ids: Vec<i64> = dense
+            .iter()
+            .chain(fts.iter())
+            .map(|r| r.row.chunk_id)
+            .collect();
+        let display_meta = store_sqlite::fetch_chunk_display_meta(&tx, &ids);
         tx.commit().map_err(|e| e.to_string())?;
-        Ok((dense, fts, precise_empty))
+        Ok((dense, fts, precise_empty, display_meta))
     })
     .await?;
+    let _ = vault_for_meta;
 
     // Question fallback must not admit weak dense candidates.
     let dense = store_sqlite::filter_dense_by_floor(
@@ -1254,16 +1330,24 @@ pub async fn subject_db_query(
 
     Ok(final_rows
         .into_iter()
-        .map(|s| ScoredChunk {
-            id: s.row.chunk_id.to_string(),
-            text: s.row.text,
-            source: s.row.source_file,
-            page: s.row.page.max(0) as u32,
-            subject: s.row.subject,
-            grade: s.row.grade,
-            topic: s.row.topic,
-            score: s.score,
-            dense_score: dense_scores.get(&s.row.chunk_id).copied(),
+        .map(|s| {
+            let (printed_page, section_label) = display_meta
+                .get(&s.row.chunk_id)
+                .cloned()
+                .unwrap_or((None, None));
+            ScoredChunk {
+                id: s.row.chunk_id.to_string(),
+                text: s.row.text,
+                source: s.row.source_file,
+                page: s.row.page.max(0) as u32,
+                subject: s.row.subject,
+                grade: s.row.grade,
+                topic: s.row.topic,
+                score: s.score,
+                dense_score: dense_scores.get(&s.row.chunk_id).copied(),
+                printed_page,
+                section_label,
+            }
         })
         .collect())
 }

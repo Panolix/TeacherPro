@@ -96,7 +96,7 @@ export function StatusBar() {
         background: "var(--tp-bg-1)",
         borderTop: "1px solid var(--tp-b-1)",
         color: "var(--tp-t-3)",
-        fontSize: "var(--tp-font-body-sm)",
+        fontSize: "var(--tp-font-ui)",
       }}
     >
       {vaultPath ? (
@@ -171,7 +171,7 @@ export function StatusBar() {
             onClick={() => bumpZoom(-0.1)}
             title={t("statusBar.zoomOut")}
             aria-label={t("statusBar.zoomOut")}
-            className="inline-flex h-[24px] w-[22px] items-center justify-center rounded text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+            className="inline-flex h-[28px] w-[24px] items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
           >
             <Minus className="w-3 h-3" />
           </button>
@@ -181,7 +181,7 @@ export function StatusBar() {
             title={t("statusBar.zoomPresets")}
             aria-label={t("statusBar.zoomPresets")}
             aria-expanded={zoomMenuOpen}
-            className="inline-flex h-[24px] min-w-[46px] items-center justify-center rounded px-1.5 font-medium tabular-nums text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+            className="inline-flex h-[28px] min-w-[46px] items-center justify-center rounded-[var(--tp-radius-control)] px-1.5 font-medium tabular-nums text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
           >
             {zoomLabel}
           </button>
@@ -190,7 +190,7 @@ export function StatusBar() {
             onClick={() => bumpZoom(0.1)}
             title={t("statusBar.zoomIn")}
             aria-label={t("statusBar.zoomIn")}
-            className="inline-flex h-[24px] w-[22px] items-center justify-center rounded text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+            className="inline-flex h-[28px] w-[24px] items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
           >
             <Plus className="w-3 h-3" />
           </button>
@@ -209,7 +209,7 @@ export function StatusBar() {
                   setLessonZoomMode("fit");
                   setZoomMenuOpen(false);
                 }}
-                className={`w-full px-3 py-1.5 text-left text-[length:var(--tp-font-body-sm)] ${
+                className={`w-full px-3 py-1.5 text-left text-[13px] ${
                   lessonZoomMode === "fit"
                     ? "text-[var(--tp-accent)]"
                     : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
@@ -233,7 +233,7 @@ export function StatusBar() {
                       setLessonZoomFixed(preset);
                       setZoomMenuOpen(false);
                     }}
-                    className={`w-full px-3 py-1.5 text-left text-[length:var(--tp-font-body-sm)] tabular-nums ${
+                    className={`w-full px-3 py-1.5 text-left text-[13px] tabular-nums ${
                       active
                         ? "text-[var(--tp-accent)]"
                         : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"

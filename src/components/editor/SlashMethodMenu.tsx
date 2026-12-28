@@ -48,7 +48,7 @@ export function SlashMethodMenu({
       className="fixed z-[var(--tp-z-popover)] w-[320px] overflow-hidden rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] shadow-2xl print:hidden"
       style={{ left: slashMenu.x, top: slashMenu.y }}
     >
-      <div className="border-b border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] px-3 py-2 text-[11px] text-[var(--tp-t-3)]">
+      <div className="border-b border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] px-3 py-2 text-[13px] text-[var(--tp-t-3)]">
         {t(`editor.slashMenu.${slashMenu.requiredType}Suggestions`)}
       </div>
       <div
@@ -57,7 +57,7 @@ export function SlashMethodMenu({
         className="max-h-[250px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--tp-scrollbar-thumb)_var(--tp-scrollbar-track)] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[var(--tp-scrollbar-track)] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--tp-scrollbar-thumb)]"
       >
         {suggestions.length === 0 ? (
-          <div className="px-3 py-2 text-[11px] text-[var(--tp-t-3)]">
+          <div className="px-3 py-2 text-[13px] text-[var(--tp-t-3)]">
             {t("editor.slashMenu.noMatches", { query: slashMenu.query })}
           </div>
         ) : (
@@ -81,12 +81,12 @@ export function SlashMethodMenu({
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-[12px] font-medium text-[var(--tp-t-1)]">{entry.title}</span>
-                  <span className={`shrink-0 text-[11px] ${METHOD_TYPE_ACCENT[entry.type]}`}>
+                  <span className="truncate text-[13px] font-medium text-[var(--tp-t-1)]">{entry.title}</span>
+                  <span className={`shrink-0 text-[13px] ${METHOD_TYPE_ACCENT[entry.type]}`}>
                     {entry.duration}
                   </span>
                 </div>
-                <p className="mt-0.5 truncate text-[11px] text-[var(--tp-t-3)]">{entry.summary}</p>
+                <p className="mt-0.5 truncate text-[13px] text-[var(--tp-t-3)]">{entry.summary}</p>
               </button>
             );
           })

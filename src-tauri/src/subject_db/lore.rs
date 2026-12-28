@@ -38,6 +38,17 @@ pub struct LoreBookPreview {
 pub struct LoreUnit {
     pub text: String,
     pub page: u32,
+    pub printed_page: Option<String>,
+    pub section_label: Option<String>,
+    pub is_table: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct LoreChunk {
+    pub text: String,
+    pub page: u32,
+    pub printed_page: Option<String>,
+    pub section_label: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -170,11 +181,46 @@ fn first_page_value(value: &Value) -> Option<u32> {
 }
 
 fn unit_page(obj: &serde_json::Map<String, Value>) -> u32 {
+    let citation = obj.get("citation").and_then(Value::as_object);
     obj.get("pages")
         .and_then(first_page_value)
         .or_else(|| obj.get("printed_pages").and_then(first_page_value))
         .or_else(|| obj.get("page").and_then(first_page_value))
+        .or_else(|| {
+            citation.and_then(|c| {
+                c.get("scan_pages")
+                    .and_then(first_page_value)
+                    .or_else(|| c.get("printed_pages").and_then(first_page_value))
+                    .or_else(|| c.get("page").and_then(first_page_value))
+            })
+        })
         .unwrap_or(1)
+}
+
+fn non_empty_str(value: Option<&Value>) -> Option<String> {
+    value
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+fn unit_printed_page(obj: &serde_json::Map<String, Value>) -> Option<String> {
+    let citation = obj.get("citation").and_then(Value::as_object);
+    non_empty_str(obj.get("printed_pages"))
+        .or_else(|| non_empty_str(citation.and_then(|c| c.get("printed_pages"))))
+}
+
+fn unit_section_label(obj: &serde_json::Map<String, Value>) -> Option<String> {
+    let parts: Vec<String> = [
+        non_empty_str(obj.get("chapter")),
+        non_empty_str(obj.get("section")),
+        non_empty_str(obj.get("exercise_label")).map(|l| format!("Ex. {l}")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 fn load_units_file(path: &Path) -> Result<Vec<LoreUnit>, String> {
@@ -208,6 +254,9 @@ fn load_units_file(path: &Path) -> Result<Vec<LoreUnit>, String> {
         units.push(LoreUnit {
             text: text.to_string(),
             page: unit_page(obj),
+            printed_page: unit_printed_page(obj),
+            section_label: unit_section_label(obj),
+            is_table: obj.get("kind").and_then(Value::as_str) == Some("table"),
         });
     }
     Ok(units)
@@ -294,17 +343,38 @@ pub fn read_book(book_dir: &Path) -> Result<LoreBook, String> {
     })
 }
 
+/// Split Lore units with TeacherPro's own chunker while keeping structural
+/// metadata (`printed_page`, `section_label`) out of `chunks.text` so FTS5,
+/// language detection, and embeddings stay clean. Table units use `split_page()`
+/// so repeated Markdown column headers and separator rows stay intact.
+pub fn chunk_units_with_meta(units: &[LoreUnit]) -> Vec<LoreChunk> {
+    let mut out = Vec::new();
+    for unit in units {
+        let pieces = if unit.is_table {
+            chunk::split_page(&unit.text)
+        } else {
+            chunk::split_lore_text(&unit.text)
+        };
+        for piece in pieces {
+            out.push(LoreChunk {
+                text: piece,
+                page: unit.page,
+                printed_page: unit.printed_page.clone(),
+                section_label: unit.section_label.clone(),
+            });
+        }
+    }
+    out
+}
+
 /// Split Lore units with TeacherPro's own chunker (oversized explanation
 /// units get sub-chunks on the same page so embeddings stay within the
 /// model's effective context). Returns `(text, page)` pairs.
 pub fn chunk_units(units: &[LoreUnit]) -> Vec<(String, u32)> {
-    let mut out = Vec::new();
-    for unit in units {
-        for piece in chunk::split_text(&unit.text) {
-            out.push((piece, unit.page));
-        }
-    }
-    out
+    chunk_units_with_meta(units)
+        .into_iter()
+        .map(|c| (c.text, c.page))
+        .collect()
 }
 
 #[cfg(test)]
@@ -397,14 +467,20 @@ mod tests {
         assert!(preview_book(dir.path()).is_err());
         std::fs::write(
             dir.path().join("units.jsonl"),
-            "{\"text\":\"Ein Unit-Text aus neuerem Format.\",\"pages\":\"4\"}\n",
+            concat!(
+                "{\"text\":\"Ein Unit-Text aus neuerem Format.\",\"pages\":\"4\"}\n",
+                "{\"text\":\"Exported bundle unit with citation.\",\"citation\":{\"scan_pages\":\"31-32\",\"printed_pages\":\"29-30\"}}\n",
+                "{\"text\":\"Exported bundle printed-only unit.\",\"citation\":{\"printed_pages\":\"14\"}}\n",
+            ),
         )
         .unwrap();
         let preview = preview_book(dir.path()).unwrap();
-        assert_eq!(preview.unit_count, 1);
+        assert_eq!(preview.unit_count, 3);
         assert_eq!(preview.title, "T");
         let book = read_book(dir.path()).unwrap();
         assert_eq!(book.units[0].page, 4);
+        assert_eq!(book.units[1].page, 31);
+        assert_eq!(book.units[2].page, 14);
     }
 
     #[test]

@@ -43,7 +43,7 @@ export function AiSystemSection({
   return (
     <Section title={t("settings.aiV3.systemTitle")}>
       <div
-        className="rounded-[var(--tp-radius-card)] border px-3 py-2 text-[12.5px]"
+        className="rounded-[var(--tp-radius-card)] border px-3 py-2 text-[13px]"
         style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}
       >
         <div className="text-[var(--tp-t-1)]">
@@ -64,30 +64,30 @@ export function AiSystemSection({
                 })
             : t("settings.aiV3.gpuNone")}
         </div>
-        <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+        <div className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
           {t("settings.aiV3.ramDetected", { ram: hardware?.totalRamGb ?? "?" })}
         </div>
-        <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+        <div className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
           {t("settings.aiV3.engineBackend", {
             backend: engineBackendLabel(engineStatus?.variant ?? catalog?.engineVariant),
           })}
         </div>
         {engineStatus?.startupMs != null && (
-          <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+          <div className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
             {t("settings.aiV3.startupTime", {
               seconds: (engineStatus.startupMs / 1000).toFixed(1),
             })}
           </div>
         )}
         {engineStatus?.warmupMs != null && (
-          <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+          <div className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
             {t("settings.aiV3.warmupTime", {
               seconds: (engineStatus.warmupMs / 1000).toFixed(1),
             })}
           </div>
         )}
         {catalog?.autoStartId && (
-          <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+          <div className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
             {t("settings.aiV3.autoStart", {
               name:
                 catalog.models.find((m) => m.id === catalog.autoStartId)?.name ??
@@ -96,12 +96,12 @@ export function AiSystemSection({
           </div>
         )}
         {engineStatus?.usedMtp && (
-          <div className="text-[11px]" style={{ color: "#4ade80" }}>
+          <div className="text-[13px]" style={{ color: "#4ade80" }}>
             {t("settings.aiV3.mtpActive")}
           </div>
         )}
         {hardware?.gpu?.vendor === "apple" && (
-          <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+          <div className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
             {t("settings.aiV3.appleMetalNote")}
           </div>
         )}
@@ -122,7 +122,7 @@ export function AiSystemSection({
           {t("settings.aiV3.runBenchmark")}
         </button>
         {benchmarkResult && (
-          <span className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+          <span className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
             {t("settings.aiV3.benchmarkResult", {
               backend: benchmarkResult.backend ?? "?",
               ttft: benchmarkResult.ttftMs,
@@ -133,7 +133,7 @@ export function AiSystemSection({
             })}
           </span>
         )}
-        {benchmarkError && <span className="text-[11px] text-red-400">{benchmarkError}</span>}
+        {benchmarkError && <span className="text-[13px] text-red-400">{benchmarkError}</span>}
       </div>
 
       {catalog?.cudaPackAvailable &&
@@ -146,7 +146,7 @@ export function AiSystemSection({
               <div className="text-[13px] font-medium text-[var(--tp-t-1)]">
                 {t("settings.aiV3.cudaPack")}
               </div>
-              <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+              <div className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
                 {catalog.cudaPackInstalled
                   ? t("settings.aiV3.cudaPackInstalled")
                   : t("settings.aiV3.cudaPackDesc", {
@@ -154,7 +154,7 @@ export function AiSystemSection({
                     })}
               </div>
               {packProgress?.error && (
-                <div className="text-[11px] text-red-400">{packProgress.error}</div>
+                <div className="text-[13px] text-red-400">{packProgress.error}</div>
               )}
             </div>
             {catalog.cudaPackInstalled ? (
@@ -175,7 +175,7 @@ export function AiSystemSection({
                     }}
                   />
                 </div>
-                <span className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+                <span className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
                   {packProgress.state === "verifying"
                     ? t("settings.aiV3.verifying")
                     : `${packProgress.total > 0 ? Math.round((packProgress.received / packProgress.total) * 100) : 0}%`}

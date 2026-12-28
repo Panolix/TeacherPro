@@ -8,6 +8,7 @@ body.tp-exporting #lesson-plan-export-content,
 body.tp-exporting #lesson-plan-export-content .lesson-export-meta,
 .tp-export-light-clone .lesson-export-meta {
   border-bottom-color: #d1d5db !important;
+  padding-top: 0 !important;
 }
 
 body.tp-exporting #lesson-plan-export-content .lesson-export-label,

@@ -150,7 +150,11 @@ export function formatRagExcerpts(
   const buildContext = (rows: ScoredChunk[]) => {
     const parts = rows.map((r) => {
       const source = citationLabel(r, rows);
-      return `\n<excerpt source="${escapeXmlAttr(source)}" page="${r.page}" subject="${escapeXmlAttr(r.subject)}" grade="${escapeXmlAttr(r.grade)}" topic="${escapeXmlAttr(r.topic)}">\n[${source}, p.${r.page}]\n${sanitizeExcerptText(r.text)}\n</excerpt>`;
+      const displayPage = r.printed_page || String(r.page);
+      const printedAttr = r.printed_page ? ` printed_page="${escapeXmlAttr(r.printed_page)}"` : "";
+      const sectionAttr = r.section_label ? ` section="${escapeXmlAttr(r.section_label)}"` : "";
+      const sectionSuffix = r.section_label ? ` · ${r.section_label}` : "";
+      return `\n<excerpt source="${escapeXmlAttr(source)}" page="${r.page}"${printedAttr}${sectionAttr} subject="${escapeXmlAttr(r.subject)}" grade="${escapeXmlAttr(r.grade)}" topic="${escapeXmlAttr(r.topic)}">\n[${source}, p.${displayPage}${sectionSuffix}]\n${sanitizeExcerptText(r.text)}\n</excerpt>`;
     });
     return `\n<knowledge_base status="found" matches="${parts.length}" scope="${escapeXmlAttr(ragScopeLabel)}">${parts.join("")}\n</knowledge_base>`;
   };
@@ -213,9 +217,12 @@ export function buildRetrievalBlock(
 export interface RagCitation {
   source: string;
   page: number;
+  printed_page?: string;
+  section_label?: string;
   subject?: string;
   grade?: string;
   topic?: string;
+  lore_book_slug?: string;
 }
 
 export function citationLabel(c: RagCitation, citations: RagCitation[]): string {
@@ -242,8 +249,11 @@ export function filterCitedSources(
 ): RagCitation[] {
   if (!answerText || citations.length === 0) return citations;
   const cited = citations.filter((c) => {
+    const pages = c.printed_page ? [String(c.page), c.printed_page] : [String(c.page)];
     return [c.source, citationLabel(c, citations)].some(label =>
-      new RegExp(`\\[\\s*${escapeRegExp(label)}\\s*,\\s*p\\.?\\s*${c.page}\\b`, "i").test(answerText),
+      pages.some(p =>
+        new RegExp(`\\[\\s*${escapeRegExp(label)}\\s*,\\s*p\\.?\\s*${escapeRegExp(p)}\\b`, "i").test(answerText),
+      ),
     );
   });
   return cited.length > 0 ? cited : citations;
@@ -257,7 +267,16 @@ export function dedupeRagCitations(
     new Map(
       ragResults.map((r) => [
         `${r.subject}\u0000${r.grade}\u0000${r.topic}\u0000${r.source}\u0000${r.page}`,
-        { source: r.source, page: r.page, subject: r.subject, grade: r.grade, topic: r.topic },
+        {
+          source: r.source,
+          page: r.page,
+          printed_page: r.printed_page,
+          section_label: r.section_label,
+          subject: r.subject,
+          grade: r.grade,
+          topic: r.topic,
+          lore_book_slug: r.lore_book_slug,
+        },
       ]),
     ).values(),
   );

@@ -166,51 +166,51 @@ export function VaultItemPreviewModal({
           >
             {lessonData.metadata?.topic && (
               <div className="mb-4 pb-3" style={{ borderBottom: "1px solid var(--tp-b-1)" }}>
-                <div className="text-[12.5px] text-[var(--tp-t-3)]">{t("vaultPreview.topic")}</div>
-                <div className="text-base text-[var(--tp-t-1)]">{lessonData.metadata.topic}</div>
+                <div className="text-[13px] text-[var(--tp-t-3)]">{t("vaultPreview.topic")}</div>
+                <div className="text-[14px] text-[var(--tp-t-1)]">{lessonData.metadata.topic}</div>
               </div>
             )}
             <div className="grid grid-cols-2 gap-4">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-[var(--tp-t-3)]" />
                 <div>
-                  <div className="text-[12.5px] text-[var(--tp-t-3)]">{t("vaultPreview.className")}</div>
-                  <div className="text-sm text-[var(--tp-t-1)]">{lessonData.metadata?.className || t("vaultPreview.notSet")}</div>
+                  <div className="text-[13px] text-[var(--tp-t-3)]">{t("vaultPreview.className")}</div>
+                  <div className="text-[14px] text-[var(--tp-t-1)]">{lessonData.metadata?.className || t("vaultPreview.notSet")}</div>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-[var(--tp-t-3)]" />
                 <div>
-                  <div className="text-[12.5px] text-[var(--tp-t-3)]">{t("vaultPreview.period")}</div>
-                  <div className="text-sm text-[var(--tp-t-1)]">{lessonData.metadata?.period || t("vaultPreview.notSet")}</div>
+                  <div className="text-[13px] text-[var(--tp-t-3)]">{t("vaultPreview.period")}</div>
+                  <div className="text-[14px] text-[var(--tp-t-1)]">{lessonData.metadata?.period || t("vaultPreview.notSet")}</div>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-[var(--tp-t-3)]" />
                 <div>
-                  <div className="text-[12.5px] text-[var(--tp-t-3)]">{t("vaultPreview.room")}</div>
-                  <div className="text-sm text-[var(--tp-t-1)]">{lessonData.metadata?.room || t("vaultPreview.notSet")}</div>
+                  <div className="text-[13px] text-[var(--tp-t-3)]">{t("vaultPreview.room")}</div>
+                  <div className="text-[14px] text-[var(--tp-t-1)]">{lessonData.metadata?.room || t("vaultPreview.notSet")}</div>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-[var(--tp-t-3)]" />
                 <div>
-                  <div className="text-[12.5px] text-[var(--tp-t-3)]">{t("vaultPreview.subject")}</div>
-                  <div className="text-sm text-[var(--tp-t-1)]">{lessonData.metadata?.subject || t("vaultPreview.notSet")}</div>
+                  <div className="text-[13px] text-[var(--tp-t-3)]">{t("vaultPreview.subject")}</div>
+                  <div className="text-[14px] text-[var(--tp-t-1)]">{lessonData.metadata?.subject || t("vaultPreview.notSet")}</div>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-[var(--tp-t-3)]" />
                 <div>
-                  <div className="text-[12.5px] text-[var(--tp-t-3)]">{t("vaultPreview.plannedFor")}</div>
-                  <div className="text-sm text-[var(--tp-t-1)]">{formatDate(lessonData.metadata?.plannedFor)}</div>
+                  <div className="text-[13px] text-[var(--tp-t-3)]">{t("vaultPreview.plannedFor")}</div>
+                  <div className="text-[14px] text-[var(--tp-t-1)]">{formatDate(lessonData.metadata?.plannedFor)}</div>
                 </div>
               </div>
             </div>
             {lessonData.notes && (
               <div className="mt-4 pt-4" style={{ borderTop: "1px solid var(--tp-b-1)" }}>
-                <div className="text-[12.5px] text-[var(--tp-t-3)] mb-1">{t("vaultPreview.notes")}</div>
-                <div className="text-sm text-[var(--tp-t-2)] whitespace-pre-wrap">{lessonData.notes}</div>
+                <div className="text-[13px] text-[var(--tp-t-3)] mb-1">{t("vaultPreview.notes")}</div>
+                <div className="text-[14px] text-[var(--tp-t-2)] whitespace-pre-wrap">{lessonData.notes}</div>
               </div>
             )}
           </div>

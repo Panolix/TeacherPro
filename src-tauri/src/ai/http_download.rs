@@ -118,6 +118,9 @@ pub(crate) fn download_part_with_resume(
                     if verify_sha256(part, sha, cancel).is_ok() {
                         return Ok(PartDownloadOutcome::AlreadyVerifiedOn416);
                     }
+                    if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+                        return Err("cancelled".into());
+                    }
                     let _ = std::fs::remove_file(part);
                     if attempt >= MAX_ATTEMPTS {
                         return Err(format!(

@@ -70,7 +70,7 @@ export function OcrReview({ vaultPath, source, progress, onClose, status, initia
   };
   const input = "rounded border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] px-2 py-1";
   return (
-    <section className="space-y-3 text-[12.5px]">
+    <section className="space-y-3 text-[13px]">
       <h3 className="font-semibold break-words">{t("subjectDb.reviewOcr")} · {[source.subject, source.grade, source.topic, source.filename].filter(Boolean).join(" / ")}</h3>
       <p>{t("subjectDb.reviewHint")}</p>
       <OcrEngineSelect status={status} value={ocrMode} disabled={!!busy} onChange={mode => {
@@ -99,7 +99,7 @@ export function OcrReview({ vaultPath, source, progress, onClose, status, initia
           <div className="grid grid-cols-2 gap-2" key={page.page}>
             {[page.original, page.text].map((text, i) => (
               <label key={i}>{t(i ? "subjectDb.newOcr" : "subjectDb.pdfLayer")}
-                <textarea readOnly className={`${input} mt-1 w-full h-56 font-mono text-[12px]`} value={text} />
+                <textarea readOnly className={`${input} mt-1 w-full h-56 font-mono text-[13px]`} value={text} />
               </label>
             ))}
           </div>

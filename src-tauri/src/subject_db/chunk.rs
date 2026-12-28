@@ -64,19 +64,56 @@ pub(super) fn normalize_glyphs(text: &str) -> std::borrow::Cow<'_, str> {
     }
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
+    let mut prev: Option<char> = None;
     while let Some(ch) = chars.next() {
         match ch {
-            'ﬀ' => out.push_str("ff"),
-            'ﬁ' => out.push_str("fi"),
-            'ﬂ' => out.push_str("fl"),
-            'ﬃ' => out.push_str("ffi"),
-            'ﬄ' => out.push_str("ffl"),
-            'ﬅ' | 'ﬆ' => out.push_str("st"),
-            '\u{2010}' | '\u{2011}' | '\u{2212}' => out.push('-'),
+            'ﬀ' => {
+                out.push_str("ff");
+                prev = Some('f');
+            }
+            'ﬁ' => {
+                out.push_str("fi");
+                prev = Some('i');
+            }
+            'ﬂ' => {
+                out.push_str("fl");
+                prev = Some('l');
+            }
+            'ﬃ' => {
+                out.push_str("ffi");
+                prev = Some('i');
+            }
+            'ﬄ' => {
+                out.push_str("ffl");
+                prev = Some('l');
+            }
+            'ﬅ' | 'ﬆ' => {
+                out.push_str("st");
+                prev = Some('t');
+            }
+            '\u{2010}' | '\u{2011}' => {
+                out.push('-');
+                prev = Some('-');
+            }
+            '\u{2212}' => {
+                // Only convert U+2212 (minus sign) to ASCII hyphen when it ends
+                // a wrapped word right before a line break, preserving inline
+                // math/unit minus signs ("x − y = −5").
+                let follows_letter = prev.is_some_and(char::is_alphabetic);
+                let mut look = chars.clone();
+                while matches!(look.peek(), Some(' ' | '\t')) {
+                    look.next();
+                }
+                let before_break = matches!(look.peek(), Some('\r' | '\n'));
+                let mapped = if follows_letter && before_break { '-' } else { '\u{2212}' };
+                out.push(mapped);
+                prev = Some(mapped);
+            }
             '\u{200b}' => (),
             '\u{00}'..='\u{08}' | '\u{0b}' | '\u{0e}'..='\u{1f}' | '\u{e000}'..='\u{f8ff}' => {
                 if !out.ends_with([' ', '\n', '\t']) && !out.is_empty() {
                     out.push(' ');
+                    prev = Some(' ');
                 }
             }
             '\u{ad}' => {
@@ -87,7 +124,10 @@ pub(super) fn normalize_glyphs(text: &str) -> std::borrow::Cow<'_, str> {
                     chars.next();
                 }
             }
-            _ => out.push(ch),
+            _ => {
+                out.push(ch);
+                prev = Some(ch);
+            }
         }
     }
     out.into()
@@ -452,7 +492,7 @@ fn clean_page_text(text: &str) -> String {
 
 // Large, consistently delimited tables need the column names in every
 // retrieval result. Leave short tables and ordinary prose on the old path.
-fn split_page(text: &str) -> Vec<String> {
+pub(super) fn split_page(text: &str) -> Vec<String> {
     let cleaned = clean_page_text(text);
     let text = cleaned.as_str();
     if !text.contains(['\t', '|']) || text.chars().count() <= CHUNK_SIZE {
@@ -465,18 +505,47 @@ fn split_page(text: &str) -> Vec<String> {
     while i < lines.len() {
         let header = lines[i];
         let delimiter = if header.contains('\t') { '\t' } else { '|' };
-        let columns = header.trim_matches('|').matches(delimiter).count();
+        let count_cols = |line: &str| {
+            let trimmed = if delimiter == '|' { line.trim() } else { line };
+            trimmed.trim_matches('|').matches(delimiter).count()
+        };
+        let columns = count_cols(header);
         if columns == 0 || !header.chars().any(char::is_alphabetic) {
             i += 1;
             continue;
         }
         let mut end = i + 1;
-        while end < lines.len() && lines[end].trim_matches('|').matches(delimiter).count() == columns {
+        while end < lines.len() && count_cols(lines[end]) == columns {
             end += 1;
         }
-        let header_size = header.chars().count();
-        if end - i < 3 || lines[i..end].iter().map(|s| s.chars().count() + 1).sum::<usize>() <= CHUNK_SIZE
-            || lines[i+1..end].iter().any(|s| 1 + header_size + s.chars().count() > CHUNK_SIZE) {
+        // Preserve Markdown pipe table separator rows (`| --- | --- |`) in the
+        // repeated header of every sub-chunk so chunks remain valid tables.
+        let is_md_separator = delimiter == '|'
+            && end > i + 1
+            && lines[i + 1]
+                .trim()
+                .trim_matches('|')
+                .split('|')
+                .all(|cell| {
+                    let c = cell.trim();
+                    !c.is_empty()
+                        && c.chars().all(|ch| matches!(ch, '-' | ':'))
+                        && c.contains('-')
+                });
+        let header_lines_end = if is_md_separator { i + 2 } else { i + 1 };
+        let table_header = if is_md_separator {
+            format!("{}\n{}", lines[i], lines[i + 1])
+        } else {
+            header.to_owned()
+        };
+        let header_size = table_header.chars().count();
+        let min_table_lines = if is_md_separator { 4 } else { 3 };
+        if end - i < min_table_lines
+            || lines[i..end].iter().map(|s| s.chars().count() + 1).sum::<usize>() <= CHUNK_SIZE
+            || lines[header_lines_end..end]
+                .iter()
+                .any(|s| 1 + header_size + s.chars().count() > CHUNK_SIZE)
+        {
             i = end;
             continue;
         }
@@ -484,13 +553,13 @@ fn split_page(text: &str) -> Vec<String> {
         if !intro.trim().is_empty() {
             if intro.len() < 20 { out.push(intro); } else { out.extend(split_text(&intro)); }
         }
-        let mut group = header.to_owned();
+        let mut group = table_header.clone();
         let mut size = header_size;
-        for row in &lines[i+1..end] {
+        for row in &lines[header_lines_end..end] {
             let extra = row.chars().count() + 1;
             if size + extra > CHUNK_SIZE {
                 out.push(group);
-                group = header.to_owned();
+                group = table_header.clone();
                 size = header_size;
             }
             group.push('\n');
@@ -510,10 +579,20 @@ fn split_page(text: &str) -> Vec<String> {
 /// Split one text block into trimmed, non-trivial chunks using the shared
 /// knowledge-base chunker (also used when importing Lore units).
 pub fn split_text(text: &str) -> Vec<String> {
+    split_text_min_chars(text, 20)
+}
+
+/// Variant for structured Lore units: uses character count with a lower floor
+/// so concise headings/prompts (e.g. "Unit 4: Vocabulary", 18 chars) are kept.
+pub(super) fn split_lore_text(text: &str) -> Vec<String> {
+    split_text_min_chars(text, 12)
+}
+
+fn split_text_min_chars(text: &str, min_chars: usize) -> Vec<String> {
     chunk_text(text, CHUNK_SIZE, CHUNK_OVERLAP)
         .into_iter()
         .map(|chunk| chunk.trim().to_string())
-        .filter(|chunk| chunk.len() >= 20)
+        .filter(|chunk| chunk.chars().count() >= min_chars)
         .collect()
 }
 
@@ -661,12 +740,34 @@ mod tests {
         assert!(chunks.len() > 1);
         assert!(chunks.iter().all(|c| c.page == 17 && c.text.starts_with(header) && c.text.chars().count() <= CHUNK_SIZE));
         assert_eq!(chunks.iter().flat_map(|c| c.text.lines().skip(1)).collect::<Vec<_>>(), rows);
+
+        // Markdown pipe tables must repeat both the header row and separator row.
+        let md_header = "| Jahr | Ereignis | Beschreibung |";
+        let md_sep = "| --- | --- | --- |";
+        let md_rows: Vec<String> = (1..=35)
+            .map(|n| format!("| 19{n:02} | Ereignis {n} | Dies ist ein ausführlicher Tabelleninhalt für Zeile {n}. |"))
+            .collect();
+        let md_page = std::iter::once(md_header.to_string())
+            .chain(std::iter::once(md_sep.to_string()))
+            .chain(md_rows.iter().cloned())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let md_chunks = split_page(&md_page);
+        let expected_prefix = format!("{md_header}\n{md_sep}");
+        assert!(md_chunks.len() > 1);
+        assert!(md_chunks.iter().all(|c| c.starts_with(&expected_prefix) && c.chars().count() <= CHUNK_SIZE));
+        assert_eq!(
+            md_chunks.iter().flat_map(|c| c.lines().skip(2)).collect::<Vec<_>>(),
+            md_rows.iter().map(String::as_str).collect::<Vec<_>>()
+        );
     }
 
     #[test]
     fn repairs_discretionary_hyphens_and_ligatures_only() {
         assert_eq!(normalize_glyphs("Über\u{ad}\nprüfung oﬃce Pﬂanze Baden-Württemberg"), "Überprüfung office Pflanze Baden-Württemberg");
         assert_eq!(normalize_glyphs("ﬁrst ﬂow ﬆop 1\u{2011}2 \u{07}\u{e101}ok"), "first flow stop 1-2 ok");
+        assert_eq!(normalize_glyphs("x \u{2212} y = \u{2212}5 (\u{2212}10 °C)"), "x \u{2212} y = \u{2212}5 (\u{2212}10 °C)");
+        assert_eq!(normalize_glyphs("Temp\u{2212}\neratur"), "Temp-\neratur");
         let ordinary = "Staats- und Regierungschefs in Baden-Württemberg.".repeat(80);
         assert_eq!(split_page(&ordinary), split_text(&ordinary));
     }
@@ -695,6 +796,21 @@ mod tests {
             clean_page_text("Alpha\tLong repeated merged cell text\tLong repeated merged cell text\tBeta"),
             "Alpha\tLong repeated merged cell text\t\tBeta"
         );
+    }
+
+    #[test]
+    fn canonical_textclean_fixture() {
+        let raw = include_str!("../../tests/fixtures/textclean_cases.json");
+        let data: serde_json::Value = serde_json::from_str(raw).unwrap();
+        for case in data["cases"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let input = case["input"].as_str().unwrap();
+            let expected = case["expected_teacherpro"]
+                .as_str()
+                .or_else(|| case["expected_dehyp"].as_str())
+                .unwrap();
+            assert_eq!(clean_page_text(input), expected, "case {name}");
+        }
     }
 
     #[test]

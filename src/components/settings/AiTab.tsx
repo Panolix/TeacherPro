@@ -1,4 +1,5 @@
 import { AiEmbeddersSection } from "./AiEmbeddersSection";
+import { AiLoreBridgeSection } from "./AiLoreBridgeSection";
 import { AiModelsSection } from "./AiModelsSection";
 import { AiRuntimeSection } from "./AiRuntimeSection";
 import { AiSystemSection } from "./AiSystemSection";
@@ -32,6 +33,16 @@ interface AiTabProps {
   setAiRagRerankEnabled: (value: boolean) => void;
   aiRagEmbedderId: string | null;
   setAiRagEmbedderId: (id: string | null) => void;
+  loreBridgeEnabled: boolean;
+  setLoreBridgeEnabled: (value: boolean) => void;
+  loreBridgeVaultDir: string | null;
+  setLoreBridgeVaultDir: (dir: string | null) => void;
+  loreBridgeBinaryPath: string | null;
+  setLoreBridgeBinaryPath: (path: string | null) => void;
+  loreBridgeHybrid: boolean;
+  setLoreBridgeHybrid: (value: boolean) => void;
+  loreBridgeIncludeSolutions: boolean;
+  setLoreBridgeIncludeSolutions: (value: boolean) => void;
   aiTranslateTargetLanguage: string;
   setAiTranslateTargetLanguage: (language: string) => void;
 }
@@ -60,6 +71,16 @@ export function AiTab({
   setAiRagRerankEnabled,
   aiRagEmbedderId,
   setAiRagEmbedderId,
+  loreBridgeEnabled,
+  setLoreBridgeEnabled,
+  loreBridgeVaultDir,
+  setLoreBridgeVaultDir,
+  loreBridgeBinaryPath,
+  setLoreBridgeBinaryPath,
+  loreBridgeHybrid,
+  setLoreBridgeHybrid,
+  loreBridgeIncludeSolutions,
+  setLoreBridgeIncludeSolutions,
   aiTranslateTargetLanguage,
   setAiTranslateTargetLanguage,
 }: AiTabProps) {
@@ -67,6 +88,19 @@ export function AiTab({
 
   return (
     <>
+      <AiLoreBridgeSection
+        loreBridgeEnabled={loreBridgeEnabled}
+        setLoreBridgeEnabled={setLoreBridgeEnabled}
+        loreBridgeVaultDir={loreBridgeVaultDir}
+        setLoreBridgeVaultDir={setLoreBridgeVaultDir}
+        loreBridgeBinaryPath={loreBridgeBinaryPath}
+        setLoreBridgeBinaryPath={setLoreBridgeBinaryPath}
+        loreBridgeHybrid={loreBridgeHybrid}
+        setLoreBridgeHybrid={setLoreBridgeHybrid}
+        loreBridgeIncludeSolutions={loreBridgeIncludeSolutions}
+        setLoreBridgeIncludeSolutions={setLoreBridgeIncludeSolutions}
+      />
+
       <AiModelsSection
         catalog={ai.catalog}
         engineStatus={ai.engineStatus}
@@ -176,7 +210,7 @@ export function AiTab({
             ))}
           </select>
         </FormRow>
-        <p className="text-[11px] mt-2" style={{ color: "var(--tp-t-4)" }}>
+        <p className="text-[13px] mt-2" style={{ color: "var(--tp-t-4)" }}>
           {t("settings.aiV3.routingHint")}
         </p>
       </Section>

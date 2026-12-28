@@ -1,13 +1,22 @@
 import { useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Database, File, Folder } from "lucide-react";
+import { BookOpen, Check, ChevronDown, ChevronRight, Database, File, Folder } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { SubjectDbInfo } from "../../store";
+import type { LoreBridgeBook, LoreBridgeStatus } from "./loreBridge";
+
+export type KnowledgeSource = "off" | "local" | "lore";
 
 export interface SubjectDbScope {
   subject: string | null;
   grade: string | null;
   topic: string | null;
   file: string | null;
+}
+
+export interface LoreScope {
+  book: string | null;
+  subject: string | null;
+  kind: string | null;
 }
 
 const EMPTY_SCOPE: SubjectDbScope = {
@@ -17,12 +26,29 @@ const EMPTY_SCOPE: SubjectDbScope = {
   file: null,
 };
 
+const EMPTY_LORE_SCOPE: LoreScope = {
+  book: null,
+  subject: null,
+  kind: null,
+};
+
 interface Props {
   databases: SubjectDbInfo[];
   value: SubjectDbScope;
   onChange: (scope: SubjectDbScope) => void;
   /** "dropdown" (chat) or "inline" (lesson-draft dialog: fixed tree in the window). */
   variant?: "dropdown" | "inline";
+  /** Optional Lore Live tab (Option A: Unified Picker Source Tabs). */
+  loreEnabled?: boolean;
+  /** Whether the user has turned on Live Lore Bridge in Settings → AI. */
+  loreConfigured?: boolean;
+  source?: KnowledgeSource;
+  onSourceChange?: (source: KnowledgeSource) => void;
+  loreBooks?: LoreBridgeBook[];
+  loreStatus?: LoreBridgeStatus | null;
+  loreValue?: LoreScope;
+  onLoreChange?: (scope: LoreScope) => void;
+  autoScopeLabel?: string | null;
 }
 
 interface MenuGeometry {
@@ -67,7 +93,7 @@ function Row({
         onClick={onExpand}
         disabled={!expandable}
         tabIndex={expandable ? 0 : -1}
-        className={`h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md transition-colors ${
+        className={`h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] transition-colors ${
           expandable
             ? "text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
             : "pointer-events-none opacity-0"
@@ -79,16 +105,16 @@ function Row({
         type="button"
         onClick={onSelect}
         title={title ?? name}
-        className={`flex items-center gap-1.5 flex-1 min-w-0 text-left pl-0.5 pr-2 py-1.5 rounded-md transition-colors ${
+        className={`flex items-center gap-1.5 flex-1 min-w-0 text-left pl-0.5 pr-2 py-1.5 rounded-[var(--tp-radius-control)] transition-colors ${
           active
             ? "text-[var(--tp-accent)]"
             : "text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
         }`}
       >
         <span className="shrink-0 text-[var(--tp-t-3)]">{icon}</span>
-        <span className={`truncate text-[12.5px] ${active ? "font-semibold" : "font-medium"}`}>{name}</span>
+        <span className={`truncate text-[13px] ${active ? "font-semibold" : "font-medium"}`}>{name}</span>
         {extra}
-        {active && <Check className="w-3 h-3 shrink-0 ml-auto" />}
+        {active && <Check className="w-3.5 h-3.5 shrink-0 ml-auto" />}
       </button>
     </div>
   );
@@ -103,7 +129,21 @@ function Row({
  * the extra window height is actually used by the tree); `variant="dropdown"`
  * renders a fixed-position menu so scroll containers can never clip it.
  */
-export function SubjectDbPicker({ databases, value, onChange, variant = "dropdown" }: Props) {
+export function SubjectDbPicker({
+  databases,
+  value,
+  onChange,
+  variant = "dropdown",
+  loreEnabled = false,
+  loreConfigured = true,
+  source = "local",
+  onSourceChange,
+  loreBooks = [],
+  loreStatus = null,
+  loreValue = EMPTY_LORE_SCOPE,
+  onLoreChange,
+  autoScopeLabel = null,
+}: Props) {
   const { t } = useTranslation();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
@@ -111,14 +151,41 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
   const [expandedGrades, setExpandedGrades] = useState<Record<string, boolean>>({});
   const [expandedTopics, setExpandedTopics] = useState<Record<string, boolean>>({});
+  const [tabOverride, setTabOverride] = useState<KnowledgeSource | null>(null);
 
-  const label = value.subject
-    ? [value.subject, value.grade, value.topic, value.file].filter(Boolean).join(" > ")
-    : `— ${t("subjectDb.noDbSelected")} —`;
+  const activeTab: KnowledgeSource = loreEnabled ? (tabOverride ?? source) : "local";
+  const loreConnected = Boolean(loreStatus?.available && loreStatus?.vaultValid);
+
+  const kindLabel = (kind: string | null): string => {
+    if (kind === "explanation") return t("subjectDb.loreKindExplanation");
+    if (kind === "exercise") return t("subjectDb.loreKindExercise");
+    if (kind === "solution") return t("subjectDb.loreKindSolution");
+    return t("subjectDb.loreKindAll");
+  };
+
+  const selectedLoreBook = loreValue.book
+    ? loreBooks.find((b) => b.slug === loreValue.book)
+    : null;
+
+  const isOffTrigger = loreEnabled && (source === "off" || (source === "local" && !value.subject));
+  const isLoreTrigger = loreEnabled && source === "lore";
+  const label = isOffTrigger
+    ? `— ${t("subjectDb.noDbSelected")} —`
+    : isLoreTrigger
+      ? [
+          selectedLoreBook?.title || loreValue.book || autoScopeLabel || t("subjectDb.loreAllBooks"),
+          loreValue.kind ? kindLabel(loreValue.kind) : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : value.subject
+        ? [value.subject, value.grade, value.topic, value.file].filter(Boolean).join(" > ")
+        : `— ${t("subjectDb.noDbSelected")} —`;
 
   const close = () => {
     setOpen(false);
     setMenu(null);
+    setTabOverride(null);
   };
 
   const toggleMenu = () => {
@@ -126,6 +193,7 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
       close();
       return;
     }
+    setTabOverride(source === "local" && !value.subject ? "off" : source);
     const rect = triggerRef.current?.getBoundingClientRect();
     if (rect) {
       const maxHeight = Math.max(140, Math.min(360, window.innerHeight - rect.bottom - 16));
@@ -140,8 +208,15 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
   };
 
   const select = (scope: SubjectDbScope) => {
+    onSourceChange?.("local");
     onChange(scope);
     if (variant === "dropdown") close();
+  };
+
+  const selectLore = (scope: LoreScope, keepOpen = false) => {
+    onSourceChange?.("lore");
+    onLoreChange?.(scope);
+    if (variant === "dropdown" && !keepOpen) close();
   };
 
   const toggle = (
@@ -161,15 +236,17 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
 
   const tree = (
     <>
-      <div className="border-b mb-1 pb-1" style={{ borderColor: "var(--tp-b-2)" }}>
-        <Row
-          depth={0}
-          icon={<Database className="w-3.5 h-3.5" />}
-          name={t("subjectDb.noDbSelected")}
-          active={isActive(EMPTY_SCOPE)}
-          onSelect={() => select(EMPTY_SCOPE)}
-        />
-      </div>
+      {!loreEnabled && (
+        <div className="border-b mb-1 pb-1" style={{ borderColor: "var(--tp-b-2)" }}>
+          <Row
+            depth={0}
+            icon={<Database className="w-3.5 h-3.5" />}
+            name={t("subjectDb.noDbSelected")}
+            active={isActive(EMPTY_SCOPE)}
+            onSelect={() => select(EMPTY_SCOPE)}
+          />
+        </div>
+      )}
 
       {databases.map((subject) => {
         const subjectExpanded = expandedSubjects[subject.subject] ?? false;
@@ -263,7 +340,7 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
                                   icon={<Folder className="w-3.5 h-3.5" />}
                                   name={topic.name}
                                   extra={
-                                    <span className="text-[11px] text-[var(--tp-t-3)] shrink-0">
+                                    <span className="text-[13px] text-[var(--tp-t-3)] shrink-0">
                                       ({topic.chunk_count})
                                     </span>
                                   }
@@ -325,17 +402,173 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
     </>
   );
 
+  const lorePanel = (
+    <div className="space-y-1">
+      {!loreConfigured ? (
+        <div className="px-2.5 py-3 text-[13px] leading-relaxed text-[var(--tp-t-3)]">
+          <div className="font-medium text-[var(--tp-t-1)] mb-1">
+            {t("subjectDb.sourceLore")}
+          </div>
+          <div>{t("subjectDb.loreNotConfigured")}</div>
+        </div>
+      ) : !loreConnected ? (
+        <div className="px-2.5 py-3 text-[13px] leading-relaxed text-[var(--tp-t-3)]">
+          <div className="font-medium text-[var(--tp-t-1)] mb-1">
+            {t("subjectDb.loreOffline")}
+          </div>
+          <div>
+            {loreStatus?.error || t("subjectDb.loreNotConfigured")}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="px-2.5 py-2 mb-1.5 rounded-[var(--tp-radius-control)] text-[13px] leading-snug bg-[var(--tp-accent-tint-soft)] text-[var(--tp-t-2)] border border-[var(--tp-b-1)]">
+            <div className="flex items-center justify-between gap-2 mb-0.5">
+              <span className="font-medium text-[var(--tp-t-1)]">{t("subjectDb.sourceLore")}</span>
+              {autoScopeLabel && (
+                <span className="shrink-0 font-medium text-[var(--tp-accent)]">{autoScopeLabel}</span>
+              )}
+            </div>
+            <div>{t("subjectDb.autoLoreNote")}</div>
+          </div>
+          {/* Quick content-kind filter (congruent r=6px sky-accent buttons) */}
+          <div className="flex gap-1 px-1 pb-1.5 mb-1 border-b" style={{ borderColor: "var(--tp-b-2)" }}>
+            {([null, "explanation", "exercise", "solution"] as const).map((kind) => {
+              const active = source === "lore" && loreValue.kind === kind;
+              return (
+                <button
+                  key={kind ?? "all"}
+                  type="button"
+                  onClick={() => selectLore({ ...loreValue, kind }, true)}
+                  className={`flex-auto h-[28px] rounded-[var(--tp-radius-control)] border px-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                    active
+                      ? "border-[var(--tp-accent)]/50 bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
+                      : "border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                  }`}
+                >
+                  {kindLabel(kind)}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="border-b mb-1 pb-1" style={{ borderColor: "var(--tp-b-2)" }}>
+            <Row
+              depth={0}
+              icon={<BookOpen className="w-3.5 h-3.5 text-[var(--tp-accent)]" />}
+              name={t("subjectDb.loreAllBooks")}
+              extra={
+                <span className="text-[13px] text-[var(--tp-t-3)] shrink-0 tabular-nums">
+                  ({loreBooks.length})
+                </span>
+              }
+              active={source === "lore" && loreValue.book === null}
+              onSelect={() => selectLore({ book: null, subject: null, kind: loreValue.kind })}
+            />
+          </div>
+
+          {loreBooks.map((book) => {
+            const active = source === "lore" && loreValue.book === book.slug;
+            const metaParts = [
+              book.subject,
+              book.grades.length > 0 ? `Kl. ${book.grades.join("-")}` : null,
+              book.pageCount != null ? `${book.pageCount}p` : null,
+            ].filter(Boolean);
+            return (
+              <Row
+                key={book.slug}
+                depth={0}
+                icon={<BookOpen className="w-3.5 h-3.5 text-[var(--tp-accent)]" />}
+                name={book.title || book.slug}
+                title={metaParts.length ? `${book.title} — ${metaParts.join(" · ")}` : book.title}
+                extra={
+                  metaParts.length > 0 ? (
+                    <span className="text-[13px] text-[var(--tp-t-3)] shrink-0 truncate max-w-[90px]">
+                      {metaParts[0]}
+                    </span>
+                  ) : undefined
+                }
+                active={active}
+                onSelect={() =>
+                  selectLore({
+                    book: book.slug,
+                    subject: book.subject,
+                    kind: loreValue.kind,
+                  })
+                }
+              />
+            );
+          })}
+        </>
+      )}
+    </div>
+  );
+
+  const sourceTabs = loreEnabled ? (
+    <div
+      className="flex gap-1 p-1 mb-1 rounded-[var(--tp-radius-control)] border"
+      style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          onSourceChange?.("off");
+          setTabOverride("off");
+          if (variant === "dropdown") close();
+        }}
+        className={`flex-auto h-[28px] inline-flex items-center justify-center rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+          activeTab === "off"
+            ? "bg-[var(--tp-bg-4)] text-[var(--tp-t-1)]"
+            : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)]"
+        }`}
+      >
+        {t("subjectDb.sourceOff")}
+      </button>
+      <button
+        type="button"
+        onClick={() => setTabOverride("local")}
+        className={`flex-auto h-[28px] inline-flex items-center justify-center rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+          activeTab === "local"
+            ? "bg-[var(--tp-bg-4)] text-[var(--tp-t-1)]"
+            : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)]"
+        }`}
+      >
+        {t("subjectDb.sourceLocal")}
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setTabOverride("lore");
+          if (loreConfigured) {
+            onSourceChange?.("lore");
+          }
+        }}
+        className={`flex-auto h-[28px] inline-flex items-center justify-center gap-1 rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+          activeTab === "lore"
+            ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
+            : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)]"
+        }`}
+      >
+        <span>{t("subjectDb.sourceLore")}</span>
+        {loreConnected && (
+          <span className="text-[13px] opacity-75">({loreBooks.length})</span>
+        )}
+      </button>
+    </div>
+  ) : null;
+
   if (variant === "inline") {
     return (
       <div
-        className="rounded-md border overflow-y-auto p-1 [scrollbar-width:thin]"
+        className="rounded-[var(--tp-radius-card)] border overflow-y-auto p-1 [scrollbar-width:thin]"
         style={{
           borderColor: "var(--tp-b-2)",
           background: "var(--tp-bg-2)",
           maxHeight: 340,
         }}
       >
-        {tree}
+        {sourceTabs}
+        {activeTab === "lore" ? lorePanel : activeTab === "local" ? tree : null}
       </div>
     );
   }
@@ -346,10 +579,19 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
         ref={triggerRef}
         type="button"
         onClick={toggleMenu}
-        className="flex items-center gap-1.5 w-full rounded-md px-2 py-1 text-[11px] text-left bg-[var(--tp-bg-2)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] transition-colors"
+        className="flex items-center gap-1.5 w-full h-[28px] rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] px-2.5 text-[13px] font-medium text-left bg-[var(--tp-bg-2)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] transition-colors"
       >
-        <Database className="w-3 h-3 shrink-0 text-[var(--tp-accent)]" />
+        {isLoreTrigger ? (
+          <BookOpen className="w-3.5 h-3.5 shrink-0 text-[var(--tp-accent)]" />
+        ) : (
+          <Database className="w-3.5 h-3.5 shrink-0 text-[var(--tp-accent)]" />
+        )}
         <span className="flex-1 truncate">{label}</span>
+        {isLoreTrigger && (
+          <span className="shrink-0 rounded-[var(--tp-radius-control)] border border-[var(--tp-accent)]/40 bg-[var(--tp-accent-tint)] px-1.5 py-0 text-[13px] font-medium text-[var(--tp-accent)]">
+            Lore
+          </span>
+        )}
         <ChevronDown className="w-3 h-3 shrink-0 text-[var(--tp-t-3)]" />
       </button>
 
@@ -368,7 +610,12 @@ export function SubjectDbPicker({ databases, value, onChange, variant = "dropdow
               color: "var(--tp-t-1)",
             }}
           >
-            {tree}
+            {sourceTabs}
+            {activeTab === "lore" ? lorePanel : activeTab === "local" ? tree : (
+              <div className="px-2.5 py-2 text-[13px] text-[var(--tp-t-3)]">
+                {t("subjectDb.noDbSelected")}
+              </div>
+            )}
           </div>
         </>
       )}

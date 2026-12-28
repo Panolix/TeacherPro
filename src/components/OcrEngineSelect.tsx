@@ -140,13 +140,13 @@ export function OcrEngineSelect({
           className={
             isRow
               ? "text-[13px] font-medium text-[var(--tp-t-1)] cursor-default"
-              : "text-[12.5px] font-medium text-[var(--tp-t-2)] cursor-default"
+              : "text-[13px] font-medium text-[var(--tp-t-2)] cursor-default"
           }
         >
           {t("subjectDb.ocrEngine")}
         </span>
         {isRow && (
-          <span className="text-[12px] text-[var(--tp-t-4)]">
+          <span className="text-[13px] text-[var(--tp-t-4)]">
             {t("subjectDb.ocrEngineDesc")}
           </span>
         )}
@@ -167,8 +167,8 @@ export function OcrEngineSelect({
           className={[
             "inline-flex items-center justify-between gap-2.5 rounded-[var(--tp-radius-control)] border bg-[var(--tp-bg-3)] text-[var(--tp-t-1)] transition-colors disabled:cursor-not-allowed disabled:opacity-50",
             isRow
-              ? "h-[var(--tp-control-lg)] min-w-[172px] px-3 text-[12.5px] font-medium"
-              : "h-[var(--tp-control-md)] min-w-[152px] px-2.5 text-[12px] font-medium",
+              ? "h-[var(--tp-control-lg)] min-w-[172px] px-3 text-[13px] font-medium"
+              : "h-[var(--tp-control-md)] min-w-[152px] px-2.5 text-[13px] font-medium",
             open
               ? "border-[var(--tp-accent)] bg-[var(--tp-bg-4)]"
               : "border-[var(--tp-b-2)] hover:border-[var(--tp-b-3)] hover:bg-[var(--tp-bg-4)]",
@@ -215,10 +215,10 @@ export function OcrEngineSelect({
                   ].join(" ")}
                 >
                   <span className="min-w-0 flex flex-col gap-0.5">
-                    <span className="text-[12.5px] font-medium text-[var(--tp-t-1)] leading-tight">
+                    <span className="text-[13px] font-medium text-[var(--tp-t-1)] leading-tight">
                       {option.label}
                     </span>
-                    <span className="text-[11px] text-[var(--tp-t-3)] leading-tight">
+                    <span className="text-[13px] text-[var(--tp-t-3)] leading-tight">
                       {option.description}
                     </span>
                   </span>

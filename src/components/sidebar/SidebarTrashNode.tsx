@@ -110,7 +110,7 @@ export function SidebarTrashNode({
               </button>
             </>
           )}
-          <span className="text-[11px] text-[var(--tp-t-4)] ml-1">{entry.children.length}</span>
+          <span className="text-[13px] text-[var(--tp-t-4)] ml-1">{entry.children.length}</span>
         </div>
         {isExpanded && entry.children.length > 0 && (
           <ul className="space-y-0.5">

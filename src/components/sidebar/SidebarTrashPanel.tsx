@@ -27,7 +27,7 @@ export function SidebarTrashPanel({
   return (
     <div className="flex-1 overflow-y-auto py-2">
       <div className="px-3 pb-2 flex items-center justify-between">
-        <span className="text-[11px] uppercase tracking-wider text-[var(--tp-t-4)]">
+        <span className="text-[13px] uppercase tracking-wider text-[var(--tp-t-4)]">
           {t("sidebar.trash.title", { count: trashTotalCount })}
         </span>
         {trashEntries.length > 0 && (
@@ -49,7 +49,7 @@ export function SidebarTrashPanel({
         )}
       </div>
       {trashEntries.length === 0 ? (
-        <div className="px-3 py-8 text-center text-sm text-[var(--tp-t-3)]">
+        <div className="px-3 py-8 text-center text-[14px] text-[var(--tp-t-3)]">
           {t("sidebar.trash.empty")}
         </div>
       ) : (
@@ -63,13 +63,13 @@ export function SidebarTrashPanel({
                   role="button"
                   tabIndex={0}
                   onClick={() => onToggleTrashSection(sectionKey)}
-                  className="w-full flex items-center gap-1.5 px-2 py-1.5 text-[11px] rounded-md text-[var(--tp-t-4)] hover:text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] cursor-pointer transition-colors uppercase tracking-wider"
+                  className="w-full flex items-center gap-1.5 px-2 py-1.5 text-[13px] rounded-md text-[var(--tp-t-4)] hover:text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] cursor-pointer transition-colors uppercase tracking-wider"
                 >
                   <ChevronRight
                     className={`w-3.5 h-3.5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
                   />
                   <span className="font-semibold">{section.name}</span>
-                  <span className="ml-auto text-[11px]">{section.children.length}</span>
+                  <span className="ml-auto text-[13px]">{section.children.length}</span>
                 </div>
                 {open && (
                   <ul className="space-y-0.5">

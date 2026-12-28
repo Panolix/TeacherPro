@@ -113,6 +113,9 @@ export interface ScoredChunk {
   topic: string;
   score: number;
   dense_score?: number;
+  printed_page?: string;
+  section_label?: string;
+  lore_book_slug?: string;
 }
 
 export interface ChatContextBudget {
@@ -167,6 +170,11 @@ export interface UISettings {
   aiTranslateTargetLanguage: string;
   aiRagRerankEnabled: boolean;
   aiRagEmbedderId: string | null;
+  loreBridgeEnabled: boolean;
+  loreBridgeVaultDir: string | null;
+  loreBridgeBinaryPath: string | null;
+  loreBridgeHybrid: boolean;
+  loreBridgeIncludeSolutions: boolean;
   trashAutoClearDays: number | null;
   language: "en" | "de";
 }
@@ -238,19 +246,32 @@ export interface AiSlice {
   aiTranslateTargetLanguage: string;
   aiRagRerankEnabled: boolean;
   aiRagEmbedderId: string | null;
+  loreBridgeEnabled: boolean;
+  loreBridgeVaultDir: string | null;
+  loreBridgeBinaryPath: string | null;
+  loreBridgeHybrid: boolean;
+  loreBridgeIncludeSolutions: boolean;
   subjectDatabases: SubjectDbInfo[];
+  activeChatSource: "off" | "local" | "lore";
   activeChatDb: string | null;
   activeChatGrade: string | null;
   activeChatTopic: string | null;
   activeChatFile: string | null;
+  activeLoreBook: string | null;
+  activeLoreSubject: string | null;
+  activeLoreKind: string | null;
   chatContextBudget: ChatContextBudget | null;
   aiStatusMessage: string | null;
 
   setSubjectDatabases: (dbs: SubjectDbInfo[]) => void;
+  setActiveChatSource: (source: "off" | "local" | "lore") => void;
   setActiveChatDb: (db: string | null) => void;
   setActiveChatGrade: (grade: string | null) => void;
   setActiveChatTopic: (topic: string | null) => void;
   setActiveChatFile: (file: string | null) => void;
+  setActiveLoreBook: (book: string | null) => void;
+  setActiveLoreSubject: (subject: string | null) => void;
+  setActiveLoreKind: (kind: string | null) => void;
   setChatContextBudget: (budget: ChatContextBudget | null) => void;
   setAiStatusMessage: (message: string | null) => void;
   setAiEnabled: (enabled: boolean) => void;
@@ -265,6 +286,11 @@ export interface AiSlice {
   setAiTranslateTargetLanguage: (language: string) => void;
   setAiRagRerankEnabled: (enabled: boolean) => void;
   setAiRagEmbedderId: (embedderId: string | null) => void;
+  setLoreBridgeEnabled: (enabled: boolean) => void;
+  setLoreBridgeVaultDir: (dir: string | null) => void;
+  setLoreBridgeBinaryPath: (path: string | null) => void;
+  setLoreBridgeHybrid: (enabled: boolean) => void;
+  setLoreBridgeIncludeSolutions: (enabled: boolean) => void;
 }
 
 export interface VaultSlice {

@@ -558,7 +558,7 @@ fn is_ocr_garbage_region(text: &str, confidence: f32) -> bool {
                 !tok.chars().any(char::is_alphanumeric)
                     && !tok
                         .chars()
-                        .all(|c| matches!(c, '=' | '+' | '-' | '×' | '÷' | '(' | ')' | '_'))
+                        .all(|c| matches!(c, '=' | '+' | '-' | '−' | '×' | '÷' | '·' | '(' | ')' | '_'))
             })
             .count();
         if sym_tokens * 2 >= tokens.len() {
@@ -568,7 +568,7 @@ fn is_ocr_garbage_region(text: &str, confidence: f32) -> bool {
     if tokens.len() >= 6
         && !compact
             .chars()
-            .any(|c| c.is_ascii_digit() || matches!(c, '=' | '+' | '-' | '×' | '÷' | '/'))
+            .any(|c| c.is_ascii_digit() || matches!(c, '=' | '+' | '-' | '−' | '×' | '÷' | '·' | '/'))
     {
         let short_tokens = tokens
             .iter()

@@ -58,6 +58,16 @@ export function SettingsModal({ open, onClose }: Props) {
     setAiRagRerankEnabled,
     aiRagEmbedderId,
     setAiRagEmbedderId,
+    loreBridgeEnabled,
+    setLoreBridgeEnabled,
+    loreBridgeVaultDir,
+    setLoreBridgeVaultDir,
+    loreBridgeBinaryPath,
+    setLoreBridgeBinaryPath,
+    loreBridgeHybrid,
+    setLoreBridgeHybrid,
+    loreBridgeIncludeSolutions,
+    setLoreBridgeIncludeSolutions,
     aiTranslateTargetLanguage,
     setAiTranslateTargetLanguage,
     showActionButtonLabels,
@@ -96,6 +106,16 @@ export function SettingsModal({ open, onClose }: Props) {
       setAiRagRerankEnabled: s.setAiRagRerankEnabled,
       aiRagEmbedderId: s.aiRagEmbedderId,
       setAiRagEmbedderId: s.setAiRagEmbedderId,
+      loreBridgeEnabled: s.loreBridgeEnabled,
+      setLoreBridgeEnabled: s.setLoreBridgeEnabled,
+      loreBridgeVaultDir: s.loreBridgeVaultDir,
+      setLoreBridgeVaultDir: s.setLoreBridgeVaultDir,
+      loreBridgeBinaryPath: s.loreBridgeBinaryPath,
+      setLoreBridgeBinaryPath: s.setLoreBridgeBinaryPath,
+      loreBridgeHybrid: s.loreBridgeHybrid,
+      setLoreBridgeHybrid: s.setLoreBridgeHybrid,
+      loreBridgeIncludeSolutions: s.loreBridgeIncludeSolutions,
+      setLoreBridgeIncludeSolutions: s.setLoreBridgeIncludeSolutions,
       aiTranslateTargetLanguage: s.aiTranslateTargetLanguage,
       setAiTranslateTargetLanguage: s.setAiTranslateTargetLanguage,
       showActionButtonLabels: s.showActionButtonLabels,
@@ -244,6 +264,16 @@ export function SettingsModal({ open, onClose }: Props) {
                 setAiRagRerankEnabled={setAiRagRerankEnabled}
                 aiRagEmbedderId={aiRagEmbedderId}
                 setAiRagEmbedderId={setAiRagEmbedderId}
+                loreBridgeEnabled={loreBridgeEnabled}
+                setLoreBridgeEnabled={setLoreBridgeEnabled}
+                loreBridgeVaultDir={loreBridgeVaultDir}
+                setLoreBridgeVaultDir={setLoreBridgeVaultDir}
+                loreBridgeBinaryPath={loreBridgeBinaryPath}
+                setLoreBridgeBinaryPath={setLoreBridgeBinaryPath}
+                loreBridgeHybrid={loreBridgeHybrid}
+                setLoreBridgeHybrid={setLoreBridgeHybrid}
+                loreBridgeIncludeSolutions={loreBridgeIncludeSolutions}
+                setLoreBridgeIncludeSolutions={setLoreBridgeIncludeSolutions}
                 aiTranslateTargetLanguage={aiTranslateTargetLanguage}
                 setAiTranslateTargetLanguage={setAiTranslateTargetLanguage}
               />

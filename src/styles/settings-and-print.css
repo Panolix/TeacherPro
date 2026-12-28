@@ -125,7 +125,7 @@
 }
 
 .tp-input {
-  height: var(--tp-control-lg);
+  height: var(--tp-control-md);
   padding: 0 12px;
   background: #252525;
   border: 1px solid #2a2a2a;
@@ -334,23 +334,35 @@ button.tp-color-option:active {
 /* Legacy context menus (Editor table, Mindmap node) — inherit craft v2 look
    These menus build their items as raw <button>/<div> instead of using the new
    ContextMenu component, so we style their direct children to match. */
-.tp-context-menu--legacy button {
+.tp-context-menu--legacy button:not(.tp-cm-mini-btn) {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   text-align: left;
-  padding: 9px 10px;
+  min-height: 28px;
+  padding: 0 10px;
   border-radius: var(--tp-radius-control);
   font-size: 13px;
-  color: #b8b8b8;
+  line-height: 18px;
+  color: var(--tp-t-1);
   background: transparent;
   border: none;
   cursor: pointer;
   transition: all 100ms;
   font-family: inherit;
 }
-.tp-context-menu--legacy button:hover:not(:disabled) {
+.tp-context-menu--legacy button.tp-cm-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  gap: 0;
+  flex-shrink: 0;
+}
+.tp-context-menu--legacy button:not(.tp-cm-mini-btn):hover:not(:disabled) {
   background: var(--tp-bg-4);
   color: var(--tp-t-1);
 }
@@ -358,11 +370,13 @@ button.tp-color-option:active {
   opacity: 0.4;
   cursor: not-allowed;
 }
+.tp-context-menu--legacy button.tp-ctx-danger,
 .tp-context-menu--legacy button.text-red-300,
 .tp-context-menu--legacy button.text-red-400,
 .tp-context-menu--legacy button.text-red-500 {
   color: #f87171;
 }
+.tp-context-menu--legacy button.tp-ctx-danger:hover:not(:disabled),
 .tp-context-menu--legacy button.text-red-300:hover:not(:disabled),
 .tp-context-menu--legacy button.text-red-400:hover:not(:disabled),
 .tp-context-menu--legacy button.text-red-500:hover:not(:disabled) {
@@ -380,6 +394,7 @@ button.tp-color-option:active {
   flex: 0 0 auto;
   width: 24px;
   height: 24px;
+  min-height: 0;
   padding: 0;
   gap: 0;
   border: 1px solid #444;
@@ -398,8 +413,8 @@ button.tp-color-option:active {
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 34px;
-  padding: 5px 6px;
+  height: 28px;
+  padding: 0 6px;
   gap: 0;
   text-align: center;
   background: transparent;
@@ -420,12 +435,13 @@ button.tp-color-option:active {
   justify-content: center;
   gap: 6px;
   width: 100%;
-  padding: 5px 8px;
+  min-height: 28px;
+  padding: 0 8px;
   text-align: center;
   background: transparent;
   border: 1px solid #3e3e3e;
   border-radius: var(--tp-radius-control);
-  font-size: 11.5px;
+  font-size: var(--tp-font-ui);
   line-height: 1.25;
   color: #d4d4d8;
 }
@@ -441,8 +457,9 @@ button.tp-color-option:active {
 }
 .tp-context-menu--legacy button.tp-cm-btn.tp-cm-btn--auto {
   width: auto;
-  padding: 5px 10px;
-  font-size: 12.5px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: var(--tp-font-ui);
 }
 /* Dividers used in legacy menus */
 .tp-context-menu--legacy .h-px {

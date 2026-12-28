@@ -170,6 +170,37 @@ fn create_schema(conn: &Connection) -> Result<(), String> {
         "#,
     )
     .map_err(|e| format!("Failed to create schema: {e}"))?;
+    ensure_optional_columns(conn)?;
+    Ok(())
+}
+
+fn table_has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, String> {
+    let pragma = format!("PRAGMA table_info({table})");
+    let mut stmt = conn.prepare(&pragma).map_err(|e| e.to_string())?;
+    let cols = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| e.to_string())?;
+    for col in cols {
+        if col.map_err(|e| e.to_string())? == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Add optional metadata columns on writable connections only. Read-only
+/// queries remain compatible with pre-migration databases.
+fn ensure_optional_columns(conn: &Connection) -> Result<(), String> {
+    for (table, column, ty) in [
+        ("documents", "source_book_dir", "TEXT"),
+        ("chunks", "printed_page", "TEXT"),
+        ("chunks", "section_label", "TEXT"),
+    ] {
+        if !table_has_column(conn, table, column)? {
+            conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {ty};"))
+                .map_err(|e| format!("Failed to add {table}.{column}: {e}"))?;
+        }
+    }
     Ok(())
 }
 
@@ -206,6 +237,82 @@ pub fn replace_document(
     )
     .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
+    let _ = conn.execute_batch("PRAGMA optimize;");
+    Ok(rows.len())
+}
+
+pub(super) type LoreIndexRow = (
+    String,
+    i64,
+    String,
+    Option<String>,
+    Option<String>,
+    Vec<f32>,
+);
+
+/// Insert/replace a Lore-imported document while storing optional
+/// `source_book_dir`, `printed_page`, and `section_label` metadata outside
+/// `chunks.text` so FTS5, language detection, and embeddings remain clean.
+pub fn replace_lore_document(
+    conn: &Connection,
+    subject: &str,
+    grade: &str,
+    topic: &str,
+    source_file: &str,
+    source_book_dir: &str,
+    rows: &[LoreIndexRow],
+    fingerprint: &str,
+) -> Result<usize, String> {
+    let doc_key = document_key(subject, grade, topic, source_file);
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute("DELETE FROM chunks WHERE doc_key = ?1", params![doc_key])
+        .map_err(|e| e.to_string())?;
+    if rows.is_empty() {
+        tx.execute("DELETE FROM documents WHERE doc_key = ?1", params![doc_key])
+            .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        return Ok(0);
+    }
+    {
+        let mut insert_chunk = tx
+            .prepare_cached(
+                "INSERT INTO chunks (doc_key, subject, grade, topic, source_file, page, lang, text, printed_page, section_label)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            )
+            .map_err(|e| e.to_string())?;
+        let mut insert_vec = tx
+            .prepare_cached("INSERT INTO vecs (chunk_id, vec) VALUES (?1, ?2)")
+            .map_err(|e| e.to_string())?;
+        for (text, page, lang, printed_page, section_label, vec) in rows {
+            insert_chunk
+                .execute(params![
+                    doc_key,
+                    subject,
+                    grade,
+                    topic,
+                    source_file,
+                    page,
+                    lang,
+                    text,
+                    printed_page,
+                    section_label
+                ])
+                .map_err(|e| e.to_string())?;
+            let chunk_id = tx.last_insert_rowid();
+            let blob = vec_to_blob(vec);
+            insert_vec
+                .execute(params![chunk_id, blob])
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    tx.execute(
+        "INSERT INTO documents(doc_key, fingerprint, source_book_dir) VALUES(?1, ?2, ?3)
+         ON CONFLICT(doc_key) DO UPDATE SET fingerprint = excluded.fingerprint, source_book_dir = excluded.source_book_dir",
+        params![doc_key, fingerprint, source_book_dir],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    let _ = conn.execute_batch("PRAGMA optimize;");
     Ok(rows.len())
 }
 
@@ -252,9 +359,23 @@ fn insert_rows(
 
 /// Replace only reviewed pages, including their FTS entries and vectors. The
 /// document fingerprint stays tied to the PDF bytes for incremental scans.
+#[cfg(test)]
 pub(super) fn replace_reviewed_pages(
     conn: &Connection, meta: &super::FolderMeta, filename: &str, fingerprint: &str,
     rows: &[IndexRow],
+) -> Result<usize, String> {
+    replace_reviewed_pages_with_clears(conn, meta, filename, fingerprint, rows, &[])
+}
+
+/// Same as `replace_reviewed_pages`, plus explicitly cleared page numbers.
+/// Removes the `documents` row if the document ends up with zero chunks.
+pub(super) fn replace_reviewed_pages_with_clears(
+    conn: &Connection,
+    meta: &super::FolderMeta,
+    filename: &str,
+    fingerprint: &str,
+    rows: &[IndexRow],
+    cleared_pages: &[i64],
 ) -> Result<usize, String> {
     let key = document_key(&meta.subject, &meta.grade, &meta.topic, filename);
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
@@ -262,15 +383,62 @@ pub(super) fn replace_reviewed_pages(
     if stored != fingerprint && stored != format!("partial:{fingerprint}") {
         return Err("PDF index changed. Scan the PDF and review it again.".into());
     }
-    let pages: std::collections::BTreeSet<_> = rows.iter().map(|row| row.1).collect();
+    let mut pages: std::collections::BTreeSet<_> = rows.iter().map(|row| row.1).collect();
+    pages.extend(cleared_pages.iter().copied());
     if pages.is_empty() { return Err("No reviewed pages.".into()); }
     for page in pages {
         tx.execute("DELETE FROM chunks WHERE doc_key=?1 AND page=?2", params![key, page])
             .map_err(|e| e.to_string())?;
     }
-    insert_rows(&tx, &key, &meta.subject, &meta.grade, &meta.topic, filename, rows)?;
+    if !rows.is_empty() {
+        insert_rows(&tx, &key, &meta.subject, &meta.grade, &meta.topic, filename, rows)?;
+    }
+    let remaining: i64 = tx
+        .query_row("SELECT COUNT(*) FROM chunks WHERE doc_key=?1", params![key], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    if remaining == 0 {
+        tx.execute("DELETE FROM documents WHERE doc_key=?1", params![key])
+            .map_err(|e| e.to_string())?;
+    }
     tx.commit().map_err(|e| e.to_string())?;
+    let _ = conn.execute_batch("PRAGMA optimize;");
     Ok(rows.len())
+}
+
+/// Load optional `printed_page` and `section_label` metadata for final search
+/// results. Safely returns an empty map on pre-migration databases.
+pub fn fetch_chunk_display_meta(
+    conn: &Connection,
+    chunk_ids: &[i64],
+) -> std::collections::HashMap<i64, (Option<String>, Option<String>)> {
+    let mut out = std::collections::HashMap::new();
+    if chunk_ids.is_empty() {
+        return out;
+    }
+    let has_printed = table_has_column(conn, "chunks", "printed_page").unwrap_or(false);
+    let has_section = table_has_column(conn, "chunks", "section_label").unwrap_or(false);
+    if !has_printed && !has_section {
+        return out;
+    }
+    let p_expr = if has_printed { "printed_page" } else { "NULL" };
+    let s_expr = if has_section { "section_label" } else { "NULL" };
+    let sql = format!("SELECT {p_expr}, {s_expr} FROM chunks WHERE chunk_id = ?1");
+    let Ok(mut stmt) = conn.prepare_cached(&sql) else {
+        return out;
+    };
+    for &id in chunk_ids {
+        if let Ok((p, s)) = stmt.query_row(params![id], |row| {
+            Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, Option<String>>(1)?,
+            ))
+        }) {
+            if p.is_some() || s.is_some() {
+                out.insert(id, (p, s));
+            }
+        }
+    }
+    out
 }
 
 pub fn document_key(subject: &str, grade: &str, topic: &str, filename: &str) -> String {
@@ -615,7 +783,21 @@ fn fts_prefix_tokens(query: &str) -> Vec<String> {
         .collect();
     sanitized
         .split_whitespace()
-        .map(|w| format!("\"{w}\"*"))
+        .map(|w| {
+            let lower = w.to_lowercase();
+            // SQLite unicode61 folds ẞ ↔ ß but does not fold ß ↔ ss.
+            // Emit a parenthesized OR group; callers must join tokens with
+            // explicit `AND` (implicit AND after `)` is an FTS5 syntax error).
+            if lower.contains('ß') || lower.contains('\u{1e9e}') {
+                let ss = w.replace(['ß', '\u{1e9e}'], "ss");
+                format!("(\"{w}\"* OR \"{ss}\"*)")
+            } else if lower.matches("ss").count() == 1 {
+                let sz = lower.replacen("ss", "ß", 1);
+                format!("(\"{w}\"* OR \"{sz}\"*)")
+            } else {
+                format!("\"{w}\"*")
+            }
+        })
         .collect()
 }
 
@@ -661,7 +843,7 @@ pub fn fts_search_precise(
     if tokens.is_empty() {
         return Ok(Vec::new());
     }
-    let and_query = tokens.join(" ");
+    let and_query = tokens.join(" AND ");
     run_fts_match(conn, subject, grade, topic, file, &and_query, top_k)
 }
 
@@ -684,7 +866,7 @@ pub fn fts_search(
     if tokens.is_empty() {
         return Ok(Vec::new());
     }
-    let and_query = tokens.join(" ");
+    let and_query = tokens.join(" AND ");
     let results = run_fts_match(conn, subject, grade, topic, file, &and_query, top_k)?;
     if !results.is_empty() || tokens.len() == 1 {
         return Ok(results);

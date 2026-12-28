@@ -29,7 +29,7 @@ export function SidebarRecentPanel({
   return (
     <div className="flex-1 overflow-y-auto py-2">
       <div className="px-3 pb-2 flex items-center justify-between">
-        <span className="text-[11px] uppercase tracking-wider text-[var(--tp-t-4)]">
+        <span className="text-[13px] uppercase tracking-wider text-[var(--tp-t-4)]">
           {t("sidebar.recent.title")}
         </span>
         {recents.length > 0 && (
@@ -44,7 +44,7 @@ export function SidebarRecentPanel({
         )}
       </div>
       {recents.length === 0 ? (
-        <div className="px-3 py-6 text-center text-sm text-[var(--tp-t-3)]">
+        <div className="px-3 py-6 text-center text-[14px] text-[var(--tp-t-3)]">
           {t("sidebar.recent.empty")}
         </div>
       ) : (
@@ -81,8 +81,8 @@ export function SidebarRecentPanel({
                     {r.type === "lesson" ? <LessonIcon /> : <MindmapIcon />}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[length:var(--tp-font-body-sm)]">{name}</div>
-                    <div className="truncate text-[length:var(--tp-font-caption)]" style={{ color: "var(--tp-t-4)" }}>
+                    <div className="truncate text-[13px]">{name}</div>
+                    <div className="truncate text-[13px]" style={{ color: "var(--tp-t-4)" }}>
                       {breadcrumb}
                     </div>
                   </div>

@@ -22,7 +22,18 @@ import {
   type RetrievalState,
 } from "./aiChatHelpers";
 import type { SelectedTextRange } from "./EditorContextMenu";
-import type { SubjectDbScope } from "./SubjectDbPicker";
+import {
+  getLoreBridgeStatus,
+  listLoreBridgeBooks,
+  loreHitsToScoredChunks,
+  openCitationSource,
+  searchLoreBridge,
+  type LoreBridgeBook,
+  type LoreBridgeStatus,
+} from "./loreBridge";
+import { formatMaterialCitation, insertMaterialCitationIntoEditor } from "./materialCitation";
+import { deriveRagQueryHints } from "./ragQueryHints";
+import type { KnowledgeSource, LoreScope, SubjectDbScope } from "./SubjectDbPicker";
 
 // Chat is session-level, not persisted to disk. Keeping it in a module-level
 // cache keyed by document identity means remounting the editor (which we do to
@@ -49,10 +60,19 @@ interface UseEditorAiChatParams {
   aiThinkingEnabled: boolean;
   aiTranslateTargetLanguage: string;
   aiRagRerankEnabled: boolean;
+  loreBridgeEnabled?: boolean;
+  loreBridgeVaultDir?: string | null;
+  loreBridgeBinaryPath?: string | null;
+  loreBridgeHybrid?: boolean;
+  loreBridgeIncludeSolutions?: boolean;
+  activeChatSource?: KnowledgeSource;
   activeChatDb: string | null;
   activeChatGrade: string | null;
   activeChatTopic: string | null;
   activeChatFile: string | null;
+  activeLoreBook?: string | null;
+  activeLoreSubject?: string | null;
+  activeLoreKind?: string | null;
   topic: string;
   className: string;
   period: string;
@@ -61,10 +81,14 @@ interface UseEditorAiChatParams {
   plannedForInput: string;
   setAiStatusMessage: (msg: string | null) => void;
   setSubjectDatabases: (dbs: SubjectDbInfo[]) => void;
+  setActiveChatSource?: (source: KnowledgeSource) => void;
   setActiveChatDb: (db: string | null) => void;
   setActiveChatGrade: (grade: string | null) => void;
   setActiveChatTopic: (topic: string | null) => void;
   setActiveChatFile: (file: string | null) => void;
+  setActiveLoreBook?: (book: string | null) => void;
+  setActiveLoreSubject?: (subject: string | null) => void;
+  setActiveLoreKind?: (kind: string | null) => void;
   setChatContextBudget: (budget: ChatContextBudget | null) => void;
   logDebug: (source: string, action: string, detail?: string) => void;
 }
@@ -91,10 +115,19 @@ export function useEditorAiChat({
   aiThinkingEnabled,
   aiTranslateTargetLanguage,
   aiRagRerankEnabled,
+  loreBridgeEnabled = false,
+  loreBridgeVaultDir = null,
+  loreBridgeBinaryPath = null,
+  loreBridgeHybrid = false,
+  loreBridgeIncludeSolutions = true,
+  activeChatSource = "local",
   activeChatDb,
   activeChatGrade,
   activeChatTopic,
   activeChatFile,
+  activeLoreBook = null,
+  activeLoreSubject = null,
+  activeLoreKind = null,
   topic,
   className,
   period,
@@ -103,10 +136,14 @@ export function useEditorAiChat({
   plannedForInput,
   setAiStatusMessage,
   setSubjectDatabases,
+  setActiveChatSource,
   setActiveChatDb,
   setActiveChatGrade,
   setActiveChatTopic,
   setActiveChatFile,
+  setActiveLoreBook,
+  setActiveLoreSubject,
+  setActiveLoreKind,
   setChatContextBudget,
   logDebug,
 }: UseEditorAiChatParams) {
@@ -114,6 +151,9 @@ export function useEditorAiChat({
   const [isAiBusy, setIsAiBusy] = useState(false);
   const [expandedThinking, setExpandedThinking] = useState<Set<string>>(new Set());
   const [effectiveChatModelName, setEffectiveChatModelName] = useState<string | null>(null);
+  const [loreStatus, setLoreStatus] = useState<LoreBridgeStatus | null>(null);
+  const [loreBooks, setLoreBooks] = useState<LoreBridgeBook[]>([]);
+  const [localDatabasesSnapshot, setLocalDatabasesSnapshot] = useState<SubjectDbInfo[]>([]);
   const modelSupportsThinking = doesV3ModelSupportThinking(aiV3ChatModelId);
   const [chatInput, setChatInput] = useState("");
   const [isChatBusy, setIsChatBusy] = useState(false);
@@ -168,11 +208,20 @@ export function useEditorAiChat({
 
   const selectDb = useCallback((scope: SubjectDbScope) => {
     ragChunksRef.current = [];
+    setActiveChatSource?.(scope.subject ? "local" : "off");
     setActiveChatDb(scope.subject || null);
     setActiveChatGrade(scope.grade);
     setActiveChatTopic(scope.topic);
     setActiveChatFile(scope.file);
-  }, [setActiveChatDb, setActiveChatGrade, setActiveChatTopic, setActiveChatFile]);
+  }, [setActiveChatSource, setActiveChatDb, setActiveChatGrade, setActiveChatTopic, setActiveChatFile]);
+
+  const selectLoreScope = useCallback((scope: LoreScope) => {
+    ragChunksRef.current = [];
+    setActiveChatSource?.("lore");
+    setActiveLoreBook?.(scope.book);
+    setActiveLoreSubject?.(scope.subject);
+    setActiveLoreKind?.(scope.kind);
+  }, [setActiveChatSource, setActiveLoreBook, setActiveLoreSubject, setActiveLoreKind]);
 
   const chatDocumentId = activeFilePath
     ? lessonDocumentKey(vaultPath, activeFileContent, activeFilePath)
@@ -206,18 +255,26 @@ export function useEditorAiChat({
       return;
     }
     lastChatDocumentId = chatDocumentId;
+    setActiveChatSource?.("off");
     setActiveChatDb(null);
     setActiveChatGrade(null);
     setActiveChatTopic(null);
     setActiveChatFile(null);
+    setActiveLoreBook?.(null);
+    setActiveLoreSubject?.(null);
+    setActiveLoreKind?.(null);
     setChatContextBudget(null);
     ragChunksRef.current = [];
   }, [
     chatDocumentId,
+    setActiveChatSource,
     setActiveChatDb,
     setActiveChatGrade,
     setActiveChatTopic,
     setActiveChatFile,
+    setActiveLoreBook,
+    setActiveLoreSubject,
+    setActiveLoreKind,
     setChatContextBudget,
   ]);
 
@@ -498,7 +555,17 @@ export function useEditorAiChat({
 
       const remainingBudget = promptBudget - systemTokens - userTokens - historyTokens - 64;
       const contextBudget = Math.max(512, remainingBudget);
-      const hasKnowledgeBase = Boolean(activeChatDb && vaultPath);
+      const loreReady = Boolean(loreBridgeEnabled && loreBridgeVaultDir);
+      const hints = deriveRagQueryHints({
+        query: userText,
+        lessonSubject: subject,
+        lessonClassName: className,
+        localDatabases: localDatabasesSnapshot,
+        loreBooks,
+      });
+      const useLoreLive = activeChatSource === "lore" && loreReady;
+      const useLocalOnly = activeChatSource === "local" && Boolean(activeChatDb && vaultPath);
+      const hasKnowledgeBase = useLoreLive || useLocalOnly;
       const lessonTokenBudget = hasKnowledgeBase
         ? Math.max(256, Math.floor(contextBudget * 0.6))
         : contextBudget;
@@ -523,9 +590,18 @@ export function useEditorAiChat({
       let ragTokens = 0;
       let ragResults: ScoredChunk[] = [];
       let ragState: RetrievalState = "none";
-      const ragScopeLabel = [activeChatDb, activeChatGrade, activeChatTopic, activeChatFile]
-        .filter(Boolean)
-        .join(" > ");
+      const ragScopeLabel = useLoreLive
+        ? [
+            "Lore",
+            activeLoreBook || hints.matchedLoreSubject || t("subjectDb.loreAllBooks"),
+            !activeLoreBook && hints.grade !== null ? `Kl. ${hints.grade}` : null,
+            activeLoreKind,
+          ]
+            .filter(Boolean)
+            .join(" > ")
+        : [activeChatDb, activeChatGrade, activeChatTopic, activeChatFile]
+            .filter(Boolean)
+            .join(" > ");
 
       if (hasKnowledgeBase) {
         setAiStatusMessage(t("editor.chat.searchingKnowledge"));
@@ -536,16 +612,77 @@ export function useEditorAiChat({
           const topK = ragTokenBudget < 50 ? 0 : Math.min(12, Math.max(2, Math.floor(ragTokenBudget / 220)));
 
           if (topK > 0) {
-            const results = await tauriInvoke<ScoredChunk[]>("subject_db_query", {
-              vaultPath,
-              subject: activeChatDb,
-              grade: activeChatGrade ?? null,
-              topic: activeChatTopic ?? null,
-              file: activeChatFile ?? null,
-              query: userText,
-              topK,
-              rerank: aiRagRerankEnabled,
-            });
+            const runLoreQuery = async (opts: {
+              book: string | null;
+              subjectFilter: string | null;
+              gradeFilter: number | null;
+              kindFilter: string | null;
+              limit: number;
+            }): Promise<ScoredChunk[]> => {
+              if (!loreBridgeVaultDir) return [];
+              const res = await searchLoreBridge({
+                loreBin: loreBridgeBinaryPath,
+                vaultDir: loreBridgeVaultDir,
+                query: hints.cleanedQuery,
+                book: opts.book,
+                subject: opts.subjectFilter,
+                grade: opts.gradeFilter,
+                kind: opts.kindFilter,
+                limit: opts.limit,
+                hybrid: loreBridgeHybrid,
+                rerank: aiRagRerankEnabled,
+                includeSolutions: loreBridgeIncludeSolutions,
+              });
+              // Safe fallback: if a grade hint produced zero hits, retry without grade.
+              if (res.results.length === 0 && opts.gradeFilter !== null) {
+                const retry = await searchLoreBridge({
+                  loreBin: loreBridgeBinaryPath,
+                  vaultDir: loreBridgeVaultDir,
+                  query: hints.cleanedQuery,
+                  book: opts.book,
+                  subject: opts.subjectFilter,
+                  grade: null,
+                  kind: opts.kindFilter,
+                  limit: opts.limit,
+                  hybrid: loreBridgeHybrid,
+                  rerank: aiRagRerankEnabled,
+                  includeSolutions: loreBridgeIncludeSolutions,
+                });
+                return loreHitsToScoredChunks(retry.results);
+              }
+              return loreHitsToScoredChunks(res.results);
+            };
+
+            let results: ScoredChunk[] = [];
+            if (useLoreLive && loreBridgeVaultDir) {
+              // Lore Live is automatic when no book is pinned: derive subject +
+              // grade from the open lesson / prompt, falling back without grade
+              // if strict filtering yields zero matches.
+              const effectiveSubject = activeLoreBook
+                ? activeLoreSubject
+                : activeLoreSubject || hints.matchedLoreSubject;
+              const effectiveGrade = activeLoreBook
+                ? (hints.gradeFromQuery ? hints.grade : null)
+                : hints.grade;
+              results = await runLoreQuery({
+                book: activeLoreBook,
+                subjectFilter: effectiveSubject,
+                gradeFilter: effectiveGrade,
+                kindFilter: activeLoreKind,
+                limit: topK,
+              });
+            } else {
+              results = await tauriInvoke<ScoredChunk[]>("subject_db_query", {
+                vaultPath,
+                subject: activeChatDb,
+                grade: activeChatGrade ?? null,
+                topic: activeChatTopic ?? null,
+                file: activeChatFile ?? null,
+                query: userText,
+                topK,
+                rerank: aiRagRerankEnabled,
+              });
+            }
             const formattedRag = formatRagExcerpts(results, ragScopeLabel, ragTokenBudget);
             ragChunksRef.current = formattedRag.includedResults;
             ragResults = formattedRag.includedResults;
@@ -853,6 +990,17 @@ export function useEditorAiChat({
     aiSystemPrompt,
     aiThinkingEnabled,
     aiRagRerankEnabled,
+    loreBridgeEnabled,
+    loreBridgeVaultDir,
+    loreBridgeBinaryPath,
+    loreBridgeHybrid,
+    loreBridgeIncludeSolutions,
+    activeChatSource,
+    activeLoreBook,
+    activeLoreSubject,
+    activeLoreKind,
+    localDatabasesSnapshot,
+    loreBooks,
     modelSupportsThinking,
     buildLessonContextText,
     chatInput,
@@ -897,9 +1045,96 @@ export function useEditorAiChat({
   useEffect(() => {
     if ((!chatOpen && !draftDialogOpen) || !vaultPath) return;
     tauriInvoke<SubjectDbInfo[]>("subject_db_list", { vaultPath })
-      .then((dbs) => setSubjectDatabases(dbs))
+      .then((dbs) => {
+        const list = Array.isArray(dbs) ? dbs : [];
+        setLocalDatabasesSnapshot(list);
+        setSubjectDatabases(list);
+      })
       .catch(() => {});
   }, [chatOpen, draftDialogOpen, vaultPath, setSubjectDatabases]);
+
+  useEffect(() => {
+    if (!chatOpen || !loreBridgeEnabled) return;
+    let cancelled = false;
+    void getLoreBridgeStatus({
+      loreBin: loreBridgeBinaryPath,
+      vaultDir: loreBridgeVaultDir,
+    })
+      .then((status) => {
+        if (cancelled) return;
+        setLoreStatus(status);
+        if (status.available && status.vaultValid && loreBridgeVaultDir) {
+          return listLoreBridgeBooks({
+            loreBin: loreBridgeBinaryPath,
+            vaultDir: loreBridgeVaultDir,
+          }).then((books) => {
+            if (!cancelled) setLoreBooks(books);
+          });
+        }
+        setLoreBooks([]);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setLoreStatus({
+          available: false,
+          binaryPath: null,
+          version: null,
+          vaultValid: false,
+          vaultPath: null,
+          bookCount: null,
+          error: String(error),
+        });
+        setLoreBooks([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [chatOpen, loreBridgeEnabled, loreBridgeBinaryPath, loreBridgeVaultDir]);
+
+  const insertCitationAsMaterial = useCallback(
+    (citation: import("./aiChatHelpers").RagCitation, language: "en" | "de") => {
+      if (!editor) return;
+      const refText = formatMaterialCitation(citation, language);
+      const res = insertMaterialCitationIntoEditor(editor, refText);
+      if (res.ok) {
+        setAiStatusMessage(
+          res.target === "material-cell"
+            ? t("editor.panels.materialInserted")
+            : t("editor.panels.materialInsertedCursor"),
+        );
+        logDebug("ai", "insert-material-citation", `${res.target}:${refText}`);
+      }
+    },
+    [editor, logDebug, setAiStatusMessage, t],
+  );
+
+  const openCitationFile = useCallback(
+    async (citation: import("./aiChatHelpers").RagCitation) => {
+      try {
+        const res = await openCitationSource({
+          vaultPath,
+          loreVaultDir: loreBridgeVaultDir,
+          loreBookSlug: citation.lore_book_slug ?? null,
+          subject: citation.subject ?? null,
+          grade: citation.grade ?? null,
+          topic: citation.topic ?? null,
+          sourceFile: citation.source,
+          page: citation.page,
+          // Open the real source file (PDF, DOCX, etc.) externally; the in-app
+          // Preview modal already handles rendered Quellbild page PNGs.
+          preferPageImage: false,
+        });
+        setAiStatusMessage(t("editor.panels.citationOpened"));
+        logDebug("ai", "open-citation", `${res.kind}:${res.path}`);
+      } catch (error) {
+        setAiStatusMessage(
+          t("editor.panels.citationOpenFailed", { error: String(error) }),
+        );
+        logDebug("ai", "open-citation-error", String(error));
+      }
+    },
+    [loreBridgeVaultDir, logDebug, setAiStatusMessage, t, vaultPath],
+  );
 
   return {
     isAiBusy,
@@ -914,6 +1149,11 @@ export function useEditorAiChat({
     setChatMessages,
     stopAiStreaming,
     selectDb,
+    selectLoreScope,
+    insertCitationAsMaterial,
+    openCitationFile,
+    loreStatus,
+    loreBooks,
     runAiSelectionAction,
     handleSubmitChat,
   };

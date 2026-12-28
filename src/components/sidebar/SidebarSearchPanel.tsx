@@ -53,7 +53,7 @@ export function SidebarSearchPanel({
             onChange={(e) => onSearchQueryChange(e.target.value)}
             aria-label={t("sidebar.search.placeholder")}
             placeholder={t("sidebar.search.placeholder")}
-            className="flex-1 min-w-0 bg-transparent outline-none border-none text-[12.5px]"
+            className="flex-1 min-w-0 bg-transparent outline-none border-none text-[13px]"
             style={{ color: "var(--tp-t-1)" }}
           />
           {searchQuery && (
@@ -71,11 +71,11 @@ export function SidebarSearchPanel({
       </div>
 
       {searchQuery.trim() === "" ? (
-        <div className="px-3 py-4 text-center text-sm text-[var(--tp-t-3)]">
+        <div className="px-3 py-4 text-center text-[14px] text-[var(--tp-t-3)]">
           {t("sidebar.search.typeToSearch")}
         </div>
       ) : searchResults.length === 0 ? (
-        <div className="px-3 py-4 text-center text-sm text-[var(--tp-t-3)]">
+        <div className="px-3 py-4 text-center text-[14px] text-[var(--tp-t-3)]">
           {t("sidebar.search.noResults", { query: searchQuery })}
         </div>
       ) : (
@@ -149,13 +149,13 @@ export function SidebarSearchPanel({
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[length:var(--tp-font-body-sm)]">{displayName}</div>
-                    <div className="truncate text-[length:var(--tp-font-caption)]" style={{ color: "var(--tp-t-4)" }}>
+                    <div className="truncate text-[13px]">{displayName}</div>
+                    <div className="truncate text-[13px]" style={{ color: "var(--tp-t-4)" }}>
                       {subtitle}
                     </div>
                     {"snippet" in item && item.snippet && (
                       <div
-                        className="mt-0.5 line-clamp-2 text-[length:var(--tp-font-caption)] leading-snug"
+                        className="mt-0.5 line-clamp-2 text-[13px] leading-snug"
                         style={{ color: "var(--tp-t-3)" }}
                       >
                         {item.snippet}

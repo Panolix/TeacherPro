@@ -943,7 +943,7 @@ export function SidebarMinimal() {
       return (
         <li className="px-3 py-6 text-center">
           <p
-            className="mx-auto max-w-[220px] text-[length:var(--tp-font-body-sm)] leading-relaxed"
+            className="mx-auto max-w-[220px] text-[13px] leading-relaxed"
             style={{ color: "var(--tp-t-3)" }}
           >
             {t("sidebar.empty")}
@@ -992,7 +992,7 @@ export function SidebarMinimal() {
               borderBottom: "1px solid var(--tp-b-1)",
             }}
           >
-            <span className="font-semibold text-[15px]" style={{ color: "var(--tp-t-1)" }}>
+            <span className="font-semibold text-[14px]" style={{ color: "var(--tp-t-1)" }}>
               {activePanel === "explorer" && t('sidebar.rail.explorer')}
               {activePanel === "search" && t('sidebar.rail.search')}
               {activePanel === "recent" && t('sidebar.rail.recent')}
@@ -1002,7 +1002,7 @@ export function SidebarMinimal() {
             <button
               onClick={() => setPushPanelOpen(false)}
               title={t('sidebar.closePanel')}
-              className="tp-chrome-btn h-7 w-7 inline-flex items-center justify-center rounded-md shrink-0"
+              className="tp-chrome-btn h-7 w-7 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] shrink-0"
             >
               <PanelLeft className="h-4 w-4" />
             </button>
@@ -1013,30 +1013,30 @@ export function SidebarMinimal() {
             <>
               {/* Action buttons */}
               <div className="shrink-0 px-3 pt-3 pb-2">
-                <div className="grid grid-cols-[75px_1fr_75px] gap-1.5">
+                <div className="flex items-center gap-1">
                   <button
                     onClick={handleCreateLesson}
                     title={selectedFolder ? t('sidebar.tooltips.newLesson', { section: selectedFolder }) : t('sidebar.tooltips.newLessonRoot')}
-                    className="tp-action-btn min-w-0 h-7 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium"
+                    className="tp-action-btn flex-auto min-w-0 h-[28px] px-1.5 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium"
                   >
                     <FileText className="w-3.5 h-3.5 shrink-0" />
-                    <span className="max-w-full truncate">{t('sidebar.actions.newLesson')}</span>
+                    <span className="truncate">{t('sidebar.actions.newLesson')}</span>
                   </button>
                   <button
                     onClick={handleCreateMindmap}
                     title={selectedFolder ? t('sidebar.tooltips.newMindmap', { section: selectedFolder }) : t('sidebar.tooltips.newMindmapRoot')}
-                    className="tp-action-btn min-w-0 h-7 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium"
+                    className="tp-action-btn flex-auto min-w-0 h-[28px] px-1.5 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium"
                   >
                     <Network className="w-3.5 h-3.5 shrink-0" />
-                    <span className="max-w-full truncate">{t('sidebar.actions.newMindmap')}</span>
+                    <span className="truncate">{t('sidebar.actions.newMindmap')}</span>
                   </button>
                   <button
                     onClick={handleCreateFolder}
                     title={selectedFolder ? t('sidebar.tooltips.newFolderIn', { section: selectedFolder }) : t('sidebar.tooltips.newFolderIn', { section: t('sidebar.sections.lessonPlans') })}
-                    className="tp-action-btn min-w-0 h-7 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium"
+                    className="tp-action-btn flex-auto min-w-0 h-[28px] px-1.5 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium"
                   >
                     <FolderPlus className="w-3.5 h-3.5 shrink-0" />
-                    <span className="max-w-full truncate">{t('sidebar.actions.newFolder')}</span>
+                    <span className="truncate">{t('sidebar.actions.newFolder')}</span>
                   </button>
                 </div>
               </div>
@@ -1064,7 +1064,7 @@ export function SidebarMinimal() {
                 style={{ borderTop: "1px solid var(--tp-b-1)", flex: "1.5 1 0", maxHeight: "45%" }}
               >
                 <div className="shrink-0 px-3 pt-2 pb-1.5 flex items-center justify-between">
-                  <span className="text-[11.5px] uppercase tracking-wider font-semibold" style={{ color: "var(--tp-t-4)" }}>
+                  <span className="text-[14px] uppercase tracking-[0.02em] font-normal" style={{ color: "var(--tp-t-3)" }}>
                     {t('sidebar.sections.materials')}
                     {materials.length > 0 && (
                       <span className="ml-1.5 text-[var(--tp-t-3)] font-normal normal-case">
@@ -1077,7 +1077,7 @@ export function SidebarMinimal() {
                       onClick={handleImportMaterialFiles}
                       disabled={materialsImportBusy}
                       title={t('sidebar.tooltips.importFiles')}
-                      className="h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] transition-colors disabled:opacity-50"
+                      className="h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] transition-colors disabled:opacity-50"
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -1085,7 +1085,7 @@ export function SidebarMinimal() {
                       onClick={handleImportMaterialFolder}
                       disabled={materialsImportBusy}
                       title={t('sidebar.tooltips.importFolder')}
-                      className="h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] transition-colors disabled:opacity-50"
+                      className="h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] transition-colors disabled:opacity-50"
                     >
                       <FolderPlus className="w-3.5 h-3.5" />
                     </button>
@@ -1093,7 +1093,7 @@ export function SidebarMinimal() {
                 </div>
                 <div className="flex-1 overflow-y-auto pb-2">
                   {materials.length === 0 ? (
-                    <div className="px-3 py-4 text-center text-[12px]" style={{ color: "var(--tp-t-4)" }}>
+                    <div className="px-3 py-4 text-center text-[13px]" style={{ color: "var(--tp-t-4)" }}>
                       {t("sidebar.materialsEmpty")}
                     </div>
                   ) : (
@@ -1169,13 +1169,13 @@ export function SidebarMinimal() {
           <div className="px-4 pt-5">
             <button
               onClick={useAppStore.getState().openVault}
-              className="w-full flex items-center justify-center gap-2 h-8 rounded-md text-[12.5px] font-medium text-white transition-colors"
+              className="w-full flex items-center justify-center gap-2 h-[28px] rounded-[var(--tp-radius-control)] text-[13px] font-medium text-white transition-colors"
               style={{ background: "var(--tp-accent)" }}
             >
               <FolderOpen className="w-4 h-4" />
               {t('sidebar.actions.openVault')}
             </button>
-            <p className="mt-3 text-[11.5px] leading-[1.5] text-center" style={{ color: "var(--tp-t-3)" }}>
+            <p className="mt-3 text-[13px] leading-[1.5] text-center" style={{ color: "var(--tp-t-3)" }}>
               {t('sidebar.actions.pickVaultFolder')}
             </p>
           </div>

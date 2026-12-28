@@ -57,7 +57,7 @@ export function MiniCalendar() {
       >
         <div className="flex items-center justify-between mb-3">
           <span
-            className="text-[15px] font-semibold tracking-[-0.01em]"
+            className="text-[14px] font-semibold tracking-[-0.01em]"
             style={{ color: "var(--tp-t-1)" }}
           >
             {format(currentDate, "MMMM yyyy", { locale: dateLocale })}
@@ -86,7 +86,7 @@ export function MiniCalendar() {
           {Array.from({ length: 7 }, (_, i) => t(`calendar.dayHeader${i}`)).map((day) => (
             <div
               key={day}
-              className="text-[11px] font-semibold uppercase tracking-[0.04em] py-1"
+              className="text-[13px] font-semibold uppercase tracking-[0.04em] py-1"
               style={{ color: "var(--tp-t-4)" }}
             >
               {day}
@@ -94,7 +94,7 @@ export function MiniCalendar() {
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-[3px] text-[12.5px]">
+        <div className="grid grid-cols-7 gap-[3px] text-[13px]">
           {daysInMonth.map((day) => {
             const isSelected = isSameDay(day, selectedDate);
             const isCurrentMonth = isSameMonth(day, monthStart);

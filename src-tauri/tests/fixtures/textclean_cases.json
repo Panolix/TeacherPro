@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "name": "german_suspended_statt",
+      "input": "Vor- statt Nachteile",
+      "expected_dehyp": "Vor- statt Nachteile",
+      "expected_teacherpro": "Vor- statt Nachteile"
+    },
+    {
+      "name": "german_suspended_mit_ohne",
+      "input": "mit- ohne Risiko",
+      "expected_dehyp": "mit- ohne Risiko",
+      "expected_teacherpro": "mit- ohne Risiko"
+    },
+    {
+      "name": "german_suspended_beziehungsweise",
+      "input": "Ein- beziehungsweise Zweifamilienhaus",
+      "expected_dehyp": "Ein- beziehungsweise Zweifamilienhaus",
+      "expected_teacherpro": "Ein- beziehungsweise Zweifamilienhaus"
+    },
+    {
+      "name": "german_wrap_entgegen",
+      "input": "ent-\ngegen",
+      "expected_dehyp": "entgegen",
+      "expected_teacherpro": "ent-\ngegen"
+    },
+    {
+      "name": "german_wrap_damit",
+      "input": "da-\nmit",
+      "expected_dehyp": "damit",
+      "expected_teacherpro": "da-\nmit"
+    },
+    {
+      "name": "german_wrap_werkstatt",
+      "input": "Werk-\nstatt",
+      "expected_dehyp": "Werkstatt",
+      "expected_teacherpro": "Werk-\nstatt"
+    },
+    {
+      "name": "german_wrap_dafuer",
+      "input": "da-\nfür",
+      "expected_dehyp": "dafür",
+      "expected_teacherpro": "da-\nfür"
+    },
+    {
+      "name": "german_wrap_absondern",
+      "input": "ab-\nsondern",
+      "expected_dehyp": "absondern",
+      "expected_teacherpro": "ab-\nsondern"
+    },
+    {
+      "name": "english_wrap_permit",
+      "input": "Per-\nmit",
+      "expected_dehyp": "Permit",
+      "expected_teacherpro": "Per-\nmit"
+    },
+    {
+      "name": "german_coord_newline",
+      "input": "Staats-\nund Bürger",
+      "expected_dehyp": "Staats- und Bürger",
+      "expected_teacherpro": "Staats-\nund Bürger"
+    },
+    {
+      "name": "inline_math_minus_preserved",
+      "input": "x − y = −5",
+      "expected_dehyp": "x − y = −5",
+      "expected_teacherpro": "x − y = −5"
+    },
+    {
+      "name": "linebreak_minus_converted",
+      "input": "Temp−\neratur",
+      "expected_dehyp": "Temperatur",
+      "expected_teacherpro": "Temp-\neratur"
+    },
+    {
+      "name": "soft_hyphen_wrap",
+      "input": "pass­\nive",
+      "expected_dehyp": "passive",
+      "expected_teacherpro": "passive"
+    },
+    {
+      "name": "ligatures",
+      "input": "ﬁle ﬅreet ﬆop oﬃce",
+      "expected_dehyp": "file street stop office",
+      "expected_teacherpro": "file street stop office"
+    },
+    {
+      "name": "german_ordinal_date",
+      "input": "Am 17.Juli 1945",
+      "expected_dehyp": "Am 17. Juli 1945",
+      "expected_teacherpro": "Am 17. Juli 1945"
+    },
+    {
+      "name": "pipe_contractions",
+      "input": "|'m happy and |'ve been |'ll go |'d stay",
+      "expected_dehyp": "I'm happy and I've been I'll go I'd stay",
+      "expected_teacherpro": "I'm happy and I've been I'll go I'd stay"
+    },
+    {
+      "name": "pipe_pronoun_table_preserved",
+      "input": "| | have | a note |",
+      "expected_dehyp": "| | have | a note |",
+      "expected_teacherpro": "| | have | a note |"
+    },
+    {
+      "name": "pipe_pronoun_ipa_preserved",
+      "input": "breakfast ['brekfast] Frühstück | have breakfast frühstücken",
+      "expected_dehyp": "breakfast ['brekfast] Frühstück | have breakfast frühstücken",
+      "expected_teacherpro": "breakfast ['brekfast] Frühstück | have breakfast frühstücken"
+    }
+  ]
+}

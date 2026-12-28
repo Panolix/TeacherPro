@@ -32,7 +32,7 @@ export function AiEmbeddersSection({
 
   return (
     <Section title={t("settings.ai.kbModels")}>
-      <p className="mb-3 text-[12.5px]" style={{ color: "var(--tp-t-4)" }}>
+      <p className="mb-3 text-[13px]" style={{ color: "var(--tp-t-4)" }}>
         {t("settings.ai.kbModelsDesc")}
       </p>
       <div className="space-y-2">
@@ -60,11 +60,11 @@ export function AiEmbeddersSection({
               <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[12.5px] font-medium text-[var(--tp-t-1)]">
+                    <span className="text-[13px] font-medium text-[var(--tp-t-1)]">
                       {t(`settings.ai.embedder.${meta.key}Name`)}
                     </span>
                     <span
-                      className="text-[11px] px-1.5 py-0.5 rounded-full"
+                      className="text-[13px] px-1.5 py-0.5 rounded-full"
                       style={{
                         background:
                           meta.tier === "quality"
@@ -83,7 +83,7 @@ export function AiEmbeddersSection({
                       {t(`settings.ai.embedder.tier_${meta.tier}`)}
                     </span>
                     {status && (
-                      <span className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+                      <span className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
                         {t("settings.ai.embedder.meta", {
                           size: formatModelSize(status.total),
                           dim: status.dimension,
@@ -92,20 +92,20 @@ export function AiEmbeddersSection({
                     )}
                   </div>
                   <div
-                    className="mt-0.5 text-[11px] leading-relaxed"
+                    className="mt-0.5 text-[13px] leading-relaxed"
                     style={{ color: "var(--tp-t-4)" }}
                   >
                     {t(`settings.ai.embedder.${meta.key}Desc`)}
                   </div>
                   {status?.error && status.state === "failed" && (
-                    <div className="mt-1 text-[11px] text-red-400">{status.error}</div>
+                    <div className="mt-1 text-[13px] text-red-400">{status.error}</div>
                   )}
                 </div>
                 <div className="shrink-0 flex items-center gap-1.5">
                   {downloaded ? (
                     <>
                       {selected ? (
-                        <span className="text-[11px] font-medium text-emerald-400 inline-flex items-center gap-1">
+                        <span className="text-[13px] font-medium text-emerald-400 inline-flex items-center gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5" />{" "}
                           {t("settings.ai.embedder.selected")}
                         </span>
@@ -139,7 +139,7 @@ export function AiEmbeddersSection({
                         />
                       </div>
                       <span
-                        className="text-[11px] min-w-[38px] text-right"
+                        className="text-[13px] min-w-[38px] text-right"
                         style={{ color: "var(--tp-t-4)" }}
                       >
                         {status.state === "verifying"
@@ -170,19 +170,19 @@ export function AiEmbeddersSection({
         })}
       </div>
       {embedderActionError && (
-        <div className="mt-2 text-[11px] text-red-400">{embedderActionError}</div>
+        <div className="mt-2 text-[13px] text-red-400">{embedderActionError}</div>
       )}
       {embedderStatuses.length > 0 &&
         aiRagEmbedderId !== null &&
         !embedderStatuses.find((item) => item.id === aiRagEmbedderId)?.downloaded && (
-          <div className="mt-2 text-[11px] text-amber-400">
+          <div className="mt-2 text-[13px] text-amber-400">
             {t("settings.ai.embedder.selectedMissing")}
           </div>
         )}
       {embedderStatuses.some(
         (item) => item.id === aiRagEmbedderId && item.downloaded,
       ) && (
-        <div className="mt-2 text-[11px]" style={{ color: "var(--tp-t-3)" }}>
+        <div className="mt-2 text-[13px]" style={{ color: "var(--tp-t-3)" }}>
           {aiRagEmbedderId === DEFAULT_EMBEDDER_ID
             ? t("settings.ai.embedder.indexNote")
             : t("settings.ai.embedder.reindexNote")}

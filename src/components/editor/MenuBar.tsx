@@ -245,7 +245,7 @@ export const MenuBar = ({
   const isLightTheme =
     typeof document !== "undefined" &&
     document.documentElement.getAttribute("data-tp-lesson-paper") === "light";
-  const defaultTextColor = isLightTheme ? "#111827" : "#f8f8f8";
+  const defaultTextColor = isLightTheme ? "#111111" : "#f8f8f8";
   const currentTextColor = normalizeColorForPicker(
     editor.getAttributes("textStyle").color,
     lastTextColor ?? defaultTextColor,
@@ -372,21 +372,23 @@ export const MenuBar = ({
     setPalette(null);
   };
 
-  // --- Vertical Right Rail (v3 design) ---
+  // --- Vertical Right Rail (v5 unified 28px grid, 64px boxes inside 90px rail) ---
   const railBtn = (isActive?: boolean) =>
-    `h-7 w-9 inline-flex items-center justify-center rounded-md transition-colors ${
+    `h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] transition-colors ${
       isActive ? "tp-rail-btn-active" : "tp-rail-btn"
     }`;
   const compactBtn = (isActive?: boolean) =>
-    `h-7 w-7 inline-flex items-center justify-center rounded ${
+    `h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] transition-colors ${
       isActive ? "tp-rail-btn-active" : "tp-rail-btn"
     }`;
-  const railDivider = (
+  const railGroup = (children: React.ReactNode, cols: 1 | 2 = 2) => (
     <div
-      className="w-6 h-px my-0.5"
-      style={{ background: "var(--tp-b-1)" }}
-      aria-hidden="true"
-    />
+      className={`${
+        cols === 2 ? "w-[64px] grid grid-cols-2 gap-[2px] justify-items-center" : "w-[34px] flex flex-col items-center gap-[2px]"
+      } rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] p-[2px]`}
+    >
+      {children}
+    </div>
   );
   const railLabel = (label: string) => (
     <div className="tp-rail-label">{label}</div>
@@ -394,7 +396,7 @@ export const MenuBar = ({
 
   return (
     <div
-      className="tp-editor-rail print:hidden self-stretch flex flex-col items-center py-2 gap-0.5 overflow-y-auto shrink-0"
+      className="tp-editor-rail print:hidden self-stretch flex flex-col items-center py-2 px-1 gap-1.5 overflow-y-auto shrink-0"
       role="toolbar"
       aria-orientation="vertical"
       aria-label={t("editor.toolbar.railLabel")}
@@ -406,20 +408,20 @@ export const MenuBar = ({
     >
       {railLabel(t("editor.toolbar.groups.text"))}
 
-      {/* Font size — custom popover dropdown (OS-independent, escapes rail overflow via fixed positioning) */}
+      {/* Font size — custom popover dropdown (zero chevron overlap) */}
       <div ref={fontSizeWrapRef} className="relative">
         <button
           type="button"
           onClick={() => setFontSizeOpen((v) => !v)}
-          className="relative h-7 w-9 inline-flex items-center justify-center rounded text-[12px] font-medium cursor-pointer outline-none bg-[var(--tp-bg-2)] border border-[var(--tp-b-2)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
+          className="h-[28px] w-[64px] px-2 inline-flex items-center justify-between rounded-[var(--tp-radius-control)] text-[13px] font-medium cursor-pointer outline-none bg-[var(--tp-bg-2)] border border-[var(--tp-b-2)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
           title={t("editor.toolbar.fontSize")}
           aria-haspopup="listbox"
           aria-expanded={fontSizeOpen}
         >
-          <span className="w-full text-center leading-none">
+          <span className="leading-none tabular-nums">
             {currentFontSize.replace("pt", "")}
           </span>
-          <ChevronDown className="pointer-events-none absolute right-1 top-1/2 h-2.5 w-2.5 -translate-y-1/2 opacity-60" />
+          <ChevronDown className="h-3 w-3 shrink-0 opacity-65" />
         </button>
         {fontSizeOpen && (() => {
           const rect = fontSizeWrapRef.current?.getBoundingClientRect();
@@ -448,7 +450,7 @@ export const MenuBar = ({
                       applyTextStyleAttrs({ fontSize: size });
                       setFontSizeOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-1 text-[12px] text-left ${
+                    className={`w-full flex items-center justify-between px-3 py-1 text-[13px] text-left ${
                       isSelected
                         ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
                         : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
@@ -457,7 +459,7 @@ export const MenuBar = ({
                     aria-selected={isSelected}
                   >
                     <span>{size.replace("pt", "")} pt</span>
-                    {isSelected && <span className="text-[11px]">●</span>}
+                    {isSelected && <span className="text-[13px]">●</span>}
                   </button>
                 );
               })}
@@ -465,18 +467,18 @@ export const MenuBar = ({
           );
         })()}
       </div>
-      {/* Font family — custom popover dropdown */}
+      {/* Font family — custom popover dropdown (zero chevron overlap) */}
       <div ref={fontFamilyWrapRef} className="relative">
         <button
           type="button"
           onClick={() => setFontFamilyOpen((v) => !v)}
-          className="relative h-7 w-9 inline-flex items-center justify-center rounded text-[12px] font-medium cursor-pointer outline-none bg-[var(--tp-bg-2)] border border-[var(--tp-b-2)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
+          className="h-[28px] w-[64px] px-2 inline-flex items-center justify-between rounded-[var(--tp-radius-control)] text-[13px] font-medium cursor-pointer outline-none bg-[var(--tp-bg-2)] border border-[var(--tp-b-2)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
           title={t("editor.toolbar.fontFamily")}
           aria-haspopup="listbox"
           aria-expanded={fontFamilyOpen}
         >
-          <span className="w-full text-center leading-none">Aa</span>
-          <ChevronDown className="pointer-events-none absolute right-1 top-1/2 h-2.5 w-2.5 -translate-y-1/2 opacity-60" />
+          <span className="leading-none">Aa</span>
+          <ChevronDown className="h-3 w-3 shrink-0 opacity-65" />
         </button>
         {fontFamilyOpen && (() => {
           const rect = fontFamilyWrapRef.current?.getBoundingClientRect();
@@ -505,7 +507,7 @@ export const MenuBar = ({
                 return (
                   <Fragment key={option.label}>
                     {showGroup && (
-                      <div className="px-3 pt-1.5 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--tp-t-4)]">
+                      <div className="px-3 pt-1.5 pb-0.5 text-[13px] font-normal uppercase tracking-[0.02em] text-[var(--tp-t-3)]">
                         {option.group}
                       </div>
                     )}
@@ -518,7 +520,7 @@ export const MenuBar = ({
                         }
                         setFontFamilyOpen(false);
                       }}
-                      className={`w-full flex items-center justify-between px-3 py-1 text-[12px] text-left ${
+                      className={`w-full flex items-center justify-between px-3 py-1 text-[13px] text-left ${
                         isSelected
                           ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
                           : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
@@ -528,7 +530,7 @@ export const MenuBar = ({
                       aria-selected={isSelected}
                     >
                       <span>{option.label}</span>
-                      {isSelected && <span className="text-[11px]">●</span>}
+                      {isSelected && <span className="text-[13px]">●</span>}
                     </button>
                   </Fragment>
                 );
@@ -538,56 +540,56 @@ export const MenuBar = ({
         })()}
       </div>
 
-      {railDivider}
+      {/* Bold / Italic / Underline / Strike — compact 2x2 outlined box */}
+      {railGroup(
+        <>
+          <button
+            onClick={() => editor.chain().focus().toggleBold().run()}
+            disabled={!editor.can().chain().focus().toggleBold().run()}
+            className={railBtn(editor.isActive("bold"))}
+            title={`${t("editor.toolbar.bold")} (${MOD_LABEL}+B)`}
+          >
+            <Bold className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().toggleItalic().run()}
+            disabled={!editor.can().chain().focus().toggleItalic().run()}
+            className={railBtn(editor.isActive("italic"))}
+            title={`${t("editor.toolbar.italic")} (${MOD_LABEL}+I)`}
+          >
+            <Italic className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().toggleUnderline().run()}
+            disabled={!editor.can().chain().focus().toggleUnderline().run()}
+            className={railBtn(editor.isActive("underline"))}
+            title={`${t("editor.toolbar.underline")} (${MOD_LABEL}+U)`}
+          >
+            <Underline className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().toggleStrike().run()}
+            disabled={!editor.can().chain().focus().toggleStrike().run()}
+            className={railBtn(editor.isActive("strike"))}
+            title={`${t("editor.toolbar.strikethrough")} (${MOD_LABEL}+Shift+S)`}
+          >
+            <Strikethrough className="w-4 h-4" />
+          </button>
+        </>,
+        2,
+      )}
 
-      {/* Bold / Italic / Strike / Underline */}
-      <button
-        onClick={() => editor.chain().focus().toggleBold().run()}
-        disabled={!editor.can().chain().focus().toggleBold().run()}
-        className={railBtn(editor.isActive("bold"))}
-        title={`${t("editor.toolbar.bold")} (${MOD_LABEL}+B)`}
-      >
-        <Bold className="w-4 h-4" />
-      </button>
-      <button
-        onClick={() => editor.chain().focus().toggleItalic().run()}
-        disabled={!editor.can().chain().focus().toggleItalic().run()}
-        className={railBtn(editor.isActive("italic"))}
-        title={`${t("editor.toolbar.italic")} (${MOD_LABEL}+I)`}
-      >
-        <Italic className="w-4 h-4" />
-      </button>
-      <button
-        onClick={() => editor.chain().focus().toggleUnderline().run()}
-        disabled={!editor.can().chain().focus().toggleUnderline().run()}
-        className={railBtn(editor.isActive("underline"))}
-        title={`${t("editor.toolbar.underline")} (${MOD_LABEL}+U)`}
-      >
-        <Underline className="w-4 h-4" />
-      </button>
-      <button
-        onClick={() => editor.chain().focus().toggleStrike().run()}
-        disabled={!editor.can().chain().focus().toggleStrike().run()}
-        className={railBtn(editor.isActive("strike"))}
-        title={`${t("editor.toolbar.strikethrough")} (${MOD_LABEL}+Shift+S)`}
-      >
-        <Strikethrough className="w-4 h-4" />
-      </button>
-
-      {railDivider}
       {railLabel(t("editor.toolbar.groups.color"))}
 
-      {/* Colors A / U / H — left click toggles the colour, right click opens
-          the palette. Reset lives inside the palette so the rail stays
-          readable. */}
-      <div className="flex flex-col gap-0.5">
+      {/* Colors A / U / H — uniform w-[60px] outlined chips */}
+      <div className="flex flex-col gap-1">
         <div className="relative">
           <button
             type="button"
             onClick={toggleTextColor}
             onContextMenu={(event) => openPalette("text", event)}
             aria-pressed={textColorToolActive}
-            className={`tp-rail-color-btn inline-flex h-7 w-9 items-center justify-center rounded border text-[length:var(--tp-font-caption)] font-normal ${
+            className={`tp-rail-color-btn inline-flex h-[28px] w-[64px] items-center justify-center rounded-[var(--tp-radius-control)] border text-[13px] font-semibold ${
               textColorToolActive
                 ? "border-[var(--tp-accent)] ring-1 ring-[var(--tp-accent)]"
                 : "border-[var(--tp-b-3)]"
@@ -600,7 +602,7 @@ export const MenuBar = ({
           >
             A
           </button>
-          <ChevronDown className="pointer-events-none absolute bottom-0.5 right-0.5 h-2.5 w-2.5 opacity-80" />
+          <ChevronDown className="pointer-events-none absolute bottom-1 right-1 h-2.5 w-2.5 opacity-80" />
         </div>
         <div className="relative">
           <button
@@ -608,7 +610,7 @@ export const MenuBar = ({
             onClick={toggleUnderlineColor}
             onContextMenu={(event) => openPalette("underline", event)}
             aria-pressed={underlineColorToolActive}
-            className={`tp-rail-color-btn inline-flex h-7 w-9 items-center justify-center rounded border text-[length:var(--tp-font-caption)] font-normal ${
+            className={`tp-rail-color-btn inline-flex h-[28px] w-[64px] items-center justify-center rounded-[var(--tp-radius-control)] border text-[13px] font-semibold ${
               underlineColorToolActive
                 ? "border-[var(--tp-accent)] ring-1 ring-[var(--tp-accent)]"
                 : "border-[var(--tp-b-3)]"
@@ -621,7 +623,7 @@ export const MenuBar = ({
           >
             U
           </button>
-          <ChevronDown className="pointer-events-none absolute bottom-0.5 right-0.5 h-2.5 w-2.5 opacity-80" />
+          <ChevronDown className="pointer-events-none absolute bottom-1 right-1 h-2.5 w-2.5 opacity-80" />
         </div>
         <div className="relative">
           <button
@@ -635,7 +637,7 @@ export const MenuBar = ({
             }}
             onContextMenu={(event) => openPalette("highlight", event)}
             aria-pressed={highlightToolActive}
-            className={`tp-rail-color-btn inline-flex h-7 w-9 items-center justify-center rounded border text-[length:var(--tp-font-caption)] font-normal hover:brightness-125 ${
+            className={`tp-rail-color-btn inline-flex h-[28px] w-[64px] items-center justify-center rounded-[var(--tp-radius-control)] border text-[13px] font-semibold hover:brightness-125 ${
               highlightToolActive
                 ? "border-[var(--tp-accent)] ring-1 ring-[var(--tp-accent)]"
                 : "border-[var(--tp-b-3)]"
@@ -648,7 +650,7 @@ export const MenuBar = ({
           >
             H
           </button>
-          <ChevronDown className="pointer-events-none absolute bottom-0.5 right-0.5 h-2.5 w-2.5 opacity-80" />
+          <ChevronDown className="pointer-events-none absolute bottom-1 right-1 h-2.5 w-2.5 opacity-80" />
         </div>
       </div>
 
@@ -707,172 +709,175 @@ export const MenuBar = ({
               }
               setPalette(null);
             }}
-            className="mt-1 w-full rounded px-2 py-0.5 text-left text-[12px] font-medium text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+            className="mt-1 w-full rounded-[var(--tp-radius-control)] px-2 py-1 text-left text-[13px] font-medium text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
           >
             {t("editor.toolbar.reset")}
           </button>
         </div>
       )}
 
-      {railDivider}
       {railLabel(t("editor.toolbar.groups.blocks"))}
 
       {/* Headings */}
-      <button
-        onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-        className={railBtn(editor.isActive("heading", { level: 1 }))}
-        title={t("editor.toolbar.heading1")}
-      >
-        <Heading1 className="w-4 h-4" />
-      </button>
-      <button
-        onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-        className={railBtn(editor.isActive("heading", { level: 2 }))}
-        title={t("editor.toolbar.heading2")}
-      >
-        <Heading2 className="w-4 h-4" />
-      </button>
-      <button
-        onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-        className={railBtn(editor.isActive("heading", { level: 3 }))}
-        title={t("editor.toolbar.heading3")}
-      >
-        <Heading3 className="w-4 h-4" />
-      </button>
+      {railGroup(
+        <>
+          <button
+            onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+            className={railBtn(editor.isActive("heading", { level: 1 }))}
+            title={t("editor.toolbar.heading1")}
+          >
+            <Heading1 className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+            className={railBtn(editor.isActive("heading", { level: 2 }))}
+            title={t("editor.toolbar.heading2")}
+          >
+            <Heading2 className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+            className={railBtn(editor.isActive("heading", { level: 3 }))}
+            title={t("editor.toolbar.heading3")}
+          >
+            <Heading3 className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().toggleBlockquote().run()}
+            className={railBtn(editor.isActive("blockquote"))}
+            title={`${t("editor.toolbar.blockquote")} (${MOD_LABEL}+Shift+B)`}
+          >
+            <Quote className="w-4 h-4" />
+          </button>
+        </>,
+        2,
+      )}
 
-      {railDivider}
-
-      {/* Lists */}
-      <button
-        onClick={() => editor.chain().focus().toggleBulletList().run()}
-        className={railBtn(editor.isActive("bulletList"))}
-        title={`${t("editor.toolbar.bulletList")} (${MOD_LABEL}+Shift+8)`}
-      >
-        <List className="w-4 h-4" />
-      </button>
-      <button
-        onClick={() => editor.chain().focus().toggleOrderedList().run()}
-        className={railBtn(editor.isActive("orderedList"))}
-        title={`${t("editor.toolbar.orderedList")} (${MOD_LABEL}+Shift+7)`}
-      >
-        <ListOrdered className="w-4 h-4" />
-      </button>
-      <button
-        onClick={() => editor.chain().focus().toggleTaskList().run()}
-        className={railBtn(editor.isActive("taskList"))}
-        title={`${t("editor.toolbar.taskList")} (${MOD_LABEL}+Shift+9)`}
-      >
-        <ListChecks className="w-4 h-4" />
-      </button>
-
-      {railDivider}
+      {/* Lists + Horizontal rule */}
+      {railGroup(
+        <>
+          <button
+            onClick={() => editor.chain().focus().toggleBulletList().run()}
+            className={railBtn(editor.isActive("bulletList"))}
+            title={`${t("editor.toolbar.bulletList")} (${MOD_LABEL}+Shift+8)`}
+          >
+            <List className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().toggleOrderedList().run()}
+            className={railBtn(editor.isActive("orderedList"))}
+            title={`${t("editor.toolbar.orderedList")} (${MOD_LABEL}+Shift+7)`}
+          >
+            <ListOrdered className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().toggleTaskList().run()}
+            className={railBtn(editor.isActive("taskList"))}
+            title={`${t("editor.toolbar.taskList")} (${MOD_LABEL}+Shift+9)`}
+          >
+            <ListChecks className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().setHorizontalRule().run()}
+            className={railBtn(false)}
+            title={t("editor.toolbar.horizontalRule")}
+          >
+            <MinusIcon className="w-4 h-4" />
+          </button>
+        </>,
+        2,
+      )}
 
       {/* Text alignment */}
-      <div
-        className="grid grid-cols-2 gap-0.5"
-      >
-        <button
-          onClick={() => editor.chain().focus().setTextAlign("left").run()}
-          className={compactBtn(editor.isActive({ textAlign: "left" }))}
-          title={`${t("editor.toolbar.alignLeft")} (${MOD_LABEL}+L)`}
-        >
-          <AlignLeft className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => editor.chain().focus().setTextAlign("center").run()}
-          className={compactBtn(editor.isActive({ textAlign: "center" }))}
-          title={`${t("editor.toolbar.alignCenter")} (${MOD_LABEL}+E)`}
-        >
-          <AlignCenter className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => editor.chain().focus().setTextAlign("right").run()}
-          className={compactBtn(editor.isActive({ textAlign: "right" }))}
-          title={`${t("editor.toolbar.alignRight")} (${MOD_LABEL}+R)`}
-        >
-          <AlignRight className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => editor.chain().focus().setTextAlign("justify").run()}
-          className={compactBtn(editor.isActive({ textAlign: "justify" }))}
-          title={`${t("editor.toolbar.alignJustify")} (${MOD_LABEL}+J)`}
-        >
-          <AlignJustify className="w-4 h-4" />
-        </button>
-      </div>
-
-      {railDivider}
+      {railGroup(
+        <>
+          <button
+            onClick={() => editor.chain().focus().setTextAlign("left").run()}
+            className={compactBtn(editor.isActive({ textAlign: "left" }))}
+            title={`${t("editor.toolbar.alignLeft")} (${MOD_LABEL}+L)`}
+          >
+            <AlignLeft className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().setTextAlign("center").run()}
+            className={compactBtn(editor.isActive({ textAlign: "center" }))}
+            title={`${t("editor.toolbar.alignCenter")} (${MOD_LABEL}+E)`}
+          >
+            <AlignCenter className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().setTextAlign("right").run()}
+            className={compactBtn(editor.isActive({ textAlign: "right" }))}
+            title={`${t("editor.toolbar.alignRight")} (${MOD_LABEL}+R)`}
+          >
+            <AlignRight className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().setTextAlign("justify").run()}
+            className={compactBtn(editor.isActive({ textAlign: "justify" }))}
+            title={`${t("editor.toolbar.alignJustify")} (${MOD_LABEL}+J)`}
+          >
+            <AlignJustify className="w-4 h-4" />
+          </button>
+        </>,
+        2,
+      )}
 
       {/* Subscript / Superscript */}
-      <div
-        className="grid grid-cols-2 gap-0.5"
-      >
+      {railGroup(
+        <>
+          <button
+            onClick={() => editor.chain().focus().toggleSubscript().run()}
+            className={compactBtn(editor.isActive("subscript"))}
+            title={t("editor.toolbar.subscript")}
+          >
+            <SubscriptIcon className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().toggleSuperscript().run()}
+            className={compactBtn(editor.isActive("superscript"))}
+            title={t("editor.toolbar.superscript")}
+          >
+            <SuperscriptIcon className="w-4 h-4" />
+          </button>
+        </>,
+        2,
+      )}
+
+      {/* Clear formatting */}
+      {railGroup(
         <button
-          onClick={() => editor.chain().focus().toggleSubscript().run()}
-          className={compactBtn(editor.isActive("subscript"))}
-          title={t("editor.toolbar.subscript")}
+          onClick={() => {
+            editor.chain().focus().unsetAllMarks().clearNodes().run();
+          }}
+          className="h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] tp-rail-btn"
+          title={t("editor.toolbar.clearFormatting")}
         >
-          <SubscriptIcon className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => editor.chain().focus().toggleSuperscript().run()}
-          className={compactBtn(editor.isActive("superscript"))}
-          title={t("editor.toolbar.superscript")}
-        >
-          <SuperscriptIcon className="w-4 h-4" />
-        </button>
-      </div>
+          <Eraser className="w-4 h-4" />
+        </button>,
+        1,
+      )}
 
-      {railDivider}
-
-      {/* Block formats: Quote, Horizontal rule, Clear */}
-      <button
-        onClick={() => editor.chain().focus().toggleBlockquote().run()}
-        className={railBtn(editor.isActive("blockquote"))}
-        title={`${t("editor.toolbar.blockquote")} (${MOD_LABEL}+Shift+B)`}
-      >
-        <Quote className="w-4 h-4" />
-      </button>
-      <button
-        onClick={() => editor.chain().focus().setHorizontalRule().run()}
-        className={railBtn(false)}
-        title={t("editor.toolbar.horizontalRule")}
-      >
-        <MinusIcon className="w-4 h-4" />
-      </button>
-      <button
-        onClick={() => {
-          editor.chain().focus().unsetAllMarks().clearNodes().run();
-        }}
-        className={railBtn(false)}
-        title={t("editor.toolbar.clearFormatting")}
-      >
-        <Eraser className="w-4 h-4" />
-      </button>
-
-      {railDivider}
       {railLabel(t("editor.toolbar.groups.insert"))}
 
-      {/* Insert table */}
-      <button
-        onClick={onInsertCustomTable}
-        className={railBtn(false)}
-        title={t("editor.toolbar.insertTable")}
-      >
-        <TableIcon className="w-4 h-4" />
-      </button>
-
-      {railDivider}
-
-      {/* Insert / edit link */}
-      <div ref={linkWrapRef} className="relative">
+      {/* Insert table + Link */}
+      <div className="w-[64px] rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] p-[2px] grid grid-cols-2 gap-[2px] justify-items-center">
         <button
-          onClick={openLinkPopover}
-        className={railBtn(editor.isActive("link"))}
-        title={`${t("editor.toolbar.link")} (${MOD_LABEL}+K)`}
+          onClick={onInsertCustomTable}
+          className={railBtn(false)}
+          title={t("editor.toolbar.insertTable")}
         >
-          <Link2 className="w-4 h-4" />
+          <TableIcon className="w-4 h-4" />
         </button>
+
+        <div ref={linkWrapRef} className="relative">
+          <button
+            onClick={openLinkPopover}
+            className={railBtn(editor.isActive("link"))}
+            title={`${t("editor.toolbar.link")} (${MOD_LABEL}+K)`}
+          >
+            <Link2 className="w-4 h-4" />
+          </button>
         {linkOpen && (() => {
           const rect = linkWrapRef.current?.getBoundingClientRect();
           const top = rect ? rect.top : 0;
@@ -901,12 +906,12 @@ export const MenuBar = ({
                   }
                 }}
                 placeholder={t("editor.toolbar.linkUrlPlaceholder")}
-                className="w-full px-2 py-1.5 rounded bg-[var(--tp-bg-2)] border border-[var(--tp-b-2)] text-[12px] text-[var(--tp-t-1)] outline-none focus:border-[var(--tp-accent)]"
+                className="w-full px-2.5 py-1.5 rounded-[var(--tp-radius-control)] bg-[var(--tp-bg-1)] border border-[var(--tp-b-2)] text-[13px] text-[var(--tp-t-1)] outline-none focus:border-[var(--tp-accent)]"
               />
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={applyLink}
-                  className="tp-accent-btn flex-1 h-7 rounded-[6px] text-[13px] font-semibold whitespace-nowrap"
+                  className="tp-accent-btn flex-1 h-7 rounded-[var(--tp-radius-control)] text-[13px] font-semibold whitespace-nowrap"
                 >
                   {t("editor.toolbar.linkApply")}
                 </button>
@@ -919,17 +924,17 @@ export const MenuBar = ({
                           void openUrl(href);
                         }
                       }}
-                      className="h-7 w-7 inline-flex items-center justify-center rounded text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                      className="h-7 w-7 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
                       title={t("editor.toolbar.linkOpen")}
                     >
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <ExternalLink className="w-4 h-4" />
                     </button>
                     <button
                       onClick={removeLink}
-                      className="h-7 w-7 inline-flex items-center justify-center rounded text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                      className="h-7 w-7 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
                       title={t("editor.toolbar.linkRemove")}
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" />
                     </button>
                   </>
                 )}
@@ -937,28 +942,33 @@ export const MenuBar = ({
             </div>
           );
         })()}
+        </div>
       </div>
 
-      {railDivider}
       {railLabel(t("editor.toolbar.groups.history"))}
 
       {/* Undo / Redo */}
-      <button
-        onClick={() => editor.chain().focus().undo().run()}
-        disabled={!editor.can().chain().focus().undo().run()}
-        className={`${railBtn(false)} disabled:opacity-40`}
-        title={`${t("editor.toolbar.undo")} (${UNDO_LABEL})`}
-      >
-        <Undo className="w-4 h-4" />
-      </button>
-      <button
-        onClick={() => editor.chain().focus().redo().run()}
-        disabled={!editor.can().chain().focus().redo().run()}
-        className={`${railBtn(false)} disabled:opacity-40`}
-        title={`${t("editor.toolbar.redo")} (${REDO_LABEL})`}
-      >
-        <Redo className="w-4 h-4" />
-      </button>
+      {railGroup(
+        <>
+          <button
+            onClick={() => editor.chain().focus().undo().run()}
+            disabled={!editor.can().chain().focus().undo().run()}
+            className={`${railBtn(false)} disabled:opacity-40`}
+            title={`${t("editor.toolbar.undo")} (${UNDO_LABEL})`}
+          >
+            <Undo className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => editor.chain().focus().redo().run()}
+            disabled={!editor.can().chain().focus().redo().run()}
+            className={`${railBtn(false)} disabled:opacity-40`}
+            title={`${t("editor.toolbar.redo")} (${REDO_LABEL})`}
+          >
+            <Redo className="w-4 h-4" />
+          </button>
+        </>,
+        2,
+      )}
     </div>
   );
 };

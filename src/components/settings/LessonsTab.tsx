@@ -33,7 +33,7 @@ export function LessonsTab({
 
       <Section title={t("settings.lessons.subjects")}>
         {subjects.length === 0 && (
-          <p className="text-[12px] mb-2" style={{ color: "var(--tp-t-3)" }}>
+          <p className="text-[13px] mb-2" style={{ color: "var(--tp-t-3)" }}>
             {t("settings.lessons.subjectsHint")}
           </p>
         )}
@@ -75,7 +75,7 @@ export function LessonsTab({
         {subjects.length < 4 && (
           <button
             onClick={() => setSubjects([...subjects, { name: "", color: "#6366f1" }])}
-            className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-colors hover:brightness-125"
+            className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium transition-colors hover:brightness-125"
             style={{
               background: "var(--tp-bg-3)",
               border: "1px solid var(--tp-b-2)",

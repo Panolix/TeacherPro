@@ -165,23 +165,84 @@ fn gaussian_blur(src: &[f32], w: usize, h: usize, sigma: f32) -> Vec<f32> {
     };
     for y in 0..h {
         let row = y * w;
-        for x in 0..w {
-            let mut acc = 0.0f32;
-            for (ki, &kv) in k.iter().enumerate() {
-                let sx = reflect(x as isize + ki as isize - r as isize, w);
-                acc += src[row + sx] * kv;
+        if w > r * 2 {
+            for x in 0..r {
+                let mut acc = 0.0f32;
+                for (ki, &kv) in k.iter().enumerate() {
+                    let sx = reflect(x as isize + ki as isize - r as isize, w);
+                    acc += src[row + sx] * kv;
+                }
+                tmp[row + x] = acc;
             }
-            tmp[row + x] = acc;
+            for x in r..(w - r) {
+                let base = row + x - r;
+                let mut acc = 0.0f32;
+                for (ki, &kv) in k.iter().enumerate() {
+                    acc += src[base + ki] * kv;
+                }
+                tmp[row + x] = acc;
+            }
+            for x in (w - r)..w {
+                let mut acc = 0.0f32;
+                for (ki, &kv) in k.iter().enumerate() {
+                    let sx = reflect(x as isize + ki as isize - r as isize, w);
+                    acc += src[row + sx] * kv;
+                }
+                tmp[row + x] = acc;
+            }
+        } else {
+            for x in 0..w {
+                let mut acc = 0.0f32;
+                for (ki, &kv) in k.iter().enumerate() {
+                    let sx = reflect(x as isize + ki as isize - r as isize, w);
+                    acc += src[row + sx] * kv;
+                }
+                tmp[row + x] = acc;
+            }
         }
     }
-    for y in 0..h {
-        for x in 0..w {
-            let mut acc = 0.0f32;
-            for (ki, &kv) in k.iter().enumerate() {
-                let sy = reflect(y as isize + ki as isize - r as isize, h);
-                acc += tmp[sy * w + x] * kv;
+    if h > r * 2 {
+        for y in 0..r {
+            for x in 0..w {
+                let mut acc = 0.0f32;
+                for (ki, &kv) in k.iter().enumerate() {
+                    let sy = reflect(y as isize + ki as isize - r as isize, h);
+                    acc += tmp[sy * w + x] * kv;
+                }
+                out[y * w + x] = acc;
             }
-            out[y * w + x] = acc;
+        }
+        for y in r..(h - r) {
+            let y_base = y - r;
+            let out_row = y * w;
+            for x in 0..w {
+                let mut acc = 0.0f32;
+                for (ki, &kv) in k.iter().enumerate() {
+                    acc += tmp[(y_base + ki) * w + x] * kv;
+                }
+                out[out_row + x] = acc;
+            }
+        }
+        for y in (h - r)..h {
+            for x in 0..w {
+                let mut acc = 0.0f32;
+                for (ki, &kv) in k.iter().enumerate() {
+                    let sy = reflect(y as isize + ki as isize - r as isize, h);
+                    acc += tmp[sy * w + x] * kv;
+                }
+                out[y * w + x] = acc;
+            }
+        }
+    } else {
+        for y in 0..h {
+            for x in 0..w {
+                let mut acc = 0.0f32;
+                for (ki, &kv) in k.iter().enumerate() {
+                    let sy = reflect(y as isize + ki as isize - r as isize, h);
+                    acc += tmp[sy * w + x] * kv;
+                }
+                out[y * w + x] = acc;
+            }
         }
     }
     out
@@ -648,7 +709,7 @@ pub(super) fn deveil_if_needed(image: &RgbImage) -> Option<GlareOutput> {
             w_vals.push(white[i]);
         }
     }
-    let rho_page = percentile_mut(&mut r_vals.clone(), 0.15).clamp(0.025, 0.12);
+    let rho_page = percentile_mut(&mut r_vals, 0.15).clamp(0.025, 0.12);
     let mut v_ink = vec![0.0f32; n_cells];
     let mut veiled = vec![false; n_cells];
     let mut v_global = vec![0.0f32; n_cells];
@@ -804,9 +865,7 @@ pub(super) fn deveil_if_needed(image: &RgbImage) -> Option<GlareOutput> {
     for py in 0..ph {
         let iy = (py * gh / ph).min(gh - 1);
         for px in 0..pw {
-            let ix = (px * gw / gw.max(1)).min(gw - 1);
             let gx = (px * gw / pw).min(gw - 1);
-            let _ = ix;
             let i = py * pw + px;
             if clip_px[i] && merged[iy * gw + gx] {
                 clipped_inside[i] = true;

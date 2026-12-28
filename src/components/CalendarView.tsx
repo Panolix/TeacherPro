@@ -28,7 +28,7 @@ function LessonMetaTag({
 }) {
   return (
     <span
-      className="inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-[5px] border px-[7px] text-[11.5px] font-medium leading-none"
+      className="inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-[5px] border px-[7px] text-[13px] font-medium leading-none"
       style={{
         borderColor: "var(--tp-b-2)",
         background: "var(--tp-bg-4)",
@@ -770,14 +770,14 @@ export function CalendarView() {
                 style={{ borderBottom: "1px solid var(--tp-b-1)" }}
               >
                 <div
-                  className="text-[11px] font-semibold uppercase tracking-[0.08em]"
+                  className="text-[13px] font-semibold uppercase tracking-[0.08em]"
                   style={{ color: "var(--tp-t-4)" }}
                 >
                   {format(day, "EEE", { locale: dateLocale })}
                 </div>
                 <div className="mt-0.5 flex items-center gap-2">
                   <span
-                    className="text-[15px] font-semibold leading-none tabular-nums"
+                    className="text-[14px] font-semibold leading-none tabular-nums"
                     style={{ color: isToday ? "var(--tp-accent)" : "var(--tp-t-1)" }}
                   >
                     {format(day, "d")}
@@ -857,7 +857,7 @@ export function CalendarView() {
                           className="w-full px-3 pt-2.5 pb-2 text-left hover:bg-[var(--tp-bg-4)]"
                         >
                           <div
-                            className="text-[12px] font-semibold leading-snug line-clamp-2"
+                            className="text-[13px] font-semibold leading-snug line-clamp-2"
                             style={{ color: "var(--tp-t-1)", wordBreak: "break-word" }}
                             title={cardTitle}
                           >
@@ -865,7 +865,7 @@ export function CalendarView() {
                           </div>
                           {subjectName && (
                             <div
-                              className="mt-1 truncate text-[11px] font-medium"
+                              className="mt-1 truncate text-[13px] font-medium"
                               style={{ color: subjectColor || "var(--tp-accent)" }}
                               title={subjectName}
                             >
@@ -926,7 +926,7 @@ export function CalendarView() {
                                   setRenameValue("");
                                 }
                               }}
-                              className="w-full rounded-md border px-2 py-1 text-[12px] font-semibold outline-none"
+                              className="w-full rounded-md border px-2 py-1 text-[13px] font-semibold outline-none"
                               style={{
                                 background: "var(--tp-bg-3)",
                                 borderColor: "var(--tp-accent)",
@@ -1070,13 +1070,13 @@ export function CalendarView() {
               }}
             >
               <p
-                className="text-[length:var(--tp-font-body-sm)] font-medium"
+                className="text-[13px] font-medium"
                 style={{ color: "var(--tp-t-2)" }}
               >
                 {t('calendar.placeholders.emptyWeek')}
               </p>
               <p
-                className="mt-1 text-[length:var(--tp-font-caption)]"
+                className="mt-1 text-[13px]"
                 style={{ color: "var(--tp-t-4)" }}
               >
                 {t('calendar.placeholders.emptyWeekHint')}

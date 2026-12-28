@@ -101,6 +101,11 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   aiTranslateTargetLanguage: "English",
   aiRagRerankEnabled: false,
   aiRagEmbedderId: "granite-embedding-311m-multilingual-r2-q8",
+  loreBridgeEnabled: false,
+  loreBridgeVaultDir: null,
+  loreBridgeBinaryPath: null,
+  loreBridgeHybrid: false,
+  loreBridgeIncludeSolutions: true,
   trashAutoClearDays: 30,
   language: "de",
 };
@@ -171,6 +176,26 @@ export function normalizeUiSettings(raw: Partial<UISettings> | null | undefined)
         : typeof source.aiRagEmbedderId === "string" && source.aiRagEmbedderId.trim()
           ? source.aiRagEmbedderId.trim()
           : DEFAULT_UI_SETTINGS.aiRagEmbedderId,
+    loreBridgeEnabled:
+      typeof source.loreBridgeEnabled === "boolean"
+        ? source.loreBridgeEnabled
+        : DEFAULT_UI_SETTINGS.loreBridgeEnabled,
+    loreBridgeVaultDir:
+      typeof source.loreBridgeVaultDir === "string" && source.loreBridgeVaultDir.trim()
+        ? source.loreBridgeVaultDir.trim()
+        : null,
+    loreBridgeBinaryPath:
+      typeof source.loreBridgeBinaryPath === "string" && source.loreBridgeBinaryPath.trim()
+        ? source.loreBridgeBinaryPath.trim()
+        : null,
+    loreBridgeHybrid:
+      typeof source.loreBridgeHybrid === "boolean"
+        ? source.loreBridgeHybrid
+        : DEFAULT_UI_SETTINGS.loreBridgeHybrid,
+    loreBridgeIncludeSolutions:
+      typeof source.loreBridgeIncludeSolutions === "boolean"
+        ? source.loreBridgeIncludeSolutions
+        : DEFAULT_UI_SETTINGS.loreBridgeIncludeSolutions,
     trashAutoClearDays:
       source.trashAutoClearDays === null
         ? null
@@ -214,6 +239,11 @@ export function applyUiSettingsToState(settings: UISettings): Partial<AppState> 
     aiTranslateTargetLanguage: settings.aiTranslateTargetLanguage,
     aiRagRerankEnabled: settings.aiRagRerankEnabled,
     aiRagEmbedderId: settings.aiRagEmbedderId,
+    loreBridgeEnabled: settings.loreBridgeEnabled,
+    loreBridgeVaultDir: settings.loreBridgeVaultDir,
+    loreBridgeBinaryPath: settings.loreBridgeBinaryPath,
+    loreBridgeHybrid: settings.loreBridgeHybrid,
+    loreBridgeIncludeSolutions: settings.loreBridgeIncludeSolutions,
     trashAutoClearDays: settings.trashAutoClearDays,
     language: settings.language,
   };

@@ -164,4 +164,20 @@ describe("formatRagExcerpts", () => {
     expect(tight.includedResults).toHaveLength(1);
     expect(tight.ragContext).toContain("[Doc1.pdf, p.1]");
   });
+
+  it("formats and matches printed_page and section_label when present", () => {
+    const loreChunk: ScoredChunk = {
+      ...chunk(46, "Mauerbau 1961"),
+      source: "Entdecken.pdf",
+      printed_page: "42",
+      section_label: "Kapitel 3 · Ex. 1.2",
+    };
+    const ctx = formatRagExcerpts([loreChunk], "History", 500);
+    expect(ctx.ragContext).toContain('printed_page="42"');
+    expect(ctx.ragContext).toContain('section="Kapitel 3 · Ex. 1.2"');
+    expect(ctx.ragContext).toContain("[Entdecken.pdf, p.42 · Kapitel 3 · Ex. 1.2]");
+    const citations = dedupeRagCitations([loreChunk]);
+    expect(filterCitedSources("Siehe [Entdecken.pdf, p.42].", citations)).toEqual(citations);
+    expect(filterCitedSources("Siehe [Entdecken.pdf, p.46].", citations)).toEqual(citations);
+  });
 });

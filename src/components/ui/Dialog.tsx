@@ -203,7 +203,7 @@ export function Dialog({
               </h3>
               {subtitle && (
                 <div
-                  className="truncate text-[12.5px]"
+                  className="truncate text-[13px]"
                   style={{ color: "var(--tp-t-3)" }}
                 >
                   {subtitle}
@@ -212,7 +212,7 @@ export function Dialog({
               {description && (
                 <p
                   id={descriptionId}
-                  className="mt-1 text-[length:var(--tp-font-body-sm)] leading-relaxed"
+                  className="mt-1 text-[13px] leading-relaxed"
                   style={{ color: "var(--tp-t-3)" }}
                 >
                   {description}

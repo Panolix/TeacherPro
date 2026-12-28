@@ -36,6 +36,9 @@ import { EditorContextMenu, type TableContextMenuState } from "./editor/EditorCo
 import { NotesPanel } from "./editor/NotesPanel";
 import { MethodBankPanel } from "./editor/MethodBankPanel";
 import { AiChatPanel } from "./editor/AiChatPanel";
+import { CitationPreviewModal } from "./editor/CitationPreviewModal";
+import { parseGradeFromClassName } from "./editor/ragQueryHints";
+import type { RagCitation } from "./editor/aiChatHelpers";
 import { DraftGeneratorDialog } from "./editor/DraftGeneratorDialog";
 import { CustomTableDialog, type CustomTableDialogState } from "./editor/CustomTableDialog";
 import { SlashMethodMenu } from "./editor/SlashMethodMenu";
@@ -82,14 +85,27 @@ export function Editor() {
     language,
 
     subjectDatabases,
+    loreBridgeEnabled,
+    loreBridgeVaultDir,
+    loreBridgeBinaryPath,
+    loreBridgeHybrid,
+    loreBridgeIncludeSolutions,
+    activeChatSource,
     activeChatDb,
     activeChatGrade,
     activeChatTopic,
     activeChatFile,
+    activeLoreBook,
+    activeLoreSubject,
+    activeLoreKind,
+    setActiveChatSource,
     setActiveChatDb,
     setActiveChatGrade,
     setActiveChatTopic,
     setActiveChatFile,
+    setActiveLoreBook,
+    setActiveLoreSubject,
+    setActiveLoreKind,
     setChatContextBudget,
     setSubjectDatabases,
   } = useAppStore(
@@ -129,14 +145,27 @@ export function Editor() {
       setLessonFitZoom: s.setLessonFitZoom,
       language: s.language,
       subjectDatabases: s.subjectDatabases,
+      loreBridgeEnabled: s.loreBridgeEnabled,
+      loreBridgeVaultDir: s.loreBridgeVaultDir,
+      loreBridgeBinaryPath: s.loreBridgeBinaryPath,
+      loreBridgeHybrid: s.loreBridgeHybrid,
+      loreBridgeIncludeSolutions: s.loreBridgeIncludeSolutions,
+      activeChatSource: s.activeChatSource,
       activeChatDb: s.activeChatDb,
       activeChatGrade: s.activeChatGrade,
       activeChatTopic: s.activeChatTopic,
       activeChatFile: s.activeChatFile,
+      activeLoreBook: s.activeLoreBook,
+      activeLoreSubject: s.activeLoreSubject,
+      activeLoreKind: s.activeLoreKind,
+      setActiveChatSource: s.setActiveChatSource,
       setActiveChatDb: s.setActiveChatDb,
       setActiveChatGrade: s.setActiveChatGrade,
       setActiveChatTopic: s.setActiveChatTopic,
       setActiveChatFile: s.setActiveChatFile,
+      setActiveLoreBook: s.setActiveLoreBook,
+      setActiveLoreSubject: s.setActiveLoreSubject,
+      setActiveLoreKind: s.setActiveLoreKind,
       setChatContextBudget: s.setChatContextBudget,
       setSubjectDatabases: s.setSubjectDatabases,
     })),
@@ -158,6 +187,7 @@ export function Editor() {
   const [subjectDropdownOpen, setSubjectDropdownOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [previewCitation, setPreviewCitation] = useState<RagCitation | null>(null);
   const [methodBankOpen, setMethodBankOpen] = useState(false);
 
   const paperScrollRef = useRef<HTMLDivElement | null>(null);
@@ -1284,6 +1314,11 @@ export function Editor() {
     stopAiStreaming,
     effectiveChatModelName,
     selectDb,
+    selectLoreScope,
+    insertCitationAsMaterial,
+    openCitationFile,
+    loreStatus,
+    loreBooks,
     runAiSelectionAction,
     handleSubmitChat,
   } = useEditorAiChat({
@@ -1304,10 +1339,19 @@ export function Editor() {
     aiThinkingEnabled,
     aiTranslateTargetLanguage,
     aiRagRerankEnabled,
+    loreBridgeEnabled,
+    loreBridgeVaultDir,
+    loreBridgeBinaryPath,
+    loreBridgeHybrid,
+    loreBridgeIncludeSolutions,
+    activeChatSource,
     activeChatDb,
     activeChatGrade,
     activeChatTopic,
     activeChatFile,
+    activeLoreBook,
+    activeLoreSubject,
+    activeLoreKind,
     topic,
     className,
     period,
@@ -1316,10 +1360,14 @@ export function Editor() {
     plannedForInput,
     setAiStatusMessage,
     setSubjectDatabases,
+    setActiveChatSource,
     setActiveChatDb,
     setActiveChatGrade,
     setActiveChatTopic,
     setActiveChatFile,
+    setActiveLoreBook,
+    setActiveLoreSubject,
+    setActiveLoreKind,
     setChatContextBudget,
     logDebug,
   });
@@ -1646,9 +1694,44 @@ export function Editor() {
         activeTopic={activeChatTopic}
         activeFile={activeChatFile}
         onSelectDb={selectDb}
+        loreEnabled={loreBridgeEnabled}
+        activeSource={activeChatSource}
+        onSelectSource={setActiveChatSource}
+        loreBooks={loreBooks}
+        loreStatus={loreStatus}
+        activeLoreBook={activeLoreBook}
+        activeLoreSubject={activeLoreSubject}
+        activeLoreKind={activeLoreKind}
+        onSelectLoreScope={selectLoreScope}
+        autoScopeLabel={(() => {
+          const gradeNum = parseGradeFromClassName(className);
+          const gradeLabel =
+            gradeNum !== null
+              ? language === "de"
+                ? `Kl. ${gradeNum}`
+                : `Grade ${gradeNum}`
+              : null;
+          return [subject.trim() || null, gradeLabel]
+            .filter(Boolean)
+            .join(" · ");
+        })()}
+        onInsertCitationMaterial={(citation) =>
+          insertCitationAsMaterial(citation, language)
+        }
+        onPreviewCitation={(citation) => setPreviewCitation(citation)}
+        onOpenCitation={(citation) => void openCitationFile(citation)}
         streaming={isChatBusy}
         onStopStreaming={() => void stopAiStreaming()}
         onOpenDraftGenerator={() => setDraftDialogOpen(true)}
+      />
+
+      <CitationPreviewModal
+        citation={previewCitation}
+        vaultPath={vaultPath}
+        loreVaultDir={loreBridgeVaultDir}
+        onClose={() => setPreviewCitation(null)}
+        onOpenExternally={(citation) => void openCitationFile(citation)}
+        onInsertMaterial={(citation) => insertCitationAsMaterial(citation, language)}
       />
 
 

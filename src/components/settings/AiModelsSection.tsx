@@ -66,7 +66,7 @@ export function AiModelsSection({
 
   return (
     <Section title={t("settings.aiV3.title")}>
-      <p className="mb-3 text-[12.5px]" style={{ color: "var(--tp-t-4)" }}>
+      <p className="mb-3 text-[13px]" style={{ color: "var(--tp-t-4)" }}>
         {t("settings.aiV3.subtitle")}
       </p>
       <div className="flex flex-col gap-2">
@@ -87,14 +87,14 @@ export function AiModelsSection({
                   </span>
                   {model.recommendedForHardware && (
                     <span
-                      className="shrink-0 inline-flex h-[22px] items-center rounded-[5px] px-[7px] text-[11.5px] font-medium"
+                      className="shrink-0 inline-flex h-[22px] items-center rounded-[5px] px-[7px] text-[13px] font-medium"
                       style={{ background: "var(--tp-accent)", color: "#06131c" }}
                     >
                       {t("settings.aiV3.recommendedForPc")}
                     </span>
                   )}
                   <span
-                    className="shrink-0 inline-flex h-[22px] items-center gap-1 rounded-[5px] px-[7px] text-[11.5px] font-medium"
+                    className="shrink-0 inline-flex h-[22px] items-center gap-1 rounded-[5px] px-[7px] text-[13px] font-medium"
                     style={translationBadgeStyle(model.translationQuality)}
                   >
                     <Languages className="w-3 h-3" />
@@ -102,14 +102,14 @@ export function AiModelsSection({
                   </span>
                   {model.origin === "eu" && (
                     <span
-                      className="shrink-0 inline-flex h-[22px] items-center rounded-[5px] px-[7px] text-[11.5px] font-medium"
+                      className="shrink-0 inline-flex h-[22px] items-center rounded-[5px] px-[7px] text-[13px] font-medium"
                       style={{ background: "var(--tp-accent)", color: "#06131c" }}
                     >
                       EU
                     </span>
                   )}
                 </div>
-                <div className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+                <div className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
                   {formatModelTier(model.tier)} · {(model.sizeBytes / 1e9).toFixed(1)} GB · VRAM{" "}
                   {model.minVramGb}+ GB · RAM {model.minRamGb}+ GB ·{" "}
                   {Math.round(model.numCtx / 1024)}K ctx
@@ -139,7 +139,7 @@ export function AiModelsSection({
                 <div className="shrink-0 flex items-center gap-2">
                   {aiV3ChatModelId === model.id || engineStatus?.modelId === model.id ? (
                     <span
-                      className="inline-flex items-center gap-1 text-[11px] font-medium"
+                      className="inline-flex items-center gap-1 text-[13px] font-medium"
                       style={{ color: "var(--tp-accent)" }}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" /> {t("settings.aiV3.active")}
@@ -156,7 +156,7 @@ export function AiModelsSection({
                     !model.mtpDownloaded &&
                     (isActive ? (
                       <span
-                        className="inline-flex items-center gap-1 text-[11px]"
+                        className="inline-flex items-center gap-1 text-[13px]"
                         style={{ color: "var(--tp-t-4)" }}
                       >
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -187,7 +187,7 @@ export function AiModelsSection({
                 </div>
               ) : dl?.state === "verifying" ? (
                 <span
-                  className="shrink-0 inline-flex items-center gap-1.5 text-[11px]"
+                  className="shrink-0 inline-flex items-center gap-1.5 text-[13px]"
                   style={{ color: "var(--tp-t-4)" }}
                 >
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />{" "}
@@ -204,7 +204,7 @@ export function AiModelsSection({
                       style={{ width: `${pct}%`, background: "var(--tp-accent)" }}
                     />
                   </div>
-                  <span className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+                  <span className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
                     {pct}%
                   </span>
                   <button className="tp-btn" onClick={() => onCancelDownload(model.id)}>
@@ -230,7 +230,7 @@ export function AiModelsSection({
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               )}
-              {dl?.error && <span className="text-[11px] text-red-400">{dl.error}</span>}
+              {dl?.error && <span className="text-[13px] text-red-400">{dl.error}</span>}
             </div>
           );
         })}

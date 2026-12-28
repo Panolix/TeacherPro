@@ -317,7 +317,9 @@ pub fn extract_text_with_coverage(
             let mut ocr_failed = vec![false; physical_pages];
             let digital_text_pages = page_texts.iter().filter(|text| text.is_some()).count();
             if fully_scanned && physical_pages > MAX_OCR_PAGES {
-                return Err(format!("Scanned PDF has more than {MAX_OCR_PAGES} pages; OCR is limited to {MAX_OCR_PAGES} pages per file."));
+                return Err(format!(
+                    "Scanned PDF has more than {MAX_OCR_PAGES} pages; OCR is limited to {MAX_OCR_PAGES} pages per file. For large scanned textbooks over {MAX_OCR_PAGES} pages, extract in Lore and use Import Lore book."
+                ));
             }
             if targets.len() > MAX_OCR_PAGES {
                 for page in targets.drain(MAX_OCR_PAGES..) {
@@ -418,8 +420,15 @@ pub fn extract_text_with_coverage(
                 Ok((physical_pages, images)) if !images.pages.is_empty() => {
                     let pages = images.pages;
                     let ocr_text_pages = pages.len();
+                    let mut review_pages: Vec<u32> = images
+                        .review_pages
+                        .into_iter()
+                        .chain(images.failed_pages.iter().copied())
+                        .collect();
+                    review_pages.sort_unstable();
+                    review_pages.dedup();
                     let coverage = ExtractionCoverage {
-                        review_pages: images.review_pages.into_iter().chain(images.failed_pages.iter().copied()).collect(),
+                        review_pages,
                         physical_pages,
                         digital_text_pages: 0,
                         extraction_failed_pages: physical_pages,

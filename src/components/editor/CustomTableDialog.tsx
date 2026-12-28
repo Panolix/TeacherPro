@@ -60,7 +60,7 @@ export function CustomTableDialog({
         </div>
         <div className="px-4 py-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <label className="text-[12px] font-medium" style={{ color: "var(--tp-t-2)" }}>
+            <label className="text-[13px] font-medium" style={{ color: "var(--tp-t-2)" }}>
               {t("editor.insertTableDialog.rows")}
             </label>
             <input
@@ -74,12 +74,12 @@ export function CustomTableDialog({
                   rows: Math.max(1, Math.min(30, Number(e.target.value) || 1)),
                 })
               }
-              className="w-20 h-7 px-2 rounded-md text-[12px] text-center outline-none"
+              className="w-20 h-7 px-2 rounded-md text-[13px] text-center outline-none"
               style={{ background: "var(--tp-bg-2)", border: "1px solid var(--tp-b-2)", color: "var(--tp-t-1)" }}
             />
           </div>
           <div className="flex items-center justify-between">
-            <label className="text-[12px] font-medium" style={{ color: "var(--tp-t-2)" }}>
+            <label className="text-[13px] font-medium" style={{ color: "var(--tp-t-2)" }}>
               {t("editor.insertTableDialog.columns")}
             </label>
             <input
@@ -93,12 +93,12 @@ export function CustomTableDialog({
                   cols: Math.max(1, Math.min(12, Number(e.target.value) || 1)),
                 })
               }
-              className="w-20 h-7 px-2 rounded-md text-[12px] text-center outline-none"
+              className="w-20 h-7 px-2 rounded-md text-[13px] text-center outline-none"
               style={{ background: "var(--tp-bg-2)", border: "1px solid var(--tp-b-2)", color: "var(--tp-t-1)" }}
             />
           </div>
           <div className="flex items-center justify-between">
-            <label className="text-[12px] font-medium" style={{ color: "var(--tp-t-2)" }}>
+            <label className="text-[13px] font-medium" style={{ color: "var(--tp-t-2)" }}>
               {t("editor.insertTableDialog.headerRow")}
             </label>
             <button
@@ -134,7 +134,7 @@ export function CustomTableDialog({
               </div>
             ))}
             {dialog.rows > 6 && (
-              <div className="text-[11px] text-center pt-0.5" style={{ color: "var(--tp-t-4)" }}>
+              <div className="text-[13px] text-center pt-0.5" style={{ color: "var(--tp-t-4)" }}>
                 {t(
                   dialog.rows - 6 > 1
                     ? "editor.insertTableDialog.moreRows"

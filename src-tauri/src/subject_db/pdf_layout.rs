@@ -409,7 +409,13 @@ pub(super) fn suspicious(text: &str) -> bool {
     (broken >= 3 && broken * 100 >= visible * 5)
         || text.matches("(cid:").take(4).count() == 4
         || text.matches(['Ã', 'Â']).take(4).count() == 4
-            && (text.contains("Ã¼") || text.contains("Ã¶") || text.contains("Ã¤"))
+            && (text.contains("Ã¼")
+                || text.contains("Ã¶")
+                || text.contains("Ã¤")
+                || text.contains("ÃŸ")
+                || text.contains("Ã„")
+                || text.contains("Ã–")
+                || text.contains("Ãœ"))
 }
 
 #[cfg(test)]

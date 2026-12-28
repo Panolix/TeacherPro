@@ -16,6 +16,7 @@ import { OcrReview, type PdfSource } from "./OcrReview";
 import { OcrEngineSelect, type OcrMode, type OcrStatus } from "./OcrEngineSelect";
 import { getOcrModeLabel } from "./ocrEngineOptions";
 import { Button } from "./ui/Button";
+import { AiLoreBridgeSection } from "./settings/AiLoreBridgeSection";
 import { ToggleRow } from "./settings/SettingsPrimitives";
 import { isValidVaultEntryName } from "../utils/lessonFileName";
 import {
@@ -85,12 +86,37 @@ interface SubjectDbManagerProps {
 
 export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
   const { t } = useTranslation();
-  const { vaultPath, subjectDatabases, setSubjectDatabases, aiRagEmbedderId } = useAppStore(
+  const {
+    vaultPath,
+    subjectDatabases,
+    setSubjectDatabases,
+    aiRagEmbedderId,
+    loreBridgeEnabled,
+    setLoreBridgeEnabled,
+    loreBridgeVaultDir,
+    setLoreBridgeVaultDir,
+    loreBridgeBinaryPath,
+    setLoreBridgeBinaryPath,
+    loreBridgeHybrid,
+    setLoreBridgeHybrid,
+    loreBridgeIncludeSolutions,
+    setLoreBridgeIncludeSolutions,
+  } = useAppStore(
     useShallow((s) => ({
       vaultPath: s.vaultPath,
       subjectDatabases: s.subjectDatabases,
       setSubjectDatabases: s.setSubjectDatabases,
       aiRagEmbedderId: s.aiRagEmbedderId,
+      loreBridgeEnabled: s.loreBridgeEnabled,
+      setLoreBridgeEnabled: s.setLoreBridgeEnabled,
+      loreBridgeVaultDir: s.loreBridgeVaultDir,
+      setLoreBridgeVaultDir: s.setLoreBridgeVaultDir,
+      loreBridgeBinaryPath: s.loreBridgeBinaryPath,
+      setLoreBridgeBinaryPath: s.setLoreBridgeBinaryPath,
+      loreBridgeHybrid: s.loreBridgeHybrid,
+      setLoreBridgeHybrid: s.setLoreBridgeHybrid,
+      loreBridgeIncludeSolutions: s.loreBridgeIncludeSolutions,
+      setLoreBridgeIncludeSolutions: s.setLoreBridgeIncludeSolutions,
     })),
   );
   const [importing, setImporting] = useState<"scan" | "lore" | null>(null);
@@ -453,12 +479,12 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
     <div key={key} className="flex items-center justify-between px-3 py-1.5 gap-2">
       <div className="flex items-center gap-2 min-w-0">
         <File className="w-3.5 h-3.5 shrink-0 text-[var(--tp-t-3)]" />
-        <span className="text-[12.5px] text-[var(--tp-t-1)] truncate">{file.name}</span>
+        <span className="text-[13px] text-[var(--tp-t-1)] truncate">{file.name}</span>
         {file.is_embedded && (
-          <span className="text-[11px] text-emerald-400 shrink-0">{t("subjectDb.embedded")}</span>
+          <span className="text-[13px] text-emerald-400 shrink-0">{t("subjectDb.embedded")}</span>
         )}
         {!file.is_embedded && (
-          <span className="text-[11px] text-amber-400 shrink-0">{t("subjectDb.pending")}</span>
+          <span className="text-[13px] text-amber-400 shrink-0">{t("subjectDb.pending")}</span>
         )}
       </div>
       <div className="flex items-center gap-0.5 shrink-0">
@@ -494,7 +520,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
     );
 
   if (!vaultPath) {
-    return <div className="flex items-center justify-center h-32 text-[12.5px] text-[var(--tp-t-3)]">{t("subjectDb.noVault")}</div>;
+    return <div className="flex items-center justify-center h-32 text-[13px] text-[var(--tp-t-3)]">{t("subjectDb.noVault")}</div>;
   }
 
   if (review) return <OcrReview vaultPath={vaultPath} source={review} progress={progressMsg} status={ocr} initialMode={ocrMode} onClose={updated => {
@@ -511,6 +537,22 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
 
   return (
     <div>
+      {/* Live Lore Bridge setup (right alongside Knowledge Databases & Lore import) */}
+      <div className="mb-4 rounded-[var(--tp-radius-card)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-1)] px-3.5 py-3">
+        <AiLoreBridgeSection
+          loreBridgeEnabled={loreBridgeEnabled}
+          setLoreBridgeEnabled={setLoreBridgeEnabled}
+          loreBridgeVaultDir={loreBridgeVaultDir}
+          setLoreBridgeVaultDir={setLoreBridgeVaultDir}
+          loreBridgeBinaryPath={loreBridgeBinaryPath}
+          setLoreBridgeBinaryPath={setLoreBridgeBinaryPath}
+          loreBridgeHybrid={loreBridgeHybrid}
+          setLoreBridgeHybrid={setLoreBridgeHybrid}
+          loreBridgeIncludeSolutions={loreBridgeIncludeSolutions}
+          setLoreBridgeIncludeSolutions={setLoreBridgeIncludeSolutions}
+        />
+      </div>
+
       {/* Top bar */}
       <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
         <div className="flex items-center gap-2">
@@ -552,7 +594,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
 
       {/* Knowledge-base embedder status: downloads live in Settings → AI, never in import */}
       {embedderStatusKnown && !embedderReady && (
-        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] border text-[12.5px] flex items-center gap-2 flex-wrap"
+        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] border text-[13px] flex items-center gap-2 flex-wrap"
           style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}>
           {selectedEmbedderActive && selectedEmbedderStatus ? (
             <div className="flex items-center gap-2 flex-1 min-w-[180px]">
@@ -567,7 +609,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
               <div className="w-24 h-1.5 rounded-full overflow-hidden shrink-0" style={{ background: "var(--tp-bg-1)" }}>
                 <div className="h-full rounded-full" style={{ width: `${embedderPct}%`, background: "var(--tp-accent)" }} />
               </div>
-              <span className="text-[11px] text-[var(--tp-t-3)]">{embedderPct}%</span>
+              <span className="text-[13px] text-[var(--tp-t-3)]">{embedderPct}%</span>
             </div>
           ) : (
             <div className="flex items-center gap-2 flex-1 min-w-[200px] text-amber-300">
@@ -589,7 +631,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         </div>
       )}
       {embedderReady && (
-        <div className="mb-3 flex items-center justify-between gap-2 text-[12px]" style={{ color: "var(--tp-t-3)" }}>
+        <div className="mb-3 flex items-center justify-between gap-2 text-[13px]" style={{ color: "var(--tp-t-3)" }}>
           <span className="inline-flex items-center gap-1.5 min-w-0">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span className="truncate">
@@ -614,7 +656,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       {hasOcrWarning && ocr && (
         <div
           role="status"
-          className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] border text-[12.5px] flex items-center gap-2 text-amber-300"
+          className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] border text-[13px] flex items-center gap-2 text-amber-300"
           style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}
         >
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -632,10 +674,10 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
           style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}>
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[12.5px] font-medium text-[var(--tp-t-1)] truncate">
+              <div className="text-[13px] font-medium text-[var(--tp-t-1)] truncate">
                 {t("subjectDb.loreTitle")}: {lorePreview.title}
               </div>
-              <div className="text-[11px] text-[var(--tp-t-3)]">
+              <div className="text-[13px] text-[var(--tp-t-3)]">
                 {t("subjectDb.loreMeta", {
                   units: lorePreview.unitCount,
                   pages: lorePreview.pageCount ?? "?",
@@ -653,29 +695,29 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <label className="text-[11px] text-[var(--tp-t-3)]">
+            <label className="text-[13px] text-[var(--tp-t-3)]">
               {t("subjectDb.loreSubject")}
               <input type="text" value={loreSubject} onChange={(e) => setLoreSubject(e.target.value)}
                 className="tp-input mt-1 w-full" />
             </label>
-            <label className="text-[11px] text-[var(--tp-t-3)]">
+            <label className="text-[13px] text-[var(--tp-t-3)]">
               {t("subjectDb.loreGrade")}
               <input type="text" value={loreGrade} onChange={(e) => setLoreGrade(e.target.value)}
                 className="tp-input mt-1 w-full" />
             </label>
-            <label className="text-[11px] text-[var(--tp-t-3)]">
+            <label className="text-[13px] text-[var(--tp-t-3)]">
               {t("subjectDb.loreTopic")}
               <input type="text" value={loreTopic} onChange={(e) => setLoreTopic(e.target.value)}
                 className="tp-input mt-1 w-full" />
             </label>
-            <label className="text-[11px] text-[var(--tp-t-3)]">
+            <label className="text-[13px] text-[var(--tp-t-3)]">
               {t("subjectDb.loreFilename")}
               <input type="text" value={loreFilename} onChange={(e) => setLoreFilename(e.target.value)}
                 className="tp-input mt-1 w-full" />
             </label>
           </div>
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-[11px] text-[var(--tp-t-4)]">{t("subjectDb.loreNote")}</span>
+            <span className="text-[13px] text-[var(--tp-t-4)]">{t("subjectDb.loreNote")}</span>
             <button onClick={() => void handleImportLore()} disabled={!loreFormValid}
               className="tp-action-btn px-2.5 py-1.5 rounded-md text-[13px] font-medium whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
               {t("subjectDb.loreImportButton")}
@@ -691,9 +733,9 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
           <input type="text" value={inputValue} onChange={(e) => setInputValue(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") void confirmAdd(); if (e.key === "Escape") cancelAdding(); }}
             placeholder={t("subjectDb.newSubjectPlaceholder")}
-            className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--tp-t-1)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
+            className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--tp-t-1)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
           <button onClick={confirmAdd} disabled={!inputValue.trim()}
-            className="tp-action-btn px-2 py-0.5 rounded-[6px] text-[12px] font-medium disabled:opacity-40">{t("common.ok")}</button>
+            className="tp-action-btn px-2 py-0.5 rounded-[6px] text-[13px] font-medium disabled:opacity-40">{t("common.ok")}</button>
           <button
             type="button"
             onClick={cancelAdding}
@@ -708,7 +750,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
 
       {/* Progress bar */}
       {importing !== null && (
-        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] bg-[var(--tp-bg-2)] text-[12.5px] space-y-1">
+        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] bg-[var(--tp-bg-2)] text-[13px] space-y-1">
           <div className="flex items-center gap-2">
             <Loader2 className="w-3 h-3 animate-spin text-[var(--tp-accent)]" />
             <span className="text-[var(--tp-t-3)]">
@@ -717,12 +759,12 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
             <div className="flex-1" />
             <button
               onClick={() => void handleCancelImport()}
-              className="px-2 py-0.5 rounded border border-[var(--tp-b-2)] text-[11px] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+              className="px-2 py-0.5 rounded border border-[var(--tp-b-2)] text-[13px] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
             >
               {t("common.cancel")}
             </button>
           </div>
-          {progressMsg && <p className="text-[11px] text-[var(--tp-t-3)] pl-5 truncate">{progressMsg}</p>}
+          {progressMsg && <p className="text-[13px] text-[var(--tp-t-3)] pl-5 truncate">{progressMsg}</p>}
           <div className="w-full h-1.5 rounded-full bg-gray-700 overflow-hidden">
             <div className="h-full bg-[var(--tp-accent)] rounded-full animate-pulse" style={{ width: "80%" }} />
           </div>
@@ -730,9 +772,9 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
       )}
 
       {/* Result/Error */}
-      {reviewed && <p role="status" className="mb-2 text-[12.5px] text-emerald-400">{t("subjectDb.reviewed", { name: reviewed })}</p>}
+      {reviewed && <p role="status" className="mb-2 text-[13px] text-emerald-400">{t("subjectDb.reviewed", { name: reviewed })}</p>}
       {importResult && (
-        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] bg-[var(--tp-bg-2)] text-[12.5px]">
+        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] bg-[var(--tp-bg-2)] text-[13px]">
           {importResult.cancelled ? (
             <p className="text-amber-400 flex items-center gap-1.5">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -770,14 +812,14 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
         </div>
       )}
       {error && (
-        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] bg-red-900/30 text-[12.5px] text-red-400 flex items-center gap-1.5">
+        <div className="mb-3 px-3 py-2 rounded-[var(--tp-radius-card)] bg-red-900/30 text-[13px] text-red-400 flex items-center gap-1.5">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />{error}
         </div>
       )}
 
       {/* Empty state */}
       {subjectDatabases.length === 0 && importing === null && (
-        <div className="flex flex-col items-center justify-center rounded-[var(--tp-radius-card)] border border-dashed border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] px-6 py-8 text-[12.5px] text-[var(--tp-t-3)]">
+        <div className="flex flex-col items-center justify-center rounded-[var(--tp-radius-card)] border border-dashed border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] px-6 py-8 text-[13px] text-[var(--tp-t-3)]">
           <Database className="w-5 h-5 mb-2 opacity-50" />
           <p className="text-center max-w-sm leading-relaxed">{t("subjectDb.folderHint")}</p>
         </div>
@@ -798,8 +840,8 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                     : <ChevronRight className="w-4 h-4" />}
                 </button>
                 <Folder className="w-4 h-4 shrink-0 text-[var(--tp-accent)]" />
-                <span className="text-sm font-medium text-[var(--tp-t-1)] truncate">{subject.subject}</span>
-                <span className="text-[11px] text-[var(--tp-t-3)]">
+                <span className="text-[14px] font-medium text-[var(--tp-t-1)] truncate">{subject.subject}</span>
+                <span className="text-[13px] text-[var(--tp-t-3)]">
                   {t("subjectDb.chunkCount", {
                     count:
                       subject.files.reduce((a, f) => a + f.chunk_count, 0) +
@@ -848,9 +890,9 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                     <input type="text" value={inputValue} onChange={(e) => setInputValue(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter") void confirmAdd(); if (e.key === "Escape") cancelAdding(); }}
                       placeholder={t("subjectDb.newGradePlaceholder")}
-                      className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--tp-t-1)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
+                      className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--tp-t-1)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
                     <button onClick={confirmAdd} disabled={!inputValue.trim()}
-                      className="tp-action-btn px-2 py-0.5 rounded-[6px] text-[12px] font-medium disabled:opacity-40">{t("common.ok")}</button>
+                      className="tp-action-btn px-2 py-0.5 rounded-[6px] text-[13px] font-medium disabled:opacity-40">{t("common.ok")}</button>
                     <button
                       type="button"
                       onClick={cancelAdding}
@@ -878,8 +920,8 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                               : <ChevronRight className="w-3.5 h-3.5" />}
                           </button>
                           <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--tp-t-3)]" />
-                          <span className="text-[12.5px] font-medium text-[var(--tp-t-1)] truncate">{grade.name}</span>
-                          <span className="text-[11px] text-[var(--tp-t-3)]">
+                          <span className="text-[13px] font-medium text-[var(--tp-t-1)] truncate">{grade.name}</span>
+                          <span className="text-[13px] text-[var(--tp-t-3)]">
                             {t("subjectDb.chunkCount", {
                               count:
                                 grade.files.reduce((a, f) => a + f.chunk_count, 0) +
@@ -922,9 +964,9 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                               <input type="text" value={inputValue} onChange={(e) => setInputValue(e.target.value)}
                                 onKeyDown={(e) => { if (e.key === "Enter") void confirmAdd(); if (e.key === "Escape") cancelAdding(); }}
                                 placeholder={t("subjectDb.newTopicPlaceholder")}
-                                className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--tp-t-1)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
+                                className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--tp-t-1)] outline-none border-b border-transparent focus:border-[var(--tp-accent)]" autoFocus />
                               <button onClick={confirmAdd} disabled={!inputValue.trim()}
-                                className="tp-action-btn px-2 py-0.5 rounded-[6px] text-[12px] font-medium disabled:opacity-40">{t("common.ok")}</button>
+                                className="tp-action-btn px-2 py-0.5 rounded-[6px] text-[13px] font-medium disabled:opacity-40">{t("common.ok")}</button>
                               <button
                                 type="button"
                                 onClick={cancelAdding}
@@ -959,15 +1001,15 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                                     <span className="h-6 w-6 shrink-0" />
                                   )}
                                   <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--tp-t-3)]" />
-                                  <span className="text-[12.5px] font-medium text-[var(--tp-t-1)] truncate">{topic.name}</span>
-                                  <span className="text-[11px] text-[var(--tp-t-3)]">
+                                  <span className="text-[13px] font-medium text-[var(--tp-t-1)] truncate">{topic.name}</span>
+                                  <span className="text-[13px] text-[var(--tp-t-3)]">
                                     {topic.chunk_count > 0
                                       ? t("subjectDb.chunkCount", { count: topic.chunk_count })
                                       : t("subjectDb.notEmbedded")}
                                   </span>
                                   {topic.pending_pdfs > 0 && (
                                     <span
-                                      className="inline-flex h-[22px] items-center gap-1.5 rounded-full border px-[9px] text-[11.5px] font-medium text-[#fbbf24]"
+                                      className="inline-flex h-[22px] items-center gap-1.5 rounded-full border px-[9px] text-[13px] font-medium text-[#fbbf24]"
                                       style={{
                                         background: "rgba(251,191,36,0.10)",
                                         borderColor: "rgba(251,191,36,0.30)",
@@ -1024,14 +1066,14 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
             scanOptionsOpen ? "rounded-t-[var(--tp-radius-card)]" : "rounded-[var(--tp-radius-card)]",
           ].join(" ")}
         >
-          <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-[var(--tp-t-2)]">
+          <span className="inline-flex items-center gap-2 text-[13px] font-medium text-[var(--tp-t-2)]">
             <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--tp-t-3)]" />
             <span>{t("subjectDb.scanOptions")}</span>
           </span>
           <span className="inline-flex items-center gap-2 min-w-0">
             {recheckPdfs && (
               <span
-                className="shrink-0 inline-flex h-[22px] items-center gap-1.5 rounded-full border px-[9px] text-[11.5px] font-medium text-[#fbbf24]"
+                className="shrink-0 inline-flex h-[22px] items-center gap-1.5 rounded-full border px-[9px] text-[13px] font-medium text-[#fbbf24]"
                 style={{
                   background: "rgba(251,191,36,0.10)",
                   borderColor: "rgba(251,191,36,0.30)",
@@ -1042,7 +1084,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
               </span>
             )}
             {selectedOcrLabel && (
-              <span className="truncate text-[12px] text-[var(--tp-t-3)]">
+              <span className="truncate text-[13px] text-[var(--tp-t-3)]">
                 {selectedOcrLabel}
               </span>
             )}

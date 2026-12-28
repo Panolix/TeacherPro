@@ -14,12 +14,21 @@ export const createAiSlice: AppSlice<AiSlice> = (set) => ({
   aiTranslateTargetLanguage: DEFAULT_UI_SETTINGS.aiTranslateTargetLanguage,
   aiRagRerankEnabled: DEFAULT_UI_SETTINGS.aiRagRerankEnabled,
   aiRagEmbedderId: DEFAULT_UI_SETTINGS.aiRagEmbedderId,
+  loreBridgeEnabled: DEFAULT_UI_SETTINGS.loreBridgeEnabled,
+  loreBridgeVaultDir: DEFAULT_UI_SETTINGS.loreBridgeVaultDir,
+  loreBridgeBinaryPath: DEFAULT_UI_SETTINGS.loreBridgeBinaryPath,
+  loreBridgeHybrid: DEFAULT_UI_SETTINGS.loreBridgeHybrid,
+  loreBridgeIncludeSolutions: DEFAULT_UI_SETTINGS.loreBridgeIncludeSolutions,
   subjectDatabases: [],
   aiStatusMessage: null,
+  activeChatSource: "off",
   activeChatDb: null,
   activeChatGrade: null,
   activeChatTopic: null,
   activeChatFile: null,
+  activeLoreBook: null,
+  activeLoreSubject: null,
+  activeLoreKind: null,
   chatContextBudget: null,
 
   setAiEnabled: (enabled) => {
@@ -74,9 +83,47 @@ export const createAiSlice: AppSlice<AiSlice> = (set) => ({
     set({ aiRagEmbedderId: embedderId });
     void persistUiSettings({ aiRagEmbedderId: embedderId });
   },
+  setLoreBridgeEnabled: (enabled) => {
+    set({ loreBridgeEnabled: enabled });
+    void persistUiSettings({ loreBridgeEnabled: enabled });
+  },
+  setLoreBridgeVaultDir: (dir) => {
+    const normalized = dir && dir.trim() ? dir.trim() : null;
+    set({ loreBridgeVaultDir: normalized });
+    void persistUiSettings({ loreBridgeVaultDir: normalized });
+  },
+  setLoreBridgeBinaryPath: (path) => {
+    const normalized = path && path.trim() ? path.trim() : null;
+    set({ loreBridgeBinaryPath: normalized });
+    void persistUiSettings({ loreBridgeBinaryPath: normalized });
+  },
+  setLoreBridgeHybrid: (enabled) => {
+    set({ loreBridgeHybrid: enabled });
+    void persistUiSettings({ loreBridgeHybrid: enabled });
+  },
+  setLoreBridgeIncludeSolutions: (enabled) => {
+    set({ loreBridgeIncludeSolutions: enabled });
+    void persistUiSettings({ loreBridgeIncludeSolutions: enabled });
+  },
 
   setSubjectDatabases: (dbs) => {
     set({ subjectDatabases: dbs });
+  },
+  setActiveChatSource: (source) => {
+    if (source === "off") {
+      set({
+        activeChatSource: "off",
+        activeChatDb: null,
+        activeChatGrade: null,
+        activeChatTopic: null,
+        activeChatFile: null,
+        activeLoreBook: null,
+        activeLoreSubject: null,
+        activeLoreKind: null,
+      });
+      return;
+    }
+    set({ activeChatSource: source });
   },
   setActiveChatDb: (db) => {
     set({ activeChatDb: db });
@@ -89,6 +136,15 @@ export const createAiSlice: AppSlice<AiSlice> = (set) => ({
   },
   setActiveChatFile: (file) => {
     set({ activeChatFile: file });
+  },
+  setActiveLoreBook: (book) => {
+    set({ activeLoreBook: book });
+  },
+  setActiveLoreSubject: (subject) => {
+    set({ activeLoreSubject: subject });
+  },
+  setActiveLoreKind: (kind) => {
+    set({ activeLoreKind: kind });
   },
   setChatContextBudget: (budget) => {
     set({ chatContextBudget: budget });

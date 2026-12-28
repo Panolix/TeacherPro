@@ -49,7 +49,7 @@ export function ToggleRow({
           {label}
         </span>
         {desc && (
-          <span className="text-[12px]" style={{ color: "var(--tp-t-4)" }}>
+          <span className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
             {desc}
           </span>
         )}
@@ -105,7 +105,7 @@ export function NumberInput({
       >
         <Plus className="w-3.5 h-3.5" />
       </button>
-      <span className="text-[11px]" style={{ color: "var(--tp-t-4)" }}>
+      <span className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
         {t("common.range", { min, max })}
       </span>
     </div>

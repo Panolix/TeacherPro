@@ -689,7 +689,11 @@ pub fn embed_document_for(
             }
         }
         EmbedderBackend::Qwen3Gguf { .. } => {
-            for batch_indices in (0..texts.len()).collect::<Vec<_>>().chunks(batch_size) {
+            // Length-bucket batches (matching the ONNX path) to minimize padding;
+            // output order is preserved because results scatter via `out[idx]`.
+            let mut order: Vec<usize> = (0..texts.len()).collect();
+            order.sort_by_key(|&idx| (texts[idx].len(), idx));
+            for batch_indices in order.chunks(batch_size) {
                 if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
                     return Err("cancelled".to_string());
                 }

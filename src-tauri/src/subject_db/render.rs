@@ -94,18 +94,46 @@ impl Document {
         let (width, height) = dimensions(page.width().value, page.height().value)?;
         let config = PdfRenderConfig::new()
             .set_fixed_size(width as i32, height as i32)
-            .render_annotations(true);
+            .render_annotations(true)
+            .set_reverse_byte_order(true);
         let bitmap = page
             .render_with_config(&config)
             .map_err(|e| e.to_string())?;
         if (bitmap.width(), bitmap.height()) != (width as i32, height as i32) {
             return Err("Unexpected PDFium raster dimensions".into());
         }
-        let rgba = image::RgbaImage::from_raw(width, height, bitmap.as_rgba_bytes())
-            .ok_or("Invalid rendered bitmap")?;
+        let expected = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|px| px.checked_mul(3))
+            .ok_or("Invalid rendered bitmap dimensions")?;
+        let raw = bitmap.as_raw_bytes();
+        let stride = raw.len() / (height as usize);
+        let rgb = match bitmap.format() {
+            Ok(
+                pdfium_render::prelude::PdfBitmapFormat::BGRA
+                | pdfium_render::prelude::PdfBitmapFormat::BGRx,
+            ) if stride >= (width as usize) * 4 => {
+                // set_reverse_byte_order(true) ensures bytes are [R, G, B, x/A]
+                // on all platforms; copying RGB directly skips the ~33 MB RGBA Vec.
+                let mut out = Vec::with_capacity(expected);
+                for row in raw.chunks_exact(stride).take(height as usize) {
+                    for px in row[..(width as usize) * 4].chunks_exact(4) {
+                        out.extend_from_slice(&px[..3]);
+                    }
+                }
+                out
+            }
+            _ => {
+                let rgba = image::RgbaImage::from_raw(width, height, bitmap.as_rgba_bytes())
+                    .ok_or("Invalid rendered bitmap")?;
+                image::DynamicImage::ImageRgba8(rgba).into_rgb8().into_raw()
+            }
+        };
         drop(bitmap);
+        let image = image::RgbImage::from_raw(width, height, rgb)
+            .ok_or("Invalid rendered RGB image")?;
         Ok(Raster {
-            image: image::DynamicImage::ImageRgba8(rgba).into_rgb8(),
+            image,
             rotation: page.rotation().map_or(0, |r| r.as_degrees() as u16),
         })
     }

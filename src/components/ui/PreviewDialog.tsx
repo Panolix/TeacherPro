@@ -97,7 +97,7 @@ export function FilePreviewBody({
   if (error) {
     return (
       <div className="flex flex-col gap-3">
-        <div className="text-sm text-red-300">{error}</div>
+        <div className="text-[14px] text-red-300">{error}</div>
         {errorActions}
       </div>
     );
@@ -128,7 +128,7 @@ export function FilePreviewBody({
   if (kind === "text") {
     return (
       <pre
-        className="whitespace-pre-wrap break-words rounded-md p-4 text-sm leading-relaxed"
+        className="whitespace-pre-wrap break-words rounded-md p-4 text-[14px] leading-relaxed"
         style={{
           background: "var(--tp-bg-2)",
           border: "1px solid var(--tp-b-1)",

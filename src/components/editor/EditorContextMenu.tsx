@@ -77,6 +77,18 @@ export function EditorContextMenu({
   const [rewriteSubmenuOpen, setRewriteSubmenuOpen] = useState(false);
   const [translateSubmenuOpen, setTranslateSubmenuOpen] = useState(false);
   const [clipboardHasText, setClipboardHasText] = useState(false);
+  const [, setEditorTick] = useState(0);
+
+  // Re-render immediately on TipTap transactions so mini-toolbar active states
+  // (Bold/Italic/Underline/Strike/Highlight/Link) flip on the exact click frame.
+  useEffect(() => {
+    if (!editor) return;
+    const bump = () => setEditorTick((n) => n + 1);
+    editor.on("transaction", bump);
+    return () => {
+      editor.off("transaction", bump);
+    };
+  }, [editor]);
 
   // A fresh menu instance always starts collapsed; probe the clipboard so the
   // insert menu only offers Paste when there is actually something to paste.
@@ -90,14 +102,12 @@ export function EditorContextMenu({
 
   const canRunAiContextActions = !!menu.aiSelection && !aiBusy && aiEnabled;
   const contextMenuItemClass = (active = false) =>
-    `w-full inline-flex items-center justify-start gap-2 text-left px-2.5 py-1 text-[12.5px] rounded hover:bg-[#2d2d2d] disabled:opacity-40 disabled:cursor-not-allowed ${
-      active ? "text-[var(--tp-accent)]" : "text-gray-200"
+    `w-full inline-flex items-center justify-start gap-2 text-left h-[28px] px-2.5 text-[13px] leading-[18px] rounded-[var(--tp-radius-control)] hover:bg-[var(--tp-bg-4)] disabled:opacity-40 disabled:cursor-not-allowed ${
+      active ? "text-[var(--tp-accent)]" : "text-[var(--tp-t-1)]"
     }`;
   const contextMenuMiniBtn = (active = false) =>
-    `h-6 w-6 inline-flex items-center justify-center rounded transition-colors ${
-      active
-        ? "text-[var(--tp-accent)] bg-[rgba(56,174,230,0.15)]"
-        : "text-gray-200 hover:bg-[#2d2d2d]"
+    `tp-cm-mini-btn h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] transition-colors ${
+      active ? "tp-rail-btn-active" : "tp-rail-btn"
     }`;
 
   const copySelectionToClipboard = async (): Promise<boolean> => {
@@ -210,84 +220,86 @@ export function EditorContextMenu({
             >
               {menu.showFormatActions && (
                 <>
-                  {/* Word-style mini format bar */}
-                  <div className="flex items-center gap-0.5 px-1 py-1">
-                    <button
-                      type="button"
-                      title={t("editor.toolbar.bold")}
-                      onClick={() => editor!.chain().focus().toggleBold().run()}
-                      className={contextMenuMiniBtn(editor!.isActive("bold"))}
-                    >
-                      <Bold className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title={t("editor.toolbar.italic")}
-                      onClick={() => editor!.chain().focus().toggleItalic().run()}
-                      className={contextMenuMiniBtn(editor!.isActive("italic"))}
-                    >
-                      <Italic className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title={t("editor.toolbar.underline")}
-                      onClick={() => editor!.chain().focus().toggleUnderline().run()}
-                      className={contextMenuMiniBtn(editor!.isActive("underline"))}
-                    >
-                      <Underline className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title={t("editor.toolbar.strikethrough")}
-                      onClick={() => editor!.chain().focus().toggleStrike().run()}
-                      className={contextMenuMiniBtn(editor!.isActive("strike"))}
-                    >
-                      <Strikethrough className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title={t("editor.contextMenu.highlight")}
-                      onClick={() => {
-                        if (editor!.isActive("highlight")) {
-                          editor!.chain().focus().unsetHighlight().run();
-                        } else {
-                          editor!.chain().focus().setHighlight({ color: highlightColor }).run();
-                        }
-                      }}
-                      className={contextMenuMiniBtn(editor!.isActive("highlight"))}
-                    >
-                      <Highlighter className="w-3.5 h-3.5" />
-                    </button>
+                  {/* Word-style mini format bar (congruent outlined groups) */}
+                  <div className="flex items-center gap-1.5 px-1.5 py-1.5">
+                    <div className="flex items-center gap-0.5 rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] p-0.5">
+                      <button
+                        type="button"
+                        title={t("editor.toolbar.bold")}
+                        onClick={() => editor!.chain().focus().toggleBold().run()}
+                        className={contextMenuMiniBtn(editor!.isActive("bold"))}
+                      >
+                        <Bold className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title={t("editor.toolbar.italic")}
+                        onClick={() => editor!.chain().focus().toggleItalic().run()}
+                        className={contextMenuMiniBtn(editor!.isActive("italic"))}
+                      >
+                        <Italic className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title={t("editor.toolbar.underline")}
+                        onClick={() => editor!.chain().focus().toggleUnderline().run()}
+                        className={contextMenuMiniBtn(editor!.isActive("underline"))}
+                      >
+                        <Underline className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title={t("editor.toolbar.strikethrough")}
+                        onClick={() => editor!.chain().focus().toggleStrike().run()}
+                        className={contextMenuMiniBtn(editor!.isActive("strike"))}
+                      >
+                        <Strikethrough className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title={t("editor.contextMenu.highlight")}
+                        onClick={() => {
+                          if (editor!.isActive("highlight")) {
+                            editor!.chain().focus().unsetHighlight().run();
+                          } else {
+                            editor!.chain().focus().setHighlight({ color: highlightColor }).run();
+                          }
+                        }}
+                        className={contextMenuMiniBtn(editor!.isActive("highlight"))}
+                      >
+                        <Highlighter className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
 
-                    <div className="w-px h-3.5 bg-[#3a3a3a] mx-0.5" aria-hidden="true" />
-
-                    <button
-                      type="button"
-                      title={t("editor.toolbar.link")}
-                      onClick={() => {
-                        onClose();
-                        window.dispatchEvent(new CustomEvent("tp:open-link-popover"));
-                      }}
-                      className={contextMenuMiniBtn(editor!.isActive("link"))}
-                    >
-                      <Link2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title={t("editor.contextMenu.removeFormatting")}
-                      onClick={() => {
-                        editor!.chain().focus().unsetAllMarks().clearNodes().run();
-                        onClose();
-                      }}
-                      className={contextMenuMiniBtn(false)}
-                    >
-                      <Eraser className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-0.5 rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] p-0.5">
+                      <button
+                        type="button"
+                        title={t("editor.toolbar.link")}
+                        onClick={() => {
+                          onClose();
+                          window.dispatchEvent(new CustomEvent("tp:open-link-popover"));
+                        }}
+                        className={contextMenuMiniBtn(editor!.isActive("link"))}
+                      >
+                        <Link2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title={t("editor.contextMenu.removeFormatting")}
+                        onClick={() => {
+                          editor!.chain().focus().unsetAllMarks().clearNodes().run();
+                          onClose();
+                        }}
+                        className={contextMenuMiniBtn(false)}
+                      >
+                        <Eraser className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </>
               )}
 
-              {menu.showFormatActions && <div className="h-px bg-[#333] my-0.5" />}
+              {menu.showFormatActions && <div className="h-px bg-[var(--tp-b-1)] my-0.5" />}
 
               {/* Clipboard actions — below the format bar, Word-style */}
               <button
@@ -328,7 +340,7 @@ export function EditorContextMenu({
               {(menu.showInsertActions ||
                 menu.showTableActions ||
                 (aiEnabled && menu.aiSelection)) && (
-                <div className="h-px bg-[#333] my-0.5" />
+                <div className="h-px bg-[var(--tp-b-1)] my-0.5" />
               )}
 
               {menu.showInsertActions && (
@@ -374,7 +386,7 @@ export function EditorContextMenu({
                     {t("editor.toolbar.horizontalRule")}
                   </button>
 
-                  <div className="h-px bg-[#333] my-0.5" />
+                  <div className="h-px bg-[var(--tp-b-1)] my-0.5" />
 
                   <button
                     onClick={() => {
@@ -394,33 +406,33 @@ export function EditorContextMenu({
                   <button
                     onClick={() => runTableCommand(() => editor!.chain().focus().addRowBefore().run())}
                     disabled={!tableActionsEnabled.addRowBefore}
-                    className="w-full text-left px-2.5 py-1 text-[12.5px] text-gray-200 hover:bg-[#2d2d2d] rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                    className={contextMenuItemClass(false)}
                   >
                     {t("editor.tableContextMenu.insertRowAbove")}
                   </button>
                   <button
                     onClick={() => runTableCommand(() => editor!.chain().focus().addRowAfter().run())}
                     disabled={!tableActionsEnabled.addRowAfter}
-                    className="w-full text-left px-2.5 py-1 text-[12.5px] text-gray-200 hover:bg-[#2d2d2d] rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                    className={contextMenuItemClass(false)}
                   >
                     {t("editor.tableContextMenu.insertRowBelow")}
                   </button>
                   <button
                     onClick={() => runTableCommand(() => editor!.chain().focus().addColumnBefore().run())}
                     disabled={!tableActionsEnabled.addColumnBefore}
-                    className="w-full text-left px-2.5 py-1 text-[12.5px] text-gray-200 hover:bg-[#2d2d2d] rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                    className={contextMenuItemClass(false)}
                   >
                     {t("editor.tableContextMenu.insertColumnLeft")}
                   </button>
                   <button
                     onClick={() => runTableCommand(() => editor!.chain().focus().addColumnAfter().run())}
                     disabled={!tableActionsEnabled.addColumnAfter}
-                    className="w-full text-left px-2.5 py-1 text-[12.5px] text-gray-200 hover:bg-[#2d2d2d] rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                    className={contextMenuItemClass(false)}
                   >
                     {t("editor.tableContextMenu.insertColumnRight")}
                   </button>
 
-                  <div className="h-px bg-[#333] my-0.5" />
+                  <div className="h-px bg-[var(--tp-b-1)] my-0.5" />
                 </>
               )}
 
@@ -434,13 +446,13 @@ export function EditorContextMenu({
                       setTranslateSubmenuOpen(false);
                     }}
                     disabled={!canRunAiContextActions}
-                    className="w-full inline-flex items-center justify-between gap-2 text-left px-2.5 py-1 text-[12.5px] text-gray-200 hover:bg-[#2d2d2d] rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="w-full inline-flex items-center justify-between gap-2 text-left h-[28px] px-2.5 text-[13px] leading-[18px] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <span className="inline-flex items-center gap-2">
                       <Sparkles className="w-3.5 h-3.5 text-[var(--tp-accent)]" />
                       {t("editor.aiMenu.aiRewrite")}
                     </span>
-                    <ChevronRight className={`w-3.5 h-3.5 text-gray-400 transition-transform ${rewriteSubmenuOpen ? "rotate-90" : ""}`} />
+                    <ChevronRight className={`w-3.5 h-3.5 text-[var(--tp-t-3)] transition-transform ${rewriteSubmenuOpen ? "rotate-90" : ""}`} />
                   </button>
                   {rewriteSubmenuOpen && (
                     <div className="ml-5 flex flex-col">
@@ -462,7 +474,7 @@ export function EditorContextMenu({
                             void runAiSelectionAction("rewrite", menu!.aiSelection, { tone });
                           }}
                           disabled={!canRunAiContextActions}
-                          className="w-full text-left px-2.5 py-1 text-[12.5px] text-gray-300 hover:bg-[#2d2d2d] rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="w-full inline-flex items-center text-left h-[28px] px-2.5 text-[13px] leading-[18px] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] rounded-[var(--tp-radius-control)] disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           {label}
                         </button>
@@ -478,13 +490,13 @@ export function EditorContextMenu({
                       setRewriteSubmenuOpen(false);
                     }}
                     disabled={!canRunAiContextActions}
-                    className="w-full inline-flex items-center justify-between gap-2 text-left px-2.5 py-1 text-[12.5px] text-gray-200 hover:bg-[#2d2d2d] rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="w-full inline-flex items-center justify-between gap-2 text-left h-[28px] px-2.5 text-[13px] leading-[18px] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <span className="inline-flex items-center gap-2">
                       <Languages className="w-3.5 h-3.5 text-[var(--tp-accent)]" />
                       {t("editor.aiMenu.aiTranslate")}
                     </span>
-                    <ChevronRight className={`w-3.5 h-3.5 text-gray-400 transition-transform ${translateSubmenuOpen ? "rotate-90" : ""}`} />
+                    <ChevronRight className={`w-3.5 h-3.5 text-[var(--tp-t-3)] transition-transform ${translateSubmenuOpen ? "rotate-90" : ""}`} />
                   </button>
                   {translateSubmenuOpen && (
                     <div className="ml-5 flex flex-col">
@@ -497,7 +509,7 @@ export function EditorContextMenu({
                             void runAiSelectionAction("translate", menu!.aiSelection, { language: aiTranslateTargetLanguage });
                           }}
                           disabled={!canRunAiContextActions}
-                          className="w-full text-left px-2.5 py-1 text-[12.5px] text-[var(--tp-accent)] hover:bg-[#2d2d2d] rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="w-full inline-flex items-center text-left h-[28px] px-2.5 text-[13px] leading-[18px] text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           {aiTranslateTargetLanguage} ★
                         </button>
@@ -513,7 +525,7 @@ export function EditorContextMenu({
                               void runAiSelectionAction("translate", menu!.aiSelection, { language: name });
                             }}
                             disabled={!canRunAiContextActions}
-                            className="w-full text-left px-2.5 py-1 text-[12.5px] text-gray-300 hover:bg-[#2d2d2d] rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="w-full inline-flex items-center text-left h-[28px] px-2.5 text-[13px] leading-[18px] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] rounded-[var(--tp-radius-control)] disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             {t(`languages.${code}`)}
                           </button>
@@ -524,7 +536,7 @@ export function EditorContextMenu({
               )}
 
               {menu.showTableActions && aiEnabled && menu.aiSelection && (
-                <div className="h-px bg-[#333] my-0.5" />
+                <div className="h-px bg-[var(--tp-b-1)] my-0.5" />
               )}
 
               {menu.showTableActions && (
@@ -532,21 +544,21 @@ export function EditorContextMenu({
                   <button
                     onClick={() => runTableCommand(() => editor!.chain().focus().deleteRow().run())}
                     disabled={!tableActionsEnabled.deleteRow}
-                    className="w-full text-left px-2.5 py-1 text-[12.5px] text-gray-200 hover:bg-[#2d2d2d] rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="tp-ctx-danger w-full inline-flex items-center text-left h-[28px] px-2.5 text-[13px] leading-[18px] text-red-400 hover:bg-[rgba(244,67,54,0.12)] rounded-[var(--tp-radius-control)] disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {t("editor.tableContextMenu.deleteRow")}
                   </button>
                   <button
                     onClick={() => runTableCommand(() => editor!.chain().focus().deleteColumn().run())}
                     disabled={!tableActionsEnabled.deleteColumn}
-                    className="w-full text-left px-2.5 py-1 text-[12.5px] text-gray-200 hover:bg-[#2d2d2d] rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="tp-ctx-danger w-full inline-flex items-center text-left h-[28px] px-2.5 text-[13px] leading-[18px] text-red-400 hover:bg-[rgba(244,67,54,0.12)] rounded-[var(--tp-radius-control)] disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {t("editor.tableContextMenu.deleteColumn")}
                   </button>
                   <button
                     onClick={() => runTableCommand(() => editor!.chain().focus().deleteTable().run())}
                     disabled={!tableActionsEnabled.deleteTable}
-                    className="w-full text-left px-2.5 py-1 text-[12.5px] text-red-300 hover:bg-[#2d2d2d] rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="tp-ctx-danger w-full inline-flex items-center text-left h-[28px] px-2.5 text-[13px] leading-[18px] text-red-400 hover:bg-[rgba(244,67,54,0.12)] rounded-[var(--tp-radius-control)] disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {t("editor.tableContextMenu.deleteTable")}
                   </button>
