@@ -28,10 +28,9 @@ function LessonMetaTag({
 }) {
   return (
     <span
-      className="inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-[5px] border px-[7px] text-[13px] font-medium leading-none"
+      className="inline-flex h-[24px] max-w-full min-w-0 items-center gap-1.5 rounded-[6px] px-[9px] text-[13px] font-medium leading-none tabular-nums"
       style={{
-        borderColor: "var(--tp-b-2)",
-        background: "var(--tp-bg-4)",
+        background: "var(--tp-bg-3)",
         color: "var(--tp-t-2)",
       }}
       title={`${label}: ${value}`}
@@ -384,6 +383,7 @@ export function CalendarView() {
     e.preventDefault(); // prevent text selection
     dragCleanupRef.current?.();
     dragCleanupRef.current = null;
+    document.body.classList.add("tp-is-grabbing");
 
     const startX = e.clientX;
     const startY = e.clientY;
@@ -499,18 +499,18 @@ export function CalendarView() {
           top: "0",
           pointerEvents: "none",
           zIndex: "9999",
-          background: "var(--tp-bg-3, #2a2a2a)",
-          border: "2px solid var(--tp-accent, #38aee6)",
-          borderRadius: "8px",
+          background: "var(--tp-bg-3, #262626)",
+          border: "1px solid var(--tp-b-2, #353535)",
+          borderRadius: "6px",
           padding: "5px 10px",
           fontSize: "13px",
-          fontWeight: "600",
-          color: "var(--tp-t-1, #fff)",
+          fontWeight: "500",
+          color: "var(--tp-t-1, #f5f5f5)",
           whiteSpace: "nowrap",
           maxWidth: "280px",
           overflow: "hidden",
           textOverflow: "ellipsis",
-          boxShadow: "0 8px 24px rgba(0,0,0,0.6)",
+          boxShadow: "0 8px 24px rgba(0,0,0,0.52)",
           opacity: "0.95",
           userSelect: "none",
           willChange: "transform",
@@ -528,6 +528,7 @@ export function CalendarView() {
     };
 
     function cleanupDrag() {
+      document.body.classList.remove("tp-is-grabbing");
       document.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseup", onMouseUp);
       document.removeEventListener("scroll", scheduleMeasure, true);
@@ -967,7 +968,7 @@ export function CalendarView() {
                           {/* Drag grip � onMouseDown starts mouse-based drag (reliable in WKWebView) */}
                           <div
                             onMouseDown={(e) => startMouseDrag(e, lessonName, cardTitle)}
-                            className="h-6 w-6 inline-flex items-center justify-center rounded cursor-grab active:cursor-grabbing select-none"
+                            className="tp-grab h-6 w-6 inline-flex items-center justify-center rounded select-none"
                             style={{ color: "var(--tp-t-3)" }}
                             title={t('calendar.tooltips.dragToReschedule')}
                           >
@@ -1066,7 +1067,7 @@ export function CalendarView() {
                 <button
                   onClick={() => void handleDeleteAllForDate(day)}
                   disabled={isDeletingLessons || lessons.length === 0}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--tp-t-3)] transition-colors hover:bg-[rgba(239,68,68,0.12)] hover:text-[#f87171] disabled:cursor-not-allowed disabled:opacity-30"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--tp-t-3)] hover:bg-[rgba(239,68,68,0.12)] hover:text-[#f87171] disabled:cursor-not-allowed disabled:opacity-30"
                   title={isDeletingLessons ? t('calendar.actions.deleting') : t('calendar.tooltips.moveAllForDate', { count: lessons.length })}
                   aria-label={isDeletingLessons ? t('calendar.actions.deleting') : t('calendar.tooltips.moveAllForDate', { count: lessons.length })}
                   style={{

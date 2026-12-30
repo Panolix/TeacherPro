@@ -103,15 +103,11 @@ export function CustomTableDialog({
             </label>
             <button
               type="button"
+              role="switch"
+              aria-checked={dialog.withHeaderRow}
               onClick={() => onChange({ ...dialog, withHeaderRow: !dialog.withHeaderRow })}
-              className="w-10 h-5 rounded-full relative transition-colors hover:brightness-125"
-              style={{ background: dialog.withHeaderRow ? "var(--tp-accent)" : "var(--tp-bg-4)" }}
-            >
-              <span
-                className="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform"
-                style={{ left: dialog.withHeaderRow ? "calc(100% - 18px)" : "2px" }}
-              />
-            </button>
+              className={`tp-toggle ${dialog.withHeaderRow ? "active" : ""}`}
+            />
           </div>
 
           {/* Visual grid preview */}
@@ -151,14 +147,14 @@ export function CustomTableDialog({
         >
           <button
             onClick={() => onChange(null)}
-            className="h-7 px-3 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors hover:brightness-125"
+            className="h-[28px] px-3 rounded-md text-[13px] font-medium whitespace-nowrap hover:brightness-125"
             style={{ background: "var(--tp-bg-3)", color: "var(--tp-t-2)", border: "1px solid var(--tp-b-2)" }}
           >
             {t("common.cancel")}
           </button>
           <button
             onClick={onConfirm}
-            className="h-7 px-4 rounded-md text-[13px] font-semibold whitespace-nowrap text-[#06131c] bg-[var(--tp-accent)] hover:bg-[var(--tp-accent-hover)] transition-colors"
+            className="h-[28px] px-3 rounded-md text-[13px] font-semibold whitespace-nowrap text-[#06131c] bg-[var(--tp-accent)] hover:bg-[var(--tp-accent-hover)]"
           >
             {t("editor.insertTableDialog.title")}
           </button>

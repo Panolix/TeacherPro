@@ -74,7 +74,7 @@ export function SlashMethodMenu({
                   event.preventDefault();
                   onSelect(entry);
                 }}
-                className={`w-full px-3 py-2 text-left transition-colors ${
+                className={`w-full px-3 py-2 text-left ${
                   isSelected
                     ? "bg-[var(--tp-accent)]/20"
                     : "hover:bg-[var(--tp-bg-4)]"

@@ -192,7 +192,7 @@ export function CitationPreviewModal({
             <button
               type="button"
               onClick={() => onOpenExternally(citation)}
-              className="inline-flex h-8 w-fit items-center gap-1.5 rounded-[var(--tp-radius-control)] bg-[var(--tp-accent)] px-3 text-[13px] font-semibold text-[#06131c] hover:bg-[var(--tp-accent-hover)]"
+              className="inline-flex h-[28px] w-fit items-center gap-1.5 rounded-[var(--tp-radius-control)] bg-[var(--tp-accent)] px-3 text-[13px] font-semibold text-[#06131c] hover:bg-[var(--tp-accent-hover)]"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               <span>{t("editor.panels.openExternally")}</span>

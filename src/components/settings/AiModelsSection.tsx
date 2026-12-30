@@ -1,6 +1,6 @@
-import { CheckCircle2, HardDriveDownload, Languages, Loader2, Trash2 } from "lucide-react";
+import { CheckCircle2, HardDriveDownload, Loader2, Trash2 } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
-import { formatModelTier, sortCatalogModels } from "../../ai/modelCatalog";
+import { sortCatalogModels } from "../../ai/modelCatalog";
 import { isActiveDownloadState } from "../../utils/embedderModels";
 import { Section } from "./SettingsPrimitives";
 import type {
@@ -51,19 +51,6 @@ export function AiModelsSection({
             : "settings.aiV3.translationBasic",
     );
 
-  const translationBadgeStyle = (quality: CatalogModelDto["translationQuality"]) => {
-    switch (quality) {
-      case "excellent":
-        return { background: "rgba(34,197,94,0.16)", color: "#4ade80" };
-      case "good":
-        return { background: "rgba(59,130,246,0.16)", color: "#60a5fa" };
-      case "limited":
-        return { background: "rgba(239,68,68,0.16)", color: "#f87171" };
-      default:
-        return { background: "rgba(245,158,11,0.16)", color: "#fbbf24" };
-    }
-  };
-
   return (
     <Section title={t("settings.aiV3.title")}>
       <p className="mb-3 text-[13px]" style={{ color: "var(--tp-t-4)" }}>
@@ -74,67 +61,56 @@ export function AiModelsSection({
           const dl = v3Downloads[model.id];
           const isActive = isActiveDownloadState(dl?.state);
           const pct = dl && dl.total > 0 ? Math.round((dl.received / dl.total) * 100) : 0;
+          const isUnified = Boolean(hardware?.gpu?.unifiedMemory);
+          const reqGb = isUnified ? model.minRamGb : model.minVramGb;
+          const reqLabel = isUnified ? `${reqGb}+ GB RAM` : `${reqGb}+ GB VRAM`;
+          const fits = hardware?.gpu
+            ? isUnified
+              ? hardware.totalRamGb >= model.minRamGb
+              : hardware.gpu.vramMb >= model.minVramGb * 1024 && hardware.totalRamGb >= model.minRamGb
+            : true;
           return (
             <div
               key={model.id}
-              className="flex items-center gap-3 rounded-[var(--tp-radius-card)] border px-3 py-2"
+              className="flex items-center gap-3 rounded-[var(--tp-radius-card)] border px-3.5 py-2.5"
               style={{ borderColor: "var(--tp-b-2)", background: "var(--tp-bg-2)" }}
             >
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2">
                   <span className="truncate text-[13px] font-medium text-[var(--tp-t-1)]">
                     {model.name}
                   </span>
-                  {model.recommendedForHardware && (
-                    <span
-                      className="shrink-0 inline-flex h-[22px] items-center rounded-[5px] px-[7px] text-[13px] font-medium"
-                      style={{ background: "var(--tp-accent)", color: "#06131c" }}
-                    >
-                      {t("settings.aiV3.recommendedForPc")}
-                    </span>
-                  )}
-                  <span
-                    className="shrink-0 inline-flex h-[22px] items-center gap-1 rounded-[5px] px-[7px] text-[13px] font-medium"
-                    style={translationBadgeStyle(model.translationQuality)}
-                  >
-                    <Languages className="w-3 h-3" />
-                    {translationLabel(model.translationQuality)}
-                  </span>
                   {model.origin === "eu" && (
                     <span
-                      className="shrink-0 inline-flex h-[22px] items-center rounded-[5px] px-[7px] text-[13px] font-medium"
-                      style={{ background: "var(--tp-accent)", color: "#06131c" }}
+                      className="shrink-0 inline-flex h-[22px] items-center rounded-[6px] px-[8px] text-[12px] font-medium leading-none"
+                      style={{ background: "rgba(56,174,230,0.14)", color: "#7dd3fc" }}
                     >
                       EU
                     </span>
                   )}
                 </div>
-                <div className="text-[13px]" style={{ color: "var(--tp-t-4)" }}>
-                  {formatModelTier(model.tier)} · {(model.sizeBytes / 1e9).toFixed(1)} GB · VRAM{" "}
-                  {model.minVramGb}+ GB · RAM {model.minRamGb}+ GB ·{" "}
-                  {Math.round(model.numCtx / 1024)}K ctx
-                  {model.mtpAvailable && " · MTP"}
-                  {hardware?.gpu && !hardware.gpu.unifiedMemory && (
-                    <>
-                      {" "}·{" "}
-                      {hardware.gpu.vramMb >= model.minVramGb * 1024 &&
-                      hardware.totalRamGb >= model.minRamGb ? (
-                        <span style={{ color: "#4ade80" }}>
-                          {t("settings.aiV3.fitsVram")}
-                        </span>
-                      ) : (
-                        <span style={{ color: "#f87171" }}>
-                          {t("settings.aiV3.mayNotFit")}
-                        </span>
-                      )}
-                    </>
-                  )}
+                <div className="mt-0.5 text-[12.5px] tabular-nums" style={{ color: "var(--tp-t-4)" }}>
+                  {(model.sizeBytes / 1e9).toFixed(1)} GB · {Math.round(model.numCtx / 1024)}K ·{" "}
+                  {translationLabel(model.translationQuality)}
+                  {model.recommendedForHardware && ` · ${t("settings.aiV3.recommendedForPc")}`}
                   {model.legacyPresent &&
                     ` · ${t("settings.aiV3.legacySize", {
                       size: (model.legacySizeBytes / 1e9).toFixed(1),
                     })}`}
                 </div>
               </div>
+              {hardware?.gpu && (
+                <span
+                  className="shrink-0 inline-flex h-[24px] w-[98px] items-center justify-center rounded-[6px] px-[8px] text-[12px] font-medium leading-none tabular-nums whitespace-nowrap"
+                  style={
+                    fits
+                      ? { background: "rgba(52,211,153,0.14)", color: "#34d399" }
+                      : { background: "rgba(248,113,113,0.14)", color: "#f87171" }
+                  }
+                >
+                  {reqLabel}
+                </span>
+              )}
               {model.downloaded ? (
                 <div className="shrink-0 flex items-center gap-2">
                   {aiV3ChatModelId === model.id || engineStatus?.modelId === model.id ? (
@@ -173,7 +149,6 @@ export function AiModelsSection({
                     ))}
                   <button
                     className="tp-btn inline-flex items-center justify-center"
-                    title={t("settings.aiV3.delete")}
                     aria-label={t("settings.aiV3.delete")}
                     disabled={deletingModelId === model.id}
                     onClick={() => onDeleteModel(model.id)}
@@ -213,7 +188,7 @@ export function AiModelsSection({
                 </div>
               ) : (
                 <button
-                  className="tp-btn shrink-0 inline-flex items-center gap-1.5"
+                  className="tp-btn shrink-0 min-w-[126px] inline-flex items-center justify-center gap-1.5"
                   onClick={() => onStartDownload(model.id)}
                 >
                   <HardDriveDownload className="w-3.5 h-3.5" />{" "}
@@ -223,7 +198,6 @@ export function AiModelsSection({
               {model.legacyPresent && (
                 <button
                   className="tp-btn shrink-0 inline-flex items-center justify-center"
-                  title={t("settings.aiV3.removeLegacyHint")}
                   aria-label={t("settings.aiV3.removeLegacy")}
                   onClick={() => onRemoveLegacyModel(model.id)}
                 >

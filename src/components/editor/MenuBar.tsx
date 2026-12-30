@@ -374,11 +374,11 @@ export const MenuBar = ({
 
   // --- Vertical Right Rail (v5 unified 28px grid, 64px boxes inside 90px rail) ---
   const railBtn = (isActive?: boolean) =>
-    `h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] transition-colors ${
+    `h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] ${
       isActive ? "tp-rail-btn-active" : "tp-rail-btn"
     }`;
   const compactBtn = (isActive?: boolean) =>
-    `h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] transition-colors ${
+    `h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] ${
       isActive ? "tp-rail-btn-active" : "tp-rail-btn"
     }`;
   const railGroup = (children: React.ReactNode, cols: 1 | 2 = 2) => (

@@ -69,7 +69,7 @@ function ToolbarBtn({
       title={title}
       aria-label={title}
       aria-pressed={active}
-      className={`inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[var(--tp-radius-control)] transition-colors disabled:opacity-35 disabled:cursor-default ${
+      className={`inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[var(--tp-radius-control)] disabled:opacity-35 disabled:cursor-default ${
         active
           ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
           : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
@@ -220,7 +220,7 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
             }}
             title={t("editor.panels.clearNotes")}
             aria-label={t("editor.panels.clearNotes")}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--tp-radius-control)] transition-colors text-[var(--tp-t-3)] hover:bg-[rgba(244,67,54,0.12)] hover:text-[#f87171] disabled:opacity-35 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-[var(--tp-t-3)]"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:bg-[rgba(244,67,54,0.12)] hover:text-[#f87171] disabled:opacity-35 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-[var(--tp-t-3)]"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -247,7 +247,7 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
               {pinnedReminder ? pinnedReminder.text : t("editor.panels.noPinnedReminder")}
             </span>
             {reminders.length > 0 && (
-              <span className="inline-flex h-[20px] min-w-[24px] items-center justify-center rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-1)] px-1.5 text-[13px] font-medium text-[var(--tp-t-3)] tabular-nums">
+              <span className="inline-flex h-[24px] min-w-[24px] items-center justify-center rounded-[6px] bg-[var(--tp-bg-3)] px-[9px] text-[13px] font-medium leading-none text-[var(--tp-t-2)] tabular-nums">
                 {reminders.length}
               </span>
             )}
@@ -275,7 +275,7 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
                       )
                     }
                     aria-label="Toggle reminder done"
-                    className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
+                    className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
                       rem.done
                         ? "border-[var(--tp-accent)] bg-[var(--tp-accent)] text-[#06131c]"
                         : "border-[var(--tp-b-3)] bg-transparent"
@@ -350,7 +350,7 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
                   type="button"
                   disabled={!newReminderText.trim()}
                   onClick={addReminder}
-                  className="h-7 shrink-0 rounded-[var(--tp-radius-control)] bg-[var(--tp-accent)] px-2.5 text-[13px] font-semibold text-[#06131c] hover:bg-[var(--tp-accent-hover)] disabled:opacity-40"
+                  className="h-[28px] shrink-0 rounded-[var(--tp-radius-control)] bg-[var(--tp-accent)] px-3 text-[13px] font-semibold text-[#06131c] hover:bg-[var(--tp-accent-hover)] disabled:opacity-40"
                 >
                   +
                 </button>

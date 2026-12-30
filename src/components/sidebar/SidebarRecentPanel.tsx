@@ -37,7 +37,7 @@ export function SidebarRecentPanel({
             onClick={onClearRecents}
             aria-label={t("sidebar.tooltips.clearRecents")}
             title={t("sidebar.tooltips.clearRecents")}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20"
           >
             <Trash2 className="w-4 h-4" />
           </button>

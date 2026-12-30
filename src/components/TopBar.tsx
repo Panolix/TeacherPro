@@ -107,10 +107,9 @@ export function TopBar() {
           type="button"
           onClick={toggleWeeklyView}
           aria-pressed={calendarActive}
-          className={`tp-topbar-tab inline-flex h-[var(--tp-control-md)] items-center gap-1.5 whitespace-nowrap px-2.5 rounded-md text-[14px] font-medium${
+          className={`tp-topbar-tab inline-flex h-[var(--tp-control-md)] items-center gap-1.5 whitespace-nowrap px-3 rounded-md text-[13px] font-medium${
             calendarActive ? " tp-topbar-tab--active" : ""
           }`}
-          title={t('topbar.openWeeklyPlanner')}
         >
           <CalendarDays className="w-4 h-4" />
           <span>{t('topbar.weeklyView')}</span>
@@ -312,11 +311,11 @@ function TopAct({
       title={title ?? label}
       aria-label={title ?? label}
       aria-pressed={active}
-      className={`inline-flex h-[var(--tp-control-md)] select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[14px] font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`inline-flex h-[var(--tp-control-md)] select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
         iconOnly
           ? "w-[var(--tp-control-md)] shrink-0 px-0"
           : hasVisibleLabel
-            ? "px-1.5 @min-[1000px]:px-2.5"
+            ? "px-1.5 @min-[1000px]:px-3"
             : "w-[var(--tp-control-md)] shrink-0 px-0"
       } ${toneClass}`}
     >

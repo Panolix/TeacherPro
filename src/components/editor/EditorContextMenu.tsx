@@ -106,7 +106,7 @@ export function EditorContextMenu({
       active ? "text-[var(--tp-accent)]" : "text-[var(--tp-t-1)]"
     }`;
   const contextMenuMiniBtn = (active = false) =>
-    `tp-cm-mini-btn h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] transition-colors ${
+    `tp-cm-mini-btn h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] ${
       active ? "tp-rail-btn-active" : "tp-rail-btn"
     }`;
 
@@ -221,7 +221,7 @@ export function EditorContextMenu({
               {menu.showFormatActions && (
                 <>
                   {/* Word-style mini format bar (congruent outlined groups) */}
-                  <div className="flex items-center gap-1.5 px-1.5 py-1.5">
+                  <div className="flex items-center gap-1.5 px-1 pt-0.5 pb-1">
                     <div className="flex items-center gap-0.5 rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] p-0.5">
                       <button
                         type="button"
@@ -299,7 +299,7 @@ export function EditorContextMenu({
                 </>
               )}
 
-              {menu.showFormatActions && <div className="h-px bg-[var(--tp-b-1)] my-0.5" />}
+              {menu.showFormatActions && <div className="h-px bg-[var(--tp-b-1)] my-0" />}
 
               {/* Clipboard actions — below the format bar, Word-style */}
               <button

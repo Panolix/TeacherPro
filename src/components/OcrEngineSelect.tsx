@@ -165,7 +165,7 @@ export function OcrEngineSelect({
           onClick={() => (open ? setOpen(false) : openMenu(selectedIndex))}
           onKeyDown={handleKeyDown}
           className={[
-            "inline-flex items-center justify-between gap-2.5 rounded-[var(--tp-radius-control)] border bg-[var(--tp-bg-3)] text-[var(--tp-t-1)] transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+            "inline-flex items-center justify-between gap-2.5 rounded-[var(--tp-radius-control)] border bg-[var(--tp-bg-3)] text-[var(--tp-t-1)] disabled:cursor-not-allowed disabled:opacity-50",
             isRow
               ? "h-[var(--tp-control-lg)] min-w-[172px] px-3 text-[13px] font-medium"
               : "h-[var(--tp-control-md)] min-w-[152px] px-2.5 text-[13px] font-medium",
@@ -206,7 +206,7 @@ export function OcrEngineSelect({
                     selectOption(option.value);
                   }}
                   className={[
-                    "w-full flex items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left transition-colors",
+                    "w-full flex items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left",
                     isSelected
                       ? "bg-[var(--tp-accent-tint)]"
                       : isActive

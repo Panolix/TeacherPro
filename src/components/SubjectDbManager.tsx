@@ -496,7 +496,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
           }}>{t("subjectDb.reviewOcr")}</button>
         )}
         <button onClick={() => handleDeleteFile(subject, grade, topic, file.name)}
-          className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
+          className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20"
           title={t("common.delete")}>
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -645,7 +645,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
           {onOpenAiSettings && (
             <button
               onClick={onOpenAiSettings}
-              className="shrink-0 underline underline-offset-2 hover:text-[var(--tp-t-1)] transition-colors"
+              className="shrink-0 underline underline-offset-2 hover:text-[var(--tp-t-1)]"
             >
               {t("subjectDb.changeModel")}
             </button>
@@ -834,7 +834,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <button onClick={() => toggleSubject(subject.subject)}
                   title={t("subjectDb.toggleFolder")}
-                  className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] transition-colors">
+                  className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]">
                   {expandedSubjects[subject.subject]
                     ? <ChevronDown className="w-4 h-4" />
                     : <ChevronRight className="w-4 h-4" />}
@@ -857,17 +857,17 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
               </div>
               <div className="flex items-center gap-0.5 shrink-0">
                 <button onClick={() => startAdding({ type: "grade", subject: subject.subject })}
-                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
+                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)]"
                   title={t("subjectDb.addSubfolder")}>
                   <FolderPlus className="w-3.5 h-3.5" />
                 </button>
                 <button onClick={() => handleAddPdfsToSubject(subject.subject)}
-                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
+                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)]"
                   title={t("subjectDb.addPdfs")}>
                   <Upload className="w-3.5 h-3.5" />
                 </button>
                 <button onClick={() => handleDeleteSubject(subject.subject)}
-                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
+                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20"
                   title={t("common.delete")}>
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -914,7 +914,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                         <div className="flex items-center gap-2 min-w-0 flex-1">
                           <button onClick={() => toggleGrade(gradeKey)}
                             title={t("subjectDb.toggleFolder")}
-                            className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] transition-colors">
+                            className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]">
                             {expandedGrades[gradeKey]
                               ? <ChevronDown className="w-3.5 h-3.5" />
                               : <ChevronRight className="w-3.5 h-3.5" />}
@@ -931,17 +931,17 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                         </div>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <button onClick={() => startAdding({ type: "topic", subject: subject.subject, grade: grade.name })}
-                            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
+                            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)]"
                             title={t("subjectDb.addSubfolder")}>
                             <FolderPlus className="w-3.5 h-3.5" />
                           </button>
                           <button onClick={() => handleAddPdfsToGrade(subject.subject, grade.name)}
-                            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
+                            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)]"
                             title={t("subjectDb.addPdfs")}>
                             <Upload className="w-3.5 h-3.5" />
                           </button>
                           <button onClick={() => handleDeleteGrade(subject.subject, grade.name)}
-                            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
+                            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20"
                             title={t("common.delete")}>
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -991,7 +991,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                                     <button
                                       onClick={() => toggleTopic(topicKey)}
                                       title={t("subjectDb.toggleFolder")}
-                                      className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] transition-colors"
+                                      className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
                                     >
                                       {expandedTopics[topicKey]
                                         ? <ChevronDown className="w-3.5 h-3.5" />
@@ -1009,10 +1009,9 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                                   </span>
                                   {topic.pending_pdfs > 0 && (
                                     <span
-                                      className="inline-flex h-[22px] items-center gap-1.5 rounded-full border px-[9px] text-[13px] font-medium text-[#fbbf24]"
+                                      className="inline-flex h-[24px] items-center gap-1.5 rounded-[6px] px-[9px] text-[13px] font-medium leading-none tabular-nums text-[#fbbf24]"
                                       style={{
-                                        background: "rgba(251,191,36,0.10)",
-                                        borderColor: "rgba(251,191,36,0.30)",
+                                        background: "rgba(251,191,36,0.16)",
                                       }}
                                     >
                                       <span className="h-1.5 w-1.5 rounded-full bg-[#fbbf24]" aria-hidden="true" />
@@ -1023,12 +1022,12 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
                                 <div className="flex items-center gap-0.5 shrink-0">
                                   <span className="h-7 w-7 shrink-0" />
                                   <button onClick={() => handleAddPdfsToTopic(subject.subject, grade.name, topic.name)}
-                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)] transition-colors"
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-[var(--tp-accent)] hover:bg-[var(--tp-bg-4)]"
                                     title={t("subjectDb.addPdfs")}>
                                     <Upload className="w-3.5 h-3.5" />
                                   </button>
                                   <button onClick={() => handleDeleteTopic(subject.subject, grade.name, topic.name)}
-                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20"
                                     title={t("common.delete")}>
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -1062,7 +1061,7 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
           aria-expanded={scanOptionsOpen}
           aria-controls="tp-scan-options-panel"
           className={[
-            "flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--tp-bg-3)]",
+            "flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[var(--tp-bg-3)]",
             scanOptionsOpen ? "rounded-t-[var(--tp-radius-card)]" : "rounded-[var(--tp-radius-card)]",
           ].join(" ")}
         >
@@ -1073,10 +1072,9 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
           <span className="inline-flex items-center gap-2 min-w-0">
             {recheckPdfs && (
               <span
-                className="shrink-0 inline-flex h-[22px] items-center gap-1.5 rounded-full border px-[9px] text-[13px] font-medium text-[#fbbf24]"
+                className="shrink-0 inline-flex h-[24px] items-center gap-1.5 rounded-[6px] px-[9px] text-[13px] font-medium leading-none text-[#fbbf24]"
                 style={{
-                  background: "rgba(251,191,36,0.10)",
-                  borderColor: "rgba(251,191,36,0.30)",
+                  background: "rgba(251,191,36,0.16)",
                 }}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-[#fbbf24]" aria-hidden="true" />

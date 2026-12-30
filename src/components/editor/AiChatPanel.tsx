@@ -184,7 +184,7 @@ export function AiChatPanel({
           </span>
           <span
             title={modelTitle ?? modelId}
-            className="ml-auto inline-flex h-[24px] min-w-0 max-w-[165px] shrink items-center truncate rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] px-2 text-[13px] font-medium text-[var(--tp-t-3)]"
+            className="ml-auto inline-flex h-[24px] min-w-0 max-w-[165px] shrink items-center truncate rounded-[6px] bg-[var(--tp-bg-3)] px-[9px] text-[13px] font-medium leading-none text-[var(--tp-t-2)]"
           >
             {modelId}
           </span>
@@ -194,7 +194,7 @@ export function AiChatPanel({
             onClick={() => onClearMessages()}
             title={t("editor.panels.clearChatHistory")}
             aria-label={t("editor.panels.clearChatHistory")}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--tp-radius-control)] transition-colors text-[var(--tp-t-3)] hover:bg-[rgba(244,67,54,0.12)] hover:text-[#f87171] disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-[var(--tp-t-3)]"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:bg-[rgba(244,67,54,0.12)] hover:text-[#f87171] disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-[var(--tp-t-3)]"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -329,7 +329,7 @@ export function AiChatPanel({
                           type="button"
                           onClick={onStopStreaming}
                           title={t("editor.chat.stopGenerating")}
-                          className="inline-flex h-7 items-center gap-1.5 rounded-[var(--tp-radius-control)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] px-2.5 text-[13px] font-medium text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] transition-colors"
+                          className="inline-flex h-7 items-center gap-1.5 rounded-[var(--tp-radius-control)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] px-2.5 text-[13px] font-medium text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
                         >
                           <Square className="w-2.5 h-2.5 fill-current" />
                           {t("editor.chat.stopGenerating")}
@@ -564,19 +564,13 @@ export function AiChatPanel({
                     if (modelSupportsThinking) onToggleThinking();
                   }}
                   aria-disabled={!modelSupportsThinking}
-                  title={
-                    !modelSupportsThinking
-                      ? t("editor.chat.thinkingUnsupported")
-                      : thinkingEnabled
-                        ? t("editor.chat.thinkingEnabled")
-                        : t("editor.chat.thinkingDisabled")
-                  }
-                  className={`inline-flex h-[28px] items-center gap-1 rounded-[var(--tp-radius-control)] border px-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                  aria-pressed={modelSupportsThinking && thinkingEnabled}
+                  className={`inline-flex h-[28px] items-center gap-1 rounded-[var(--tp-radius-control)] border border-transparent px-2 text-[13px] font-medium whitespace-nowrap ${
                     modelSupportsThinking && thinkingEnabled
-                      ? "border-[var(--tp-accent)]/45 bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
+                      ? "bg-[rgba(56,174,230,0.16)] text-[var(--tp-accent)] hover:bg-[rgba(56,174,230,0.22)]"
                       : modelSupportsThinking
-                        ? "border-transparent text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
-                        : "border-transparent text-[var(--tp-t-3)] opacity-40 cursor-not-allowed"
+                        ? "bg-[#1e1e21] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                        : "text-[var(--tp-t-3)] opacity-40 cursor-not-allowed"
                   }`}
                 >
                   <Brain className="w-3.5 h-3.5 shrink-0" />
@@ -585,8 +579,7 @@ export function AiChatPanel({
                 <button
                   type="button"
                   onClick={onOpenDraftGenerator}
-                  title={t("editor.aiDraft.title")}
-                  className="inline-flex h-[28px] items-center gap-1 rounded-[var(--tp-radius-control)] border border-transparent px-2 text-[13px] font-medium whitespace-nowrap text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] transition-colors"
+                  className="inline-flex h-[28px] items-center gap-1 rounded-[var(--tp-radius-control)] border border-transparent px-2 text-[13px] font-medium whitespace-nowrap text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0 text-[var(--tp-accent)]" />
                   <span>{t("editor.panels.draftShort")}</span>

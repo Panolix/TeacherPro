@@ -1272,7 +1272,7 @@ export function MindmapView() {
           </p>
           <button
             onClick={() => createNewMindmap()}
-            className="tp-accent-btn px-6 h-8 rounded-[var(--tp-radius-control)] shadow-sm transition-colors text-[13px] font-semibold whitespace-nowrap flex items-center gap-2 mx-auto"
+            className="tp-accent-btn px-6 h-8 rounded-[var(--tp-radius-control)] shadow-sm text-[13px] font-semibold whitespace-nowrap flex items-center gap-2 mx-auto"
           >
             <Plus className="w-5 h-5" />
             {t("mindmap.createNewMindmap")}
@@ -1330,7 +1330,7 @@ export function MindmapView() {
                 onClick={() => setEditingNodeId(null)}
                 aria-label={t("mindmap.cancel")}
                 title={t("mindmap.cancel")}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] transition-colors"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
               >
                 <X className="h-[18px] w-[18px]" strokeWidth={2.15} />
               </button>

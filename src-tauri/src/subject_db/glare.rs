@@ -1,7 +1,7 @@
 //! Pure-Rust, deterministic linear-light glare detection and conservative
 //! physical de-veiling before PP-OCRv6.
 //!
-//! Mirrors the verified Textbook Scanner algorithm using zero external crates:
+//! Mirrors the verified FolioScan algorithm using zero external crates:
 //! exact no-op on clean digital PDFs, flatbed scans, shaded gray boxes, and
 //! shadowed pages. Pixels outside the soft mask keep their exact input bytes.
 

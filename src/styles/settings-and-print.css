@@ -32,12 +32,17 @@
   color: var(--tp-t-3);
   border-radius: var(--tp-radius-control);
   cursor: pointer;
-  transition: background-color var(--tp-t-med), color var(--tp-t-med), transform var(--tp-t-press);
+  will-change: transform;
+  transition: background-color 100ms ease-out, color 100ms ease-out, transform 90ms ease-out;
 }
 
 .tp-settings-close:hover {
   background: var(--tp-bg-4);
   color: var(--tp-t-1);
+}
+.tp-settings-close:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
 }
 
 .tp-settings-tabs {
@@ -82,6 +87,7 @@
   flex: 1;
   padding: 24px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   min-width: 0;
 }
 
@@ -125,22 +131,29 @@
 }
 
 .tp-input {
-  height: var(--tp-control-md);
+  height: var(--tp-control-lg);
   padding: 0 12px;
   background: var(--tp-bg-3);
-  border: 1px solid var(--tp-b-2);
+  border: 1px solid #636363;
   border-radius: var(--tp-radius-control);
   color: var(--tp-t-1);
   font-family: inherit;
   font-size: 13px;
+  line-height: normal;
   outline: none;
-  transition: border-color var(--tp-t-med);
+  transition: border-color var(--tp-t-med), background-color var(--tp-t-med), box-shadow var(--tp-t-med);
   width: 100%;
+}
+
+.tp-input:hover {
+  background: var(--tp-bg-4);
+  border-color: #7a7a7a;
 }
 
 .tp-input:focus,
 .tp-input:focus-visible {
   border-color: var(--tp-accent);
+  box-shadow: 0 0 0 2px rgba(56, 174, 230, 0.18);
   outline: none;
 }
 
@@ -170,24 +183,35 @@ select.tp-input {
 }
 
 .tp-toggle {
-  width: 44px;
+  width: 42px;
   height: 24px;
-  background: var(--tp-bg-5);
-  border-radius: 100px;
+  background: #242429;
+  border-radius: 999px;
   position: relative;
   cursor: pointer;
-  transition: background-color var(--tp-t-med), border-color var(--tp-t-med);
+  transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1), border-color 200ms cubic-bezier(0.2, 0, 0, 1);
   flex-shrink: 0;
-  border: none;
+  border: 1px solid #52525b;
   padding: 0;
 }
 
 .tp-toggle.active {
   background: var(--tp-accent);
+  border-color: var(--tp-accent);
 }
 
 .tp-toggle:hover:not(:disabled) {
-  filter: brightness(1.15);
+  border-color: #71717a;
+}
+
+.tp-toggle.active:hover:not(:disabled) {
+  background: var(--tp-accent-hover, #56beee);
+  border-color: var(--tp-accent-hover, #56beee);
+}
+
+.tp-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--tp-bg-1, #141414), 0 0 0 3px var(--tp-accent);
 }
 
 .tp-toggle::after {
@@ -195,16 +219,17 @@ select.tp-input {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 20px;
-  height: 20px;
-  background: white;
+  width: 18px;
+  height: 18px;
+  background: #f5f5f5;
   border-radius: 50%;
-  transition: transform var(--tp-t-med);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  will-change: transform;
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.38);
 }
 
 .tp-toggle.active::after {
-  left: 22px;
+  transform: translateX(18px);
 }
 
 .tp-color-group {
@@ -259,7 +284,8 @@ button.tp-color-option:active {
   color: var(--tp-t-2);
   border-radius: var(--tp-radius-control);
   cursor: pointer;
-  transition: background-color var(--tp-t-med), color var(--tp-t-med), border-color var(--tp-t-med), transform var(--tp-t-press);
+  will-change: transform;
+  transition: background-color 100ms ease-out, color 100ms ease-out, border-color 100ms ease-out, transform 90ms ease-out;
 }
 
 .tp-num-btn:hover {
@@ -295,22 +321,23 @@ button.tp-color-option:active {
 
 .tp-btn {
   height: var(--tp-control-md);
-  padding: 0 14px;
+  padding: 0 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   background: var(--tp-bg-3);
   border: 1px solid var(--tp-b-2);
   color: var(--tp-t-1);
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
-  line-height: 1.2;
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   border-radius: var(--tp-radius-control);
-  transition: background-color var(--tp-t-med), color var(--tp-t-med), border-color var(--tp-t-med), filter var(--tp-t-fast), transform var(--tp-t-press);
+  will-change: transform;
+  transition: background-color 100ms ease-out, color 100ms ease-out, border-color 100ms ease-out, transform 90ms ease-out;
 }
 
 .tp-btn:hover {
@@ -349,7 +376,8 @@ button.tp-color-option:active {
   background: transparent;
   border: none;
   cursor: pointer;
-  transition: background-color var(--tp-t-med), color var(--tp-t-med), transform var(--tp-t-press);
+  will-change: transform;
+  transition: background-color 100ms ease-out, color 100ms ease-out, transform 90ms ease-out;
   font-family: inherit;
 }
 .tp-context-menu--legacy button.tp-cm-mini-btn {

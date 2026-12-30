@@ -43,7 +43,7 @@ body {
   --tp-text-primary: #f5f5f5;
   --tp-text-muted: #a6a6a6;
   --tp-text-soft: #949494;
-  --tp-scrollbar-size: 6px;
+  --tp-scrollbar-size: 10px;
   --tp-scrollbar-track: #141414;
   --tp-scrollbar-thumb: #353535;
   --tp-scrollbar-thumb-hover: #474747;
@@ -65,12 +65,12 @@ body {
 
   /* Text scale (Suite Parity — crisp #f5 / #d4 / #a6 / #94 matching Lore & TB) */
   --tp-t-1:       #f5f5f5;  /* primary */
-  --tp-t-2:       #d4d4d4;  /* secondary */
-  --tp-t-3:       #a6a6a6;  /* tertiary */
+  --tp-t-2:       #d9d9d9;  /* secondary (suite higher-readability muted) */
+  --tp-t-3:       #b3b3b3;  /* tertiary */
   --tp-t-4:       #949494;  /* quaternary (labels, captions, placeholders) */
 
-  /* Accent (auto-derived so custom accents update hover & soft tints cleanly) */
-  --tp-accent-hover:  color-mix(in srgb, var(--tp-accent) 85%, white);
+  /* Accent (exact #56beee hover parity for default cyan; App.tsx derives hover for custom accents) */
+  --tp-accent-hover:  #56beee;
   --tp-accent-soft:   color-mix(in srgb, var(--tp-accent) 15%, transparent);
   --tp-accent-softer: color-mix(in srgb, var(--tp-accent) 8%, transparent);
 
@@ -80,11 +80,11 @@ body {
   --tp-icon-folder:   #fbbf24;
   --tp-icon-material: #fcd34d;
 
-  /* Semantic status colors */
-  --tp-green: #22c55e;
+  /* Semantic status colors (Vivid Charcoal Studio — exact suite parity) */
+  --tp-green: #34d399;
   --tp-red:   #f87171;
-  --tp-amber: #f59e0b;
-  --tp-purple:#8b5cf6;
+  --tp-amber: #fbbf24;
+  --tp-purple:#a78bfa;
 
   /* Paper (lesson surface) */
   --tp-paper-bg:        #fdfcf9;
@@ -103,13 +103,13 @@ body {
   --tp-r-2xl: 16px;
   --tp-r-pill: 100px;
 
-  /* Motion — Calm Studio curve + Silk Press unified across suite */
+  /* Motion — Ultra-Soft Calm Studio unified across suite */
   --tp-ease:      cubic-bezier(0.22, 1, 0.36, 1);
   --tp-ease-out:  cubic-bezier(0.22, 1, 0.36, 1);
   --tp-ease-in:   cubic-bezier(0.32, 0, 0.67, 0);
-  --tp-t-press:   110ms var(--tp-ease);
+  --tp-t-press:   140ms var(--tp-ease);
   --tp-t-fast:    140ms var(--tp-ease);
-  --tp-t-med:     200ms var(--tp-ease);
+  --tp-t-med:     220ms var(--tp-ease);
   --tp-t-overlay: 180ms var(--tp-ease);
   --tp-t-panel:   240ms var(--tp-ease);
   --tp-t-slow:    240ms var(--tp-ease);
@@ -169,10 +169,12 @@ body {
   color-scheme: dark;
 }
 
-/* Thin, dark, minimal scrollbars throughout the app. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--tp-scrollbar-thumb) var(--tp-scrollbar-track);
+/* Thin, dark, minimal scrollbars throughout the app (guard Firefox fallback so Chromium/WebView2 uses ::-webkit-scrollbar). */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--tp-scrollbar-thumb) transparent;
+  }
 }
 
 *::-webkit-scrollbar {
@@ -182,13 +184,14 @@ body {
 }
 
 *::-webkit-scrollbar-track {
-  background-color: var(--tp-scrollbar-track);
+  background-color: transparent;
 }
 
 *::-webkit-scrollbar-thumb {
   background-color: var(--tp-scrollbar-thumb);
   border-radius: 9999px;
-  border: 1px solid var(--tp-scrollbar-track);
+  border: 1px solid transparent;
+  background-clip: content-box;
 }
 
 *::-webkit-scrollbar-thumb:hover {
@@ -213,7 +216,11 @@ button,
 /* Clean border-only focus ring for keyboard users (no floating double box).
    Borderless controls (links, checkboxes, radios, ranges, summary) keep a
    compact outline for accessibility. */
-button:not(.tp-meta-input):focus-visible,
+button:not(.tp-meta-input):focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 1px var(--tp-bg-app), 0 0 0 3px var(--tp-accent);
+}
+
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.tp-meta-input):focus-visible,
 select:not(.tp-meta-input):focus-visible,
 textarea:focus-visible {
@@ -225,13 +232,13 @@ textarea:focus-visible {
 summary:focus-visible,
 a:focus-visible,
 input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]):focus-visible {
-  outline: 2px solid var(--tp-accent) !important;
-  outline-offset: 2px;
+  outline: none !important;
+  box-shadow: 0 0 0 1px var(--tp-bg-app), 0 0 0 3px var(--tp-accent);
 }
 
 .tp-btn-primary:focus-visible {
   border-color: transparent;
-  box-shadow: 0 0 0 2px var(--tp-bg-app), 0 0 0 4px var(--tp-accent);
+  box-shadow: 0 0 0 1px var(--tp-bg-app), 0 0 0 3px var(--tp-accent);
 }
 
 /* ProseMirror owns its caret; a ring around the whole page would look wrong. */
@@ -239,22 +246,20 @@ input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [typ
   outline: none !important;
 }
 
-/* Respect the OS "reduce motion" preference. */
+/* Narrow OS reduce-motion: suppress looping/decorative motion & smooth-scroll,
+   but preserve small functional state feedback (pill toggles, dropdown fades, button presses). */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+  html, body, #root {
     scroll-behavior: auto !important;
   }
 }
 
 /* Force-override for Tauri WKWebView which sometimes ignores the * rule */
-html, body, #root {
-  scrollbar-width: thin;
-  scrollbar-color: var(--tp-scrollbar-thumb) var(--tp-scrollbar-track);
+@supports not selector(::-webkit-scrollbar) {
+  html, body, #root {
+    scrollbar-width: thin;
+    scrollbar-color: var(--tp-scrollbar-thumb) transparent;
+  }
 }
 
 html::-webkit-scrollbar,
@@ -268,7 +273,7 @@ body::-webkit-scrollbar,
 html::-webkit-scrollbar-track,
 body::-webkit-scrollbar-track,
 #root::-webkit-scrollbar-track {
-  background-color: var(--tp-scrollbar-track);
+  background-color: transparent;
 }
 
 html::-webkit-scrollbar-thumb,
@@ -276,7 +281,8 @@ body::-webkit-scrollbar-thumb,
 #root::-webkit-scrollbar-thumb {
   background-color: var(--tp-scrollbar-thumb);
   border-radius: 9999px;
-  border: 1px solid var(--tp-scrollbar-track);
+  border: 1px solid transparent;
+  background-clip: content-box;
 }
 
 html[data-tp-theme="light"] {

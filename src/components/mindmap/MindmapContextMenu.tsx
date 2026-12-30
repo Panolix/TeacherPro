@@ -119,7 +119,7 @@ export function MindmapContextMenu({
       {contextMenu.target.kind !== "edge" && (
         <button
           onClick={onAdd}
-          className="w-full text-left px-3 py-2 text-[14px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
+          className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
         >
           {contextMenu.target.kind === "pane"
             ? t("mindmap.contextMenu.addNodeHere")
@@ -131,13 +131,13 @@ export function MindmapContextMenu({
         <>
           <button
             onClick={onCopy}
-            className="w-full text-left px-3 py-2 text-[14px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+            className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
           >
             <CopyIcon className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.copy")}
           </button>
           <button
             onClick={onCut}
-            className="w-full text-left px-3 py-2 text-[14px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+            className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
           >
             <Scissors className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.cut")}
           </button>
@@ -147,7 +147,7 @@ export function MindmapContextMenu({
       {contextMenu.target.kind !== "edge" && hasClipboard && (
         <button
           onClick={onPaste}
-          className="w-full text-left px-3 py-2 text-[14px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+          className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
         >
           <ClipboardPaste className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.paste")}
         </button>
@@ -156,7 +156,7 @@ export function MindmapContextMenu({
       {contextMenu.target.kind === "pane" && (
         <button
           onClick={onSelectAll}
-          className="w-full text-left px-3 py-2 text-[14px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
+          className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
         >
           {t("mindmap.contextMenu.selectAll")}
         </button>
@@ -168,19 +168,19 @@ export function MindmapContextMenu({
             <>
               <button
                 onClick={onPreviewMaterial}
-                className="w-full text-left px-3 py-2 text-[14px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
+                className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
               >
                 {t("mindmap.contextMenu.previewMaterial")}
               </button>
               <button
                 onClick={onOpenMaterial}
-                className="w-full text-left px-3 py-2 text-[14px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+                className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
               >
                 <ExternalLink className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.open")}
               </button>
               <button
                 onClick={onRevealMaterial}
-                className="w-full text-left px-3 py-2 text-[14px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+                className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
               >
                 <FolderOpen className="w-3.5 h-3.5" />{" "}
                 {t("mindmap.contextMenu.revealInFileManager")}
@@ -190,7 +190,7 @@ export function MindmapContextMenu({
             <>
               <button
                 onClick={onRename}
-                className="w-full text-left px-3 py-2 text-[14px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
+                className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
               >
                 {t("mindmap.contextMenu.renameNode")}
               </button>
@@ -291,7 +291,7 @@ export function MindmapContextMenu({
 
           <button
             onClick={onDeleteNode}
-            className="w-full text-left px-3 py-2 text-[14px] text-red-300 hover:bg-[var(--tp-bg-4)] rounded"
+            className="w-full text-left px-3 py-2 text-[13px] text-red-300 hover:bg-[var(--tp-bg-4)] rounded"
           >
             {t("mindmap.contextMenu.deleteNode")}
           </button>
@@ -456,7 +456,7 @@ export function MindmapContextMenu({
           <button
             type="button"
             onClick={onDeleteEdge}
-            className="w-full text-left px-3 py-2 text-[14px] text-red-300 hover:bg-[var(--tp-bg-4)] rounded"
+            className="w-full text-left px-3 py-2 text-[13px] text-red-300 hover:bg-[var(--tp-bg-4)] rounded"
           >
             {t("mindmap.contextMenu.deleteEdge")}
           </button>

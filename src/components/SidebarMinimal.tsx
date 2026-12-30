@@ -482,10 +482,24 @@ export function SidebarMinimal() {
             data-folder-path={node.relativePath}
             data-vault-row
             data-active={isSelected}
-            className={`tp-tree-row w-full flex items-center gap-1.5 px-2 py-1.5 text-left cursor-pointer select-none ${
+            role="button"
+            tabIndex={0}
+            className={`tp-tree-row w-full flex items-center gap-1.5 px-2 py-[7px] text-left cursor-pointer select-none ${
               vaultItemDragActive ? "opacity-60" : ""
             } ${isDropTarget ? "tp-drop-target" : ""}`}
             style={{ paddingLeft: `${8 + depth * 12}px` }}
+            onClick={() => {
+              setFileSelectionActive(false);
+              setSelectedFolder(isSelected ? null : node.relativePath);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setFileSelectionActive(false);
+                setSelectedFolder(isSelected ? null : node.relativePath);
+              }
+            }}
+            onContextMenu={(e) => ctxMenu.open(e, buildFolderMenu(node))}
             onDragEnter={(e) => {
               e.preventDefault();
               setDragOverFolder(key);
@@ -511,28 +525,21 @@ export function SidebarMinimal() {
                 e.stopPropagation();
                 toggleFolder(key);
               }}
-              className="shrink-0 p-0.5 -m-0.5 rounded hover:bg-black/20 transition-colors"
+              className="shrink-0 p-0.5 -m-0.5 rounded hover:bg-black/20"
               title={isExpanded ? t('sidebar.tooltips.collapse') : t('sidebar.tooltips.expand')}
             >
               <ChevronRight
                 className={`w-3.5 h-3.5 transition-transform ${isExpanded ? "rotate-90" : ""}`}
               />
             </button>
-            <div
-              className="flex-1 flex items-center gap-1.5 cursor-pointer"
-              onClick={() => {
-                setFileSelectionActive(false);
-                setSelectedFolder(isSelected ? null : node.relativePath);
-              }}
-              onContextMenu={(e) => ctxMenu.open(e, buildFolderMenu(node))}
-            >
+            <div className="flex-1 flex items-center gap-1.5 min-w-0">
               <FolderIcon expanded={isExpanded} />
               <span className="truncate font-medium">{node.name}</span>
               <span className="ml-auto tp-tree-meta">{node.children.length}</span>
             </div>
           </div>
           {isExpanded && node.children.length > 0 && (
-            <ul className="space-y-0.5">
+            <ul>
               {node.children.map((child) => renderUnifiedNode(child, depth + 1))}
             </ul>
           )}
@@ -568,7 +575,27 @@ export function SidebarMinimal() {
         <div
           data-vault-row
           data-active={isActive}
-          className={`tp-tree-row w-full flex items-center gap-1.5 px-2 py-1.5 select-none ${
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            const slash = node.relativePath.lastIndexOf("/");
+            setSelectedFolder(slash >= 0 ? node.relativePath.slice(0, slash) : null);
+            setFileSelectionActive(true);
+            if (node.fileType === "lesson") openLesson(node.relativePath);
+            else openMindmap(node.relativePath);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              const slash = node.relativePath.lastIndexOf("/");
+              setSelectedFolder(slash >= 0 ? node.relativePath.slice(0, slash) : null);
+              setFileSelectionActive(true);
+              if (node.fileType === "lesson") openLesson(node.relativePath);
+              else openMindmap(node.relativePath);
+            }
+          }}
+          onContextMenu={(e) => ctxMenu.open(e, buildFileMenu(root, node.relativePath))}
+          className={`tp-tree-row w-full flex items-center gap-1.5 px-2 py-[7px] cursor-pointer select-none ${
             vaultItemDragActive ? "opacity-60" : ""
           }`}
           style={{ paddingLeft: `${8 + depth * 12}px`, WebkitUserSelect: "none" }}
@@ -576,35 +603,14 @@ export function SidebarMinimal() {
           {/* Drag handle � onMouseDown starts mouse-based drag (reliable in WKWebView) */}
           <div
             onMouseDown={(e) => startSidebarMouseDrag(e, root, node.relativePath, fileLabel)}
-            className="shrink-0 flex items-center justify-center w-4 h-4 cursor-grab active:cursor-grabbing text-gray-600 hover:text-gray-400 transition-colors select-none"
+            onClick={(e) => e.stopPropagation()}
+            className="tp-grab shrink-0 flex items-center justify-center w-5 h-5 -ml-1 rounded text-[var(--tp-t-4)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] select-none"
             title={t('sidebar.tooltips.dragToFolder')}
           >
-            <GripVertical className="w-3 h-3" />
+            <GripVertical className="w-3.5 h-3.5" />
           </div>
-          {/* Clickable area */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              const slash = node.relativePath.lastIndexOf("/");
-              setSelectedFolder(slash >= 0 ? node.relativePath.slice(0, slash) : null);
-              setFileSelectionActive(true);
-              if (node.fileType === "lesson") openLesson(node.relativePath);
-              else openMindmap(node.relativePath);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                const slash = node.relativePath.lastIndexOf("/");
-                setSelectedFolder(slash >= 0 ? node.relativePath.slice(0, slash) : null);
-                setFileSelectionActive(true);
-                if (node.fileType === "lesson") openLesson(node.relativePath);
-                else openMindmap(node.relativePath);
-              }
-            }}
-            onContextMenu={(e) => ctxMenu.open(e, buildFileMenu(root, node.relativePath))}
-            className="flex-1 flex items-center gap-1.5 min-w-0 cursor-pointer"
-          >
+          {/* Label area */}
+          <div className="flex-1 flex items-center gap-1.5 min-w-0">
             {node.fileType === "lesson" ? <LessonIcon /> : <MindmapIcon />}
             <span
               className="truncate"
@@ -871,7 +877,7 @@ export function SidebarMinimal() {
             <span className="ml-auto tp-tree-meta">{entry.children.length}</span>
           </div>
           {isExpanded && entry.children.length > 0 && (
-            <ul className="space-y-0.5">
+            <ul>
               {entry.children.map((child) => renderMaterialNode(child, depth + 1))}
             </ul>
           )}
@@ -1053,7 +1059,7 @@ export function SidebarMinimal() {
                   setFileSelectionActive(false);
                 }}
               >
-                <ul className="space-y-0.5 px-2">
+                <ul className="px-2">
                   {renderVaultTree()}
                 </ul>
               </div>
@@ -1077,7 +1083,7 @@ export function SidebarMinimal() {
                       onClick={handleImportMaterialFiles}
                       disabled={materialsImportBusy}
                       title={t('sidebar.tooltips.importFiles')}
-                      className="h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] transition-colors disabled:opacity-50"
+                      className="h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] disabled:opacity-50"
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -1085,7 +1091,7 @@ export function SidebarMinimal() {
                       onClick={handleImportMaterialFolder}
                       disabled={materialsImportBusy}
                       title={t('sidebar.tooltips.importFolder')}
-                      className="h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] transition-colors disabled:opacity-50"
+                      className="h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] disabled:opacity-50"
                     >
                       <FolderPlus className="w-3.5 h-3.5" />
                     </button>
@@ -1097,7 +1103,7 @@ export function SidebarMinimal() {
                       {t("sidebar.materialsEmpty")}
                     </div>
                   ) : (
-                    <ul className="space-y-0.5 px-2">
+                    <ul className="px-2">
                       {materials.map((m) => renderMaterialNode(m, 0))}
                     </ul>
                   )}
@@ -1169,7 +1175,7 @@ export function SidebarMinimal() {
           <div className="px-4 pt-5">
             <button
               onClick={useAppStore.getState().openVault}
-              className="w-full flex items-center justify-center gap-2 h-[28px] rounded-[var(--tp-radius-control)] text-[13px] font-medium text-white transition-colors"
+              className="w-full flex items-center justify-center gap-2 h-[28px] rounded-[var(--tp-radius-control)] text-[13px] font-medium text-white"
               style={{ background: "var(--tp-accent)" }}
             >
               <FolderOpen className="w-4 h-4" />

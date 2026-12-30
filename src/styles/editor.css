@@ -25,7 +25,8 @@
 
 .tp-rail-color-btn {
   cursor: pointer;
-  transition: background-color var(--tp-t-med), color var(--tp-t-med), border-color var(--tp-t-med), transform var(--tp-t-press), filter var(--tp-t-fast);
+  will-change: transform;
+  transition: background-color 100ms ease-out, color 100ms ease-out, border-color 100ms ease-out, transform 90ms ease-out;
 }
 .tp-rail-color-btn:hover {
   background: var(--tp-bg-4);
@@ -564,6 +565,16 @@ html[data-tp-lesson-paper="light"] .ProseMirror blockquote,
 
 .tp-mindmap .react-flow__node {
   font-size: 13px;
+}
+.tp-mindmap .react-flow__node.draggable,
+.tp-mindmap .react-flow__pane.draggable {
+  cursor: grab;
+}
+.tp-mindmap .react-flow__node.draggable:active,
+.tp-mindmap .react-flow__node.dragging,
+.tp-mindmap .react-flow__pane.draggable:active,
+.tp-mindmap .react-flow__pane.dragging {
+  cursor: grabbing;
 }
 
 .ProseMirror td > p,

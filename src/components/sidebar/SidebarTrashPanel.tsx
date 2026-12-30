@@ -42,7 +42,7 @@ export function SidebarTrashPanel({
               }
             }}
             title={t("sidebar.trash.emptyAll")}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20 transition-colors"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20"
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -63,7 +63,7 @@ export function SidebarTrashPanel({
                   role="button"
                   tabIndex={0}
                   onClick={() => onToggleTrashSection(sectionKey)}
-                  className="w-full flex items-center gap-1.5 px-2 py-1.5 text-[13px] rounded-md text-[var(--tp-t-4)] hover:text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] cursor-pointer transition-colors uppercase tracking-wider"
+                  className="w-full flex items-center gap-1.5 px-2 py-1.5 text-[13px] rounded-md text-[var(--tp-t-4)] hover:text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] cursor-pointer uppercase tracking-wider"
                 >
                   <ChevronRight
                     className={`w-3.5 h-3.5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}

@@ -63,6 +63,7 @@ export function useSidebarMouseDrag({
     e.preventDefault();
     dragCleanupRef.current?.();
     dragCleanupRef.current = null;
+    document.body.classList.add("tp-is-grabbing");
     const startX = e.clientX;
     const startY = e.clientY;
     let dragging = false;
@@ -191,15 +192,15 @@ export function useSidebarMouseDrag({
           top: "0",
           pointerEvents: "none",
           zIndex: "9999",
-          background: "var(--tp-bg-3, #2a2a2a)",
-          border: "2px solid var(--tp-accent, #38aee6)",
+          background: "var(--tp-bg-3, #262626)",
+          border: "1px solid var(--tp-b-2, #353535)",
           borderRadius: "6px",
           padding: "4px 10px",
-          fontSize: "12px",
-          fontWeight: "600",
-          color: "var(--tp-t-1, #fff)",
+          fontSize: "13px",
+          fontWeight: "500",
+          color: "var(--tp-t-1, #f5f5f5)",
           whiteSpace: "nowrap",
-          boxShadow: "0 6px 20px rgba(0,0,0,0.6)",
+          boxShadow: "0 8px 24px rgba(0,0,0,0.52)",
           opacity: "0.95",
           userSelect: "none",
           willChange: "transform",
@@ -215,6 +216,7 @@ export function useSidebarMouseDrag({
     };
 
     function removeDragListeners() {
+      document.body.classList.remove("tp-is-grabbing");
       document.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseup", onMouseUp);
       document.removeEventListener("scroll", scheduleMeasure, true);

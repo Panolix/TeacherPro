@@ -18,9 +18,9 @@ interface Props {
 }
 
 const ACTIVE_FILTER_CLASSES: Record<MethodBankType, string> = {
-  phase: "border-cyan-400/50 bg-cyan-500/15 text-cyan-300",
-  method: "border-amber-400/50 bg-amber-500/15 text-amber-300",
-  socialForm: "border-emerald-400/50 bg-emerald-500/15 text-emerald-300",
+  phase: "border-transparent bg-cyan-500/16 text-cyan-300",
+  method: "border-transparent bg-amber-500/16 text-amber-300",
+  socialForm: "border-transparent bg-emerald-500/16 text-emerald-300",
 };
 
 /** Slide-in Method Bank browser with congruent filters and in-card title-only insertion. */
@@ -75,7 +75,7 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
           <span className="flex-1 truncate text-[14px] font-semibold text-[var(--tp-t-1)]">
             {t("editor.panels.methodBank")}
           </span>
-          <span className="inline-flex h-[24px] min-w-[38px] shrink-0 items-center justify-center rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] px-[7px] text-[13px] font-medium text-[var(--tp-t-3)] tabular-nums">
+          <span className="inline-flex h-[24px] min-w-[38px] shrink-0 items-center justify-center rounded-[6px] bg-[var(--tp-bg-3)] px-[9px] text-[13px] font-medium leading-none text-[var(--tp-t-2)] tabular-nums">
             {filtered.length}
           </span>
           <button
@@ -91,7 +91,7 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
 
         {/* Search + Congruent r=6px semantic filter buttons (no colored dots) */}
         <div className="shrink-0 space-y-2 border-b border-[var(--tp-b-1)] bg-[var(--tp-bg-1)] px-3 py-2.5">
-          <div className="flex h-[28px] items-center gap-2 rounded-[var(--tp-radius-control)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] px-2.5 focus-within:border-[var(--tp-accent)]">
+          <div className="flex h-[32px] items-center gap-2 rounded-[6px] border border-[#636363] bg-[#262626] px-2.5 cursor-text hover:border-[#7a7a7a] focus-within:border-[var(--tp-accent)] transition-[border-color] duration-120">
             <Search className="h-3.5 w-3.5 shrink-0 text-[var(--tp-t-3)]" />
             <input
               type="text"
@@ -107,10 +107,10 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
             <button
               type="button"
               onClick={() => setTypeFilter(null)}
-              className={`flex-auto h-[28px] rounded-[var(--tp-radius-control)] border px-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
+              className={`flex-auto h-[28px] rounded-[6px] border border-transparent px-2 text-[13px] font-medium whitespace-nowrap ${
                 typeFilter === null
-                  ? "border-[var(--tp-accent)]/50 bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
-                  : "border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                  ? "bg-[rgba(56,174,230,0.16)] text-[var(--tp-accent)]"
+                  : "bg-[#1e1e21] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
               }`}
             >
               {t("editor.methodBank.all")}
@@ -120,10 +120,10 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
                 key={key}
                 type="button"
                 onClick={() => setTypeFilter((previous) => (previous === key ? null : key))}
-                className={`flex-auto h-[28px] rounded-[var(--tp-radius-control)] border px-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                className={`flex-auto h-[28px] rounded-[6px] border border-transparent px-2 text-[13px] font-medium whitespace-nowrap ${
                   typeFilter === key
                     ? ACTIVE_FILTER_CLASSES[key]
-                    : "border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                    : "bg-[#1e1e21] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
                 }`}
               >
                 {getTypeLabel(key)}
@@ -171,7 +171,7 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
                       }
                     }}
                     title={entry.title}
-                    className={`w-full cursor-pointer rounded-[var(--tp-radius-card)] border p-2.5 text-left transition-colors ${
+                    className={`w-full cursor-pointer rounded-[var(--tp-radius-card)] border p-2.5 text-left ${
                       isExpanded
                         ? "border-[var(--tp-accent)]/50 bg-[var(--tp-bg-1)]"
                         : "border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] hover:border-[var(--tp-b-3)] hover:bg-[var(--tp-bg-2)]"
@@ -185,7 +185,7 @@ export function MethodBankPanel({ open, onClose, loading, error, items, onInsert
                         <span className={`text-[13px] font-medium whitespace-nowrap ${METHOD_TYPE_ACCENT[entry.type]}`}>
                           {getTypeLabel(entry.type)}
                         </span>
-                        <span className="inline-flex h-[24px] items-center rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] px-1.5 font-mono text-[13px] text-[var(--tp-t-3)] tabular-nums">
+                        <span className="inline-flex h-[24px] items-center rounded-[6px] bg-[var(--tp-bg-3)] px-[9px] text-[13px] font-medium leading-none text-[var(--tp-t-2)] tabular-nums">
                           {entry.duration}
                         </span>
                       </div>

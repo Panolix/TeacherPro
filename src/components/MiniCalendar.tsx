@@ -110,7 +110,7 @@ export function MiniCalendar() {
                 onClick={() => setSelectedDate(day)}
                 aria-label={format(day, "PPPP", { locale: dateLocale })}
                 aria-current={isCurrentDay ? "date" : undefined}
-                className={`box-border inline-flex aspect-square items-center justify-center rounded-[var(--tp-radius-control)] border tabular-nums transition-colors ${
+                className={`box-border inline-flex aspect-square items-center justify-center rounded-[var(--tp-radius-control)] border tabular-nums ${
                   isSelected
                     ? ""
                     : "hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"

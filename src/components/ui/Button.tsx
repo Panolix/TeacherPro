@@ -5,8 +5,8 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "sm" | "md";
 
 const SIZE_CLASS: Record<ButtonSize, string> = {
-  sm: "h-[var(--tp-control-md)] px-2.5 text-[13px]",
-  md: "h-[var(--tp-control-lg)] px-3.5 text-[13px]",
+  sm: "h-[var(--tp-control-md)] px-3 text-[13px]",
+  md: "h-[var(--tp-control-md)] px-3 text-[13px]",
 };
 
 const VARIANT_CLASS: Record<ButtonVariant, string> = {

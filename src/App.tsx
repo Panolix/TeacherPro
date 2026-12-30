@@ -115,7 +115,14 @@ function App() {
 
   useEffect(() => {
     const accent = resolveAccentColor(accentColor);
-    document.documentElement.style.setProperty("--tp-accent", accent);
+    const root = document.documentElement.style;
+    root.setProperty("--tp-accent", accent);
+    root.setProperty(
+      "--tp-accent-hover",
+      accent.toLowerCase() === "#38aee6"
+        ? "#56beee"
+        : `color-mix(in srgb, ${accent} 85%, white)`,
+    );
   }, [accentColor]);
 
   useEffect(() => {

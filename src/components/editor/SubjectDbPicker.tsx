@@ -93,7 +93,7 @@ function Row({
         onClick={onExpand}
         disabled={!expandable}
         tabIndex={expandable ? 0 : -1}
-        className={`h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] transition-colors ${
+        className={`h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] ${
           expandable
             ? "text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
             : "pointer-events-none opacity-0"
@@ -105,7 +105,7 @@ function Row({
         type="button"
         onClick={onSelect}
         title={title ?? name}
-        className={`flex items-center gap-1.5 flex-1 min-w-0 text-left pl-0.5 pr-2 py-1.5 rounded-[var(--tp-radius-control)] transition-colors ${
+        className={`flex items-center gap-1.5 flex-1 min-w-0 text-left pl-0.5 pr-2 py-1.5 rounded-[var(--tp-radius-control)] ${
           active
             ? "text-[var(--tp-accent)]"
             : "text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
@@ -440,7 +440,7 @@ export function SubjectDbPicker({
                   key={kind ?? "all"}
                   type="button"
                   onClick={() => selectLore({ ...loreValue, kind }, true)}
-                  className={`flex-auto h-[28px] rounded-[var(--tp-radius-control)] border px-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                  className={`flex-auto h-[28px] rounded-[var(--tp-radius-control)] border px-2 text-[13px] font-medium whitespace-nowrap ${
                     active
                       ? "border-[var(--tp-accent)]/50 bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
                       : "border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
@@ -516,7 +516,7 @@ export function SubjectDbPicker({
           setTabOverride("off");
           if (variant === "dropdown") close();
         }}
-        className={`flex-auto h-[28px] inline-flex items-center justify-center rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+        className={`flex-auto h-[28px] inline-flex items-center justify-center rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap ${
           activeTab === "off"
             ? "bg-[var(--tp-bg-4)] text-[var(--tp-accent)] shadow-[0_1px_2px_rgba(0,0,0,0.42)]"
             : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)]"
@@ -527,7 +527,7 @@ export function SubjectDbPicker({
       <button
         type="button"
         onClick={() => setTabOverride("local")}
-        className={`flex-auto h-[28px] inline-flex items-center justify-center rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+        className={`flex-auto h-[28px] inline-flex items-center justify-center rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap ${
           activeTab === "local"
             ? "bg-[var(--tp-bg-4)] text-[var(--tp-accent)] shadow-[0_1px_2px_rgba(0,0,0,0.42)]"
             : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)]"
@@ -543,7 +543,7 @@ export function SubjectDbPicker({
             onSourceChange?.("lore");
           }
         }}
-        className={`flex-auto h-[28px] inline-flex items-center justify-center gap-1 rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+        className={`flex-auto h-[28px] inline-flex items-center justify-center gap-1 rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap ${
           activeTab === "lore"
             ? "bg-[var(--tp-bg-4)] text-[var(--tp-accent)] shadow-[0_1px_2px_rgba(0,0,0,0.42)]"
             : "text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)]"
@@ -579,7 +579,7 @@ export function SubjectDbPicker({
         ref={triggerRef}
         type="button"
         onClick={toggleMenu}
-        className="flex items-center gap-1.5 w-full h-[28px] rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] px-2.5 text-[13px] font-medium text-left bg-[var(--tp-bg-2)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] transition-colors"
+        className="flex items-center gap-1.5 w-full h-[28px] rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] px-2.5 text-[13px] font-medium text-left bg-[var(--tp-bg-2)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
       >
         {isLoreTrigger ? (
           <BookOpen className="w-3.5 h-3.5 shrink-0 text-[var(--tp-accent)]" />

@@ -92,7 +92,7 @@ export function SidebarTrashNode({
                   onRestore(fullPath, true);
                 }}
                 title={t("sidebar.contextMenu.restore")}
-                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-emerald-400 hover:bg-emerald-400/10 transition-all"
+                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-emerald-400 hover:bg-emerald-400/10"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -104,7 +104,7 @@ export function SidebarTrashNode({
                   }
                 }}
                 title={t("sidebar.contextMenu.deletePermanently")}
-                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-400/10 transition-all"
+                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-400/10"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -212,7 +212,7 @@ export function SidebarTrashNode({
                 onRestore(fullPath, false);
               }}
               title={t("sidebar.contextMenu.restore")}
-              className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-emerald-400 hover:bg-emerald-400/10 transition-all"
+              className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-emerald-400 hover:bg-emerald-400/10"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -224,7 +224,7 @@ export function SidebarTrashNode({
                 }
               }}
               title={t("sidebar.contextMenu.deletePermanently")}
-              className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-400/10 transition-all"
+              className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-400/10"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>

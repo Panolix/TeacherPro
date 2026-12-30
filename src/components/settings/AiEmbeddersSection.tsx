@@ -64,19 +64,19 @@ export function AiEmbeddersSection({
                       {t(`settings.ai.embedder.${meta.key}Name`)}
                     </span>
                     <span
-                      className="text-[13px] px-1.5 py-0.5 rounded-full"
+                      className="inline-flex h-[24px] items-center rounded-[6px] px-[9px] text-[13px] font-medium leading-none"
                       style={{
                         background:
                           meta.tier === "quality"
-                            ? "rgba(245,158,11,0.16)"
+                            ? "rgba(251,191,36,0.16)"
                             : meta.tier === "balanced"
-                              ? "rgba(59,130,246,0.16)"
-                              : "rgba(16,185,129,0.16)",
+                              ? "rgba(56,174,230,0.16)"
+                              : "rgba(52,211,153,0.16)",
                         color:
                           meta.tier === "quality"
                             ? "#fbbf24"
                             : meta.tier === "balanced"
-                              ? "#60a5fa"
+                              ? "#56beee"
                               : "#34d399",
                       }}
                     >

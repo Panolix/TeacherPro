@@ -40,11 +40,7 @@ export function SidebarSearchPanel({
     <div className="flex-1 overflow-y-auto py-2">
       <div className="px-3 pb-2">
         <div
-          className="flex items-center gap-2 px-3 py-2 rounded-md transition-colors focus-within:border-[var(--tp-accent)]"
-          style={{
-            background: "var(--tp-bg-2)",
-            border: "1px solid var(--tp-b-2)",
-          }}
+          className="flex h-[32px] items-center gap-2 px-3 rounded-[6px] border border-[#636363] bg-[#262626] cursor-text hover:border-[#7a7a7a] focus-within:border-[var(--tp-accent)] transition-[border-color] duration-120"
         >
           <Search className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--tp-t-3)" }} />
           <input

@@ -252,7 +252,7 @@ export function MaterialLinkComponent(props: NodeViewProps) {
           closeContextMenu();
           void handlePreview();
         }}
-        className="inline-flex items-center gap-2 px-2.5 py-1.5 bg-[var(--tp-bg-2)] border border-[var(--tp-b-2)] rounded-lg hover:border-[color:var(--tp-accent)] transition-all shadow-sm cursor-pointer"
+        className="inline-flex items-center gap-2 px-2.5 py-1.5 bg-[var(--tp-bg-2)] border border-[var(--tp-b-2)] rounded-lg hover:border-[color:var(--tp-accent)] shadow-sm cursor-pointer"
         style={{ maxWidth: "min(24rem, 100%)" }}
         title={t("editor.materialLink.tooltip", { name: filePath || fileName })}
       >

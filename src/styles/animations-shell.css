@@ -24,38 +24,38 @@ button, a, input, select, textarea {
   transition-timing-function: var(--tp-ease);
 }
 
-/* Silk Press: calm 200ms hover fade, 110ms gentle press scale + dim (no color flip, no subpixel lift jitter) */
+/* GPU-locked Silk Press: uniform scale(0.98), 100ms color / 90ms ease-out transform across all apps */
 button:not(:disabled) {
+  will-change: transform;
   transition:
-    background-color 200ms var(--tp-ease),
-    color 200ms var(--tp-ease),
-    border-color 200ms var(--tp-ease),
-    box-shadow 200ms var(--tp-ease),
-    filter 140ms var(--tp-ease),
-    transform 180ms var(--tp-ease);
+    background-color 100ms ease-out,
+    color 100ms ease-out,
+    border-color 100ms ease-out,
+    box-shadow 100ms ease-out,
+    transform 90ms ease-out;
 }
 
 button:where(:active):not(:disabled) {
-  transform: scale(var(--tp-press));
-  transition-duration: 110ms;
+  transform: scale(0.98) translateZ(0);
+  transition-duration: 90ms;
 }
 
 .tp-rail-btn,
 .tp-chrome-btn,
 .tp-rail-btn-active {
+  will-change: transform;
   transition:
-    background-color 200ms var(--tp-ease),
-    color 200ms var(--tp-ease),
-    border-color 200ms var(--tp-ease),
-    transform 180ms var(--tp-ease),
-    filter 140ms var(--tp-ease);
+    background-color 100ms ease-out,
+    color 100ms ease-out,
+    border-color 100ms ease-out,
+    transform 90ms ease-out;
 }
 
 [role="tablist"] button {
   transition:
-    background-color 200ms var(--tp-ease),
-    color 200ms var(--tp-ease),
-    border-color 200ms var(--tp-ease);
+    background-color 220ms var(--tp-ease),
+    color 220ms var(--tp-ease),
+    border-color 220ms var(--tp-ease);
 }
 
 /* Calm Studio overlay & panel animations */
@@ -86,7 +86,7 @@ button:where(:active):not(:disabled) {
 }
 
 .tp-context-menu {
-  animation: tp-context-pop 160ms var(--tp-ease) both;
+  /* Instant 0ms open (picked Cross-Suite Dropdown C) */
   transform-origin: top left;
 }
 @keyframes tp-context-pop {
@@ -95,12 +95,13 @@ button:where(:active):not(:disabled) {
 }
 
 .tp-accent-btn {
+  will-change: transform;
   transition:
-    background-color 200ms var(--tp-ease),
-    color 200ms var(--tp-ease),
-    transform 180ms var(--tp-ease),
-    filter 140ms var(--tp-ease),
-    box-shadow 200ms var(--tp-ease);
+    background-color 100ms ease-out,
+    color 100ms ease-out,
+    border-color 100ms ease-out,
+    box-shadow 100ms ease-out,
+    transform 90ms ease-out;
 }
 
 .tp-action-btn {
@@ -120,12 +121,12 @@ button:where(:active):not(:disabled) {
   border: 1px solid var(--tp-b-2);
   color: var(--tp-t-1);
   cursor: pointer;
+  will-change: transform;
   transition:
-    background-color 200ms var(--tp-ease),
-    color 200ms var(--tp-ease),
-    border-color 200ms var(--tp-ease),
-    transform 180ms var(--tp-ease),
-    filter 140ms var(--tp-ease);
+    background-color 100ms ease-out,
+    color 100ms ease-out,
+    border-color 100ms ease-out,
+    transform 90ms ease-out;
 }
 .tp-mini-cal-create:hover {
   background: var(--tp-bg-4);
@@ -137,10 +138,11 @@ button:where(:active):not(:disabled) {
   background: transparent;
   border: none;
   cursor: pointer;
+  will-change: transform;
   transition:
-    background-color 200ms var(--tp-ease),
-    color 200ms var(--tp-ease),
-    transform 180ms var(--tp-ease);
+    background-color 100ms ease-out,
+    color 100ms ease-out,
+    transform 90ms ease-out;
 }
 .tp-mini-cal-nav:hover {
   background: var(--tp-bg-4);
@@ -148,16 +150,19 @@ button:where(:active):not(:disabled) {
 }
 
 .tp-chrome-btn,
-.tp-topact,
+.tp-topact {
+  cursor: pointer;
+  will-change: transform;
+  transition:
+    background-color 100ms ease-out,
+    color 100ms ease-out,
+    border-color 100ms ease-out,
+    transform 90ms ease-out;
+}
+
 .tp-topbar-tab {
   cursor: pointer;
-  transition:
-    background-color 200ms var(--tp-ease),
-    color 200ms var(--tp-ease),
-    border-color 200ms var(--tp-ease),
-    transform 180ms var(--tp-ease),
-    filter 140ms var(--tp-ease),
-    box-shadow 200ms var(--tp-ease);
+  transition: none;
 }
 
 .tp-chrome-btn {
@@ -195,22 +200,32 @@ button:where(:active):not(:disabled) {
 
 .tp-topbar-tab {
   background: transparent;
-  border: 1px solid var(--tp-b-2);
-  color: var(--tp-t-2);
+  border: 1px solid transparent;
+  color: var(--tp-t-3);
 }
 .tp-topbar-tab:hover:not(:disabled) {
   background: var(--tp-bg-4);
-  border-color: var(--tp-b-3);
+  border-color: transparent;
   color: var(--tp-t-1);
 }
 .tp-topbar-tab--active {
-  background: var(--tp-bg-2);
-  border-color: var(--tp-accent);
-  color: var(--tp-t-1);
+  background: var(--tp-bg-3);
+  border-color: transparent;
+  color: var(--tp-accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
 }
 
 .tp-sidebar-item {
-  transition: background-color 200ms var(--tp-ease), color 200ms var(--tp-ease);
+  transition: none;
+}
+
+.tp-grab {
+  cursor: grab;
+}
+.tp-grab:active,
+body.tp-is-grabbing,
+body.tp-is-grabbing * {
+  cursor: grabbing !important;
 }
 
 /* ===== Shared tree row (explorer, search, recents, materials, trash) =====
@@ -222,9 +237,7 @@ button:where(:active):not(:disabled) {
   color: var(--tp-t-2);
   font-size: var(--tp-font-ui);
   border-radius: var(--tp-radius-control);
-  transition:
-    background-color 120ms var(--tp-ease),
-    color 120ms var(--tp-ease);
+  transition: none;
 }
 .tp-tree-row:hover {
   background: var(--tp-bg-3);

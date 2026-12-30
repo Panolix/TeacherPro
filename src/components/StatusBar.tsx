@@ -102,7 +102,6 @@ export function StatusBar() {
       {vaultPath ? (
         <span
           className="inline-flex min-w-0 items-center gap-1.5"
-          title={vaultPath}
         >
           <FolderOpen
             className="h-3.5 w-3.5 shrink-0"

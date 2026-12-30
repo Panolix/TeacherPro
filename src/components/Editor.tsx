@@ -1580,7 +1580,7 @@ export function Editor() {
 
           <div
             ref={editorSurfaceRef}
-            className="px-6 pb-6 flex-1 print:p-0 lesson-export-editor overflow-x-auto relative transition-colors"
+            className="px-6 pb-6 flex-1 print:p-0 lesson-export-editor overflow-x-auto relative"
             onDragOver={handleEditorDragOver}
             onDrop={handleEditorDrop}
             onContextMenu={handleEditorContextMenu}

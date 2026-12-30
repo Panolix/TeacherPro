@@ -214,7 +214,7 @@ export function LessonMetadataBar({
                   }}
                   aria-expanded={plannedCalendarOpen}
                   aria-label={t("editor.pdf.pickPlannedDate")}
-                  className="h-7 w-7 inline-flex items-center justify-center rounded cursor-pointer transition-colors print:hidden"
+                  className="h-7 w-7 inline-flex items-center justify-center rounded cursor-pointer print:hidden"
                   style={{ color: "var(--tp-paper-ink-3)", border: "1px solid var(--tp-paper-line)" }}
                   title={t("editor.pdf.pickPlannedDate")}
                 >
@@ -275,7 +275,7 @@ export function LessonMetadataBar({
                               setPlannedForInput(formatDateFn(day, language === "de" ? "dd.MM.yyyy" : "dd/MM/yyyy"));
                               setPlannedCalendarOpen(false);
                             }}
-                            className={`box-border inline-flex aspect-square items-center justify-center rounded-[var(--tp-radius-control)] border tabular-nums transition-colors cursor-pointer ${
+                            className={`box-border inline-flex aspect-square items-center justify-center rounded-[var(--tp-radius-control)] border tabular-nums cursor-pointer ${
                               isSelected ? "" : "hover:bg-[var(--tp-bg-4)]"
                             }`}
                             style={{
@@ -366,7 +366,7 @@ export function LessonMetadataBar({
                         setSubject("");
                         setSubjectDropdownOpen(false);
                       }}
-                      className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[12.5px] transition-colors hover:bg-[var(--tp-bg-4)] ${
+                      className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[12.5px] hover:bg-[var(--tp-bg-4)] ${
                         !subject.trim() ? "font-semibold" : "text-[var(--tp-t-3)]"
                       }`}
                     >
@@ -390,7 +390,7 @@ export function LessonMetadataBar({
                             setSubject(s.name);
                             setSubjectDropdownOpen(false);
                           }}
-                          className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[12.5px] transition-colors hover:bg-[var(--tp-bg-4)] ${
+                          className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[12.5px] hover:bg-[var(--tp-bg-4)] ${
                             isSelected ? "font-semibold" : ""
                           }`}
                         >

@@ -22,7 +22,8 @@
   line-height: 18px;
   color: var(--tp-t-1);
   cursor: pointer;
-  transition: background-color var(--tp-t-med), color var(--tp-t-med), border-color var(--tp-t-med), transform var(--tp-t-press);
+  will-change: transform;
+  transition: background-color 100ms ease-out, color 100ms ease-out, border-color 100ms ease-out, transform 90ms ease-out;
   position: relative;
 }
 
@@ -41,7 +42,7 @@
 }
 
 .tp-cm-item.danger:hover {
-  background: rgba(244, 67, 54, 0.14);
+  background: rgba(248, 113, 113, 0.14);
   color: #f87171;
 }
 
