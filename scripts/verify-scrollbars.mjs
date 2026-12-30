@@ -77,23 +77,23 @@ function validateCoreScrollbarRules(indexHtml, indexCss) {
 
   expectRegex({
     content: indexCss,
-    regex: /\*\s*\{[^}]*scrollbar-width:\s*thin;[^}]*scrollbar-color:\s*var\(--tp-scrollbar-thumb\)\s+var\(--tp-scrollbar-track\);/s,
+    regex: /@supports\s+not\s+selector\(::-webkit-scrollbar\)\s*\{\s*\*\s*\{[^}]*scrollbar-width:\s*thin;[^}]*scrollbar-color:\s*var\(--tp-scrollbar-thumb\)\s+transparent;/s,
     file: "src/index.css",
-    description: "global thin scrollbar rule",
+    description: "guarded global thin scrollbar rule",
   });
 
   expectRegex({
     content: indexCss,
-    regex: /\*::-webkit-scrollbar-track\s*\{[^}]*background-color:\s*var\(--tp-scrollbar-track\);/s,
+    regex: /\*::-webkit-scrollbar-track\s*\{[^}]*background-color:\s*transparent;/s,
     file: "src/index.css",
-    description: "global dark WebKit track rule",
+    description: "global transparent WebKit track rule",
   });
 
   expectRegex({
     content: indexCss,
-    regex: /html,\s*body,\s*#root\s*\{[^}]*scrollbar-color:\s*var\(--tp-scrollbar-thumb\)\s+var\(--tp-scrollbar-track\);/s,
+    regex: /@supports\s+not\s+selector\(::-webkit-scrollbar\)\s*\{\s*html,\s*body,\s*#root\s*\{[^}]*scrollbar-color:\s*var\(--tp-scrollbar-thumb\)\s+transparent;/s,
     file: "src/index.css",
-    description: "root scrollbar override",
+    description: "guarded root scrollbar override",
   });
 }
 
