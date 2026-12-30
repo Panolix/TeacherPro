@@ -164,6 +164,10 @@ export function MindmapView() {
   // reading the live store during a switch would write the outgoing graph
   // into the incoming document.
   const mindmapPathRef = useRef<string | null>(null);
+  // A loaded/new mindmap should always start in view. React Flow's `fitView`
+  // prop only runs at mount, so switching documents later would otherwise keep
+  // the previous map's pan/zoom and leave the new nodes off-screen.
+  const pendingFitViewRef = useRef(false);
 
   const hasConflictingInFlightSnapshot = useCallback(
     (snapshot: string) =>
@@ -485,6 +489,7 @@ export function MindmapView() {
       inFlightSnapshotsRef.current = [];
       pendingEchoesRef.current = [];
       mindmapPathRef.current = activeFilePathRef.current;
+      pendingFitViewRef.current = true;
       setNodes(activeMindmapContent.nodes || []);
       setEdges(activeMindmapContent.edges || []);
       // Seed the dirty-check baseline with the loaded content and reset the
@@ -504,6 +509,7 @@ export function MindmapView() {
       inFlightSnapshotsRef.current = [];
       pendingEchoesRef.current = [];
       mindmapPathRef.current = null;
+      pendingFitViewRef.current = false;
       setNodes([]);
       setEdges([]);
       mindmapSnapshotRef.current = "";
@@ -516,6 +522,23 @@ export function MindmapView() {
       futureRef.current = [];
     }
   }, [activeMindmapContent, setDocumentSaveState]);
+
+  // Frame every newly loaded or freshly created mindmap once its nodes have
+  // been measured. Waiting for dimensions avoids fitting against zero-size
+  // nodes (which would centre nothing and leave the viewport stale).
+  useEffect(() => {
+    if (!pendingFitViewRef.current || !flowInstance || nodes.length === 0) {
+      return;
+    }
+    const allMeasured = nodes.every(
+      (node) => node.measured?.width !== undefined || node.width !== undefined,
+    );
+    if (!allMeasured) {
+      return;
+    }
+    pendingFitViewRef.current = false;
+    flowInstance.fitView({ padding: 0.2, duration: 0 });
+  }, [flowInstance, nodes]);
 
   // Debounced autosave: schedule 1.8s after the last graph mutation, mirroring
   // the lesson editor's cadence. Skips load/echo passes via the snapshot.

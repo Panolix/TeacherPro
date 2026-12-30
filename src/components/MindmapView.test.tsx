@@ -331,3 +331,44 @@ describe("Mindmap save and undo reconciliation", () => {
     expect(useAppStore.getState().documentSaveState).toBe("saved");
   });
 });
+
+function measureFlowNodes() {
+  const onNodesChange = flowMock.props?.onNodesChange as
+    | ((changes: unknown) => void)
+    | undefined;
+  if (!onNodesChange) throw new Error("Missing onNodesChange");
+  const changes = {
+    getByType: () => [],
+    applyTo: (nodes: Array<Record<string, unknown>>) =>
+      nodes.map((item) => ({ ...item, measured: { width: 120, height: 36 } })),
+  };
+  act(() => {
+    onNodesChange(changes);
+  });
+}
+
+describe("Mindmap viewport on document switch", () => {
+  it("fits the new map into view instead of keeping the previous map's viewport", async () => {
+    await mountView(oneNodeGraph);
+    const fitView = vi.fn();
+    act(() => {
+      const onInit = flowMock.props?.onInit as ((instance: unknown) => void) | undefined;
+      onInit?.({ fitView });
+    });
+    measureFlowNodes();
+    fitView.mockClear();
+
+    act(() => {
+      useAppStore.setState({
+        activeFilePath: "/vault/Mindmaps/N.json",
+        activeMindmapContent: graph([node("fresh", 250, 150)]),
+      });
+    });
+    expect(flowNodes().map((item) => item.id)).toEqual(["fresh"]);
+    expect(fitView).not.toHaveBeenCalled();
+
+    measureFlowNodes();
+    expect(fitView).toHaveBeenCalledOnce();
+    expect(fitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 });
+  });
+});
