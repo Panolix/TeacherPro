@@ -69,9 +69,19 @@ button:where(:active):not(:disabled) {
 .tp-modal-backdrop {
   animation: tp-fade-in 180ms var(--tp-ease) both;
 }
+.tp-modal-backdrop.is-closing {
+  animation: tp-fade-out 160ms var(--tp-ease) both;
+}
+@keyframes tp-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
 
 .tp-modal-card {
   animation: tp-scale-in 210ms var(--tp-ease) both;
+}
+.tp-modal-card.is-closing {
+  animation: tp-scale-out 160ms var(--tp-ease) both;
 }
 @keyframes tp-scale-in {
   from {
@@ -81,6 +91,16 @@ button:where(:active):not(:disabled) {
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
+  }
+}
+@keyframes tp-scale-out {
+  from {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.975) translateY(3px);
   }
 }
 

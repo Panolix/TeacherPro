@@ -1,0 +1,1090 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suite UI Deep Audit — Lore (egui) vs. FolioScan (Web) vs. TeacherPro v1.8.1</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #141414;
+      --bg-well: #101010;
+      --s1: #1a1a1a;
+      --s2: #212121;
+      --s3: #262626;
+      --s4: #2c2c2c;
+      --s5: #343434;
+      --b1: #282828;
+      --b2: #353535;
+      --b3: #474747;
+      --in-b: #636363;
+      --in-bh: #7a7a7a;
+      --t1: #f5f5f5;
+      --t2: #d9d9d9;
+      --t3: #b3b3b3;
+      --t4: #949494;
+      --accent: #38aee6;
+      --accent-h: #56beee;
+      --accent-soft: rgba(56, 174, 230, 0.15);
+      --accent-active: #0e74a4;
+      --on-accent: #06131c;
+      --good: #34d399;
+      --good-soft: rgba(52, 211, 153, 0.15);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.15);
+      --bad: #f87171;
+      --bad-soft: rgba(248, 113, 113, 0.15);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.15);
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --font: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Consolas, "Cascadia Code", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--t1);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.45;
+      font-feature-settings: "cv02", "cv03", "cv04";
+      -webkit-font-smoothing: antialiased;
+    }
+    code { font-family: var(--mono); font-size: 12px; background: var(--s3); color: var(--accent-h); padding: 1px 5px; border-radius: 4px; }
+    button { font-family: inherit; cursor: pointer; }
+    button:focus-visible, input:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--bg), 0 0 0 3px var(--accent); }
+
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--b2); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--b3); background-clip: content-box; }
+
+    /* Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(20, 20, 20, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--b1);
+    }
+    .topbar-inner {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 30px; height: 30px; border-radius: 6px;
+      background: var(--accent-soft); border: 1px solid rgba(56,174,230,.38);
+      color: var(--accent); display: grid; place-items: center;
+    }
+    .brand h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
+    .brand p { margin: 0; font-size: 13px; color: var(--t4); }
+    .spacer { flex: 1; }
+    .seg {
+      display: inline-flex; gap: 2px; padding: 2px;
+      background: var(--s1); border: 1px solid var(--b1); border-radius: 6px;
+    }
+    .seg button {
+      height: 26px; padding: 0 10px; border: none; border-radius: 4px;
+      background: transparent; color: var(--t3); font-size: 13px; font-weight: 500;
+    }
+    .seg button:hover { background: var(--s3); color: var(--t1); }
+    .seg button.active { background: var(--s4); color: var(--t1); }
+    .seg button.accent.active { background: var(--accent-soft); color: var(--accent); }
+
+    .filters {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 0 20px 10px;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    }
+    .chip {
+      height: 24px; padding: 0 9px; border-radius: 6px;
+      border: 1px solid var(--b2); background: var(--s2); color: var(--t3);
+      font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .chip:hover { background: var(--s3); color: var(--t1); border-color: var(--b3); }
+    .chip.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(56,174,230,.45); }
+
+    /* Layout */
+    .shell {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: 248px minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .shell { grid-template-columns: 1fr; }
+      .toc { position: static !important; max-height: none !important; }
+    }
+    .toc {
+      position: sticky; top: 104px; max-height: calc(100vh - 124px); overflow-y: auto;
+      background: var(--s1); border: 1px solid var(--b1); border-radius: 10px; padding: 10px;
+    }
+    .toc-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--t4); padding: 6px 8px 4px; }
+    .toc a {
+      display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px;
+      color: var(--t2); text-decoration: none; font-size: 13px;
+    }
+    .toc a:hover { background: var(--s3); color: var(--t1); }
+    .toc a.active { background: var(--accent-soft); color: var(--accent); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .d-p1 { background: var(--bad); }
+    .d-p2 { background: var(--warn); }
+    .d-ok { background: var(--good); }
+
+    .main { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+
+    /* KPIs */
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .kpi { background: var(--s1); border: 1px solid var(--b1); border-radius: 10px; padding: 14px 16px; }
+    .kpi-lbl { font-size: 13px; color: var(--t4); }
+    .kpi-val { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 13px; color: var(--t3); margin-top: 4px; }
+
+    /* Cards */
+    .card {
+      background: var(--s1); border: 1px solid var(--b1); border-radius: 10px;
+      overflow: hidden; scroll-margin-top: 112px;
+    }
+    .card-head {
+      padding: 14px 18px; border-bottom: 1px solid var(--b1);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    }
+    .card-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .badge {
+      height: 24px; padding: 0 9px; border-radius: 6px; font-size: 13px; font-weight: 500;
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    }
+    .b-p1 { background: var(--bad-soft); color: var(--bad); }
+    .b-p2 { background: var(--warn-soft); color: var(--warn); }
+    .b-ok { background: var(--good-soft); color: var(--good); }
+    .b-lore { background: var(--purple-soft); color: var(--purple); }
+    .b-fs { background: var(--accent-soft); color: var(--accent); }
+    .b-tp { background: var(--s3); color: var(--t2); border: 1px solid var(--b2); }
+
+    .card-note {
+      padding: 10px 18px; border-bottom: 1px solid var(--b1);
+      background: rgba(16,16,16,.38); font-size: 13px; color: var(--t2);
+    }
+    .cols-2 {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 16px 18px;
+    }
+    .cols-3 {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 16px 18px;
+    }
+    @media (max-width: 1000px) {
+      .cols-2, .cols-3 { grid-template-columns: 1fr; }
+    }
+    .pane {
+      background: var(--bg); border: 1px solid var(--b2); border-radius: 10px;
+      display: flex; flex-direction: column; overflow: hidden; min-width: 0;
+    }
+    .pane.lore-pane { border-color: rgba(167, 139, 250, 0.42); }
+    .pane.fs-pane { border-color: rgba(56, 174, 230, 0.42); }
+    .pane.rec-pane { border-color: rgba(52, 211, 153, 0.42); }
+    .pane-head {
+      padding: 8px 12px; background: var(--s2); border-bottom: 1px solid var(--b1);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 13px; font-weight: 600;
+    }
+    .pane-body { padding: 14px; flex: 1; display: flex; flex-direction: column; gap: 10px; }
+    .pane-foot {
+      padding: 8px 12px; border-top: 1px solid var(--b1); background: rgba(26,26,26,.55);
+      font-size: 13px; color: var(--t3);
+    }
+
+    /* Demo widgets — base .btn FIRST so variant hovers override properly */
+    .btn {
+      height: 28px; padding: 0 12px; border-radius: 6px;
+      border: 1px solid var(--b2); background: var(--s3); color: var(--t1);
+      font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--s4); border-color: var(--b3); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; }
+    .btn-primary-lore { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 400; }
+    .btn-primary:hover:not(:disabled), .btn-primary-lore:hover:not(:disabled) {
+      background: var(--accent-h); border-color: transparent; color: var(--on-accent);
+    }
+    .btn-soft { background: rgba(56,174,230,.10); border-color: rgba(56,174,230,.52); color: var(--accent-h); }
+    .btn-soft:hover:not(:disabled) { background: rgba(56,174,230,.18); border-color: var(--accent); color: var(--t1); }
+    .btn-ghost { background: transparent; border-color: transparent; color: var(--t3); }
+    .btn-ghost:hover:not(:disabled) { background: var(--s3); border-color: transparent; color: var(--t1); }
+    .btn-press { transition: background-color 100ms ease-out, border-color 100ms ease-out, transform 90ms ease-out; }
+    .btn-press:active:not(:disabled) { transform: scale(0.98); }
+    .btn-crisp { transition: background-color 80ms ease-out, border-color 80ms ease-out, transform 80ms ease-out; }
+    .btn-crisp:active:not(:disabled) { transform: scale(0.98); }
+
+    /* Menu hover demos */
+    .demo-menu {
+      background: var(--s2); border: 1px solid var(--b2); border-radius: 10px;
+      padding: 4px; display: flex; flex-direction: column; gap: 2px;
+      box-shadow: 0 12px 28px rgba(0,0,0,.48);
+    }
+    .demo-menu.cool { background: #1b1b1e; border-color: #35353a; }
+    .m-row {
+      width: 100%; height: 28px; padding: 0 10px; border: none; border-radius: 6px;
+      background: transparent; color: var(--t2); font-size: 13px; text-align: left;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .m-row.lag-100 { transition: background-color 100ms ease-out, color 100ms ease-out; }
+    .m-row.lag-100:hover { background: rgba(255,255,255,.078); color: #fff; }
+    .m-row.lag-60 { transition: background-color 60ms ease-out, color 60ms ease-out; }
+    .m-row.lag-60:hover { background: rgba(255,255,255,.08); color: #fff; }
+    .m-row.fast-40 { transition: background-color 40ms ease-out, color 40ms ease-out; color: var(--t1); }
+    .m-row.fast-40:hover { background: var(--s4); color: var(--t1); }
+    .m-row.instant { transition: none; color: var(--t1); }
+    .m-row.instant:hover { background: var(--s4); color: var(--t1); }
+    .m-row.danger { color: var(--bad); }
+    .m-row.danger:hover { background: rgba(248,113,113,.14); color: var(--bad); }
+
+    /* Toggle demos */
+    .tog-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+    .tog {
+      width: 42px; height: 24px; border-radius: 999px; position: relative; padding: 0;
+      cursor: pointer; flex-shrink: 0;
+      transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1), border-color 200ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .tog.zinc { background: #242429; border: 1px solid #52525b; }
+    .tog.zinc:hover { border-color: #71717a; }
+    .tog.charcoal { background: var(--s3); border: 1px solid var(--b3); }
+    .tog.charcoal:hover { border-color: var(--in-b); }
+    .tog.on { background: var(--accent); border-color: var(--accent); }
+    .tog.on:hover { background: var(--accent-h); border-color: var(--accent-h); }
+    .tog::after {
+      content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px;
+      border-radius: 50%; background: var(--t1); box-shadow: 0 1px 3px rgba(0,0,0,.38);
+      transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .tog.on::after { transform: translateX(18px); }
+
+    /* Input demos */
+    .inp {
+      width: 100%; height: 32px; padding: 0 12px; border-radius: 6px;
+      background: var(--s3); color: var(--t1); font-size: 13px; outline: none;
+      transition: border-color 140ms var(--ease);
+    }
+    .inp.wcag { border: 1px solid #636363; }
+    .inp.wcag:hover { border-color: #7a7a7a; }
+    .inp.wcag:focus { border-color: var(--accent); }
+    .inp.soft { border: 1px solid #353535; }
+    .inp.soft:hover { border-color: #474747; }
+    .inp.soft:focus { border-color: var(--accent); }
+
+    /* Book Card demo */
+    .demo-book {
+      padding: 12px 14px; border-radius: 10px; background: var(--s2);
+      border: 1px solid var(--b1); display: flex; flex-direction: column; gap: 6px;
+      transition: background-color 100ms ease-out, border-color 100ms ease-out, transform 90ms ease-out;
+      cursor: pointer; user-select: none;
+    }
+    .demo-book:hover { background: var(--s3); border-color: var(--b3); }
+    .demo-book:active { transform: scale(0.992); background: var(--s4); }
+    .demo-book.selected { background: rgba(56,174,230,.12); border-color: rgba(56,174,230,.45); }
+
+    /* Tables */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 12px; border-bottom: 1px solid var(--b1); text-align: left; vertical-align: top; }
+    th { background: var(--s2); color: var(--t4); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+    tr:last-child td { border-bottom: none; }
+    .ok { color: var(--good); font-weight: 600; }
+    .warn { color: var(--warn); font-weight: 600; }
+    .bad { color: var(--bad); font-weight: 600; }
+    .soft { color: var(--t4); }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .hidden { display: none !important; }
+
+    /* Interactive Decision Strip */
+    .decision-bar {
+      padding: 10px 18px;
+      border-top: 1px solid var(--b1);
+      background: rgba(16, 16, 16, 0.55);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .decision-lbl {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--t4);
+      margin-right: 4px;
+    }
+    .pick-btn {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 6px;
+      border: 1px solid var(--b2);
+      background: var(--s2);
+      color: var(--t2);
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 80ms ease-out, border-color 80ms ease-out, color 80ms ease-out;
+    }
+    .pick-btn:hover { background: var(--s3); border-color: var(--b3); color: var(--t1); }
+    .pick-btn.selected {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--t1);
+      font-weight: 600;
+    }
+    .pick-btn.selected.is-rec {
+      background: var(--good-soft);
+      border-color: var(--good);
+      color: var(--good);
+    }
+
+    /* Live Unified Preview Studio */
+    .unified-card {
+      background: var(--s1);
+      border: 1px solid rgba(56, 174, 230, 0.42);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .unified-grid {
+      padding: 16px 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      align-items: start;
+    }
+    .u-box {
+      background: var(--bg);
+      border: 1px solid var(--b2);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .u-box-lbl {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--t4);
+    }
+
+    /* Sticky Decision Dock */
+    body { padding-bottom: 78px; }
+    .dock {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: rgba(26, 26, 26, 0.96);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--b3);
+      border-radius: 12px;
+      padding: 8px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
+      max-width: calc(100vw - 24px);
+    }
+    .dock-count {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--t1);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      padding: 0 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg>
+        </div>
+        <div>
+          <h1>Suite UI Deep Audit · Lore vs. FolioScan</h1>
+          <p>Benchmarked against TeacherPro v1.8.1 across buttons, motion, hover, toggles, colors, menus, typography &amp; modals</p>
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <div class="seg" role="group" aria-label="View mode">
+        <button class="active accent" id="mode-all" onclick="setShowTP(true)">3-App (incl. TP v1.8.1)</button>
+        <button id="mode-pair" onclick="setShowTP(false)">Lore vs. FolioScan Only</button>
+      </div>
+    </div>
+    <div class="filters">
+      <button class="chip active" data-f="all" onclick="setFilter('all')">All Sections (9)</button>
+      <button class="chip" data-f="p1" onclick="setFilter('p1')"><span class="dot d-p1"></span> Has P1 Fixes</button>
+      <button class="chip" data-f="p2" onclick="setFilter('p2')"><span class="dot d-p2"></span> P2 Polish</button>
+      <button class="chip" data-f="ok" onclick="setFilter('ok')"><span class="dot d-ok"></span> Already Aligned</button>
+      <button class="chip" data-f="recs" onclick="setFilter('recs')">Actionable Recommendations</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <nav class="toc" aria-label="Sections">
+      <div class="toc-title">Side-by-Side Audit</div>
+      <a href="#buttons" data-toc="buttons"><span class="dot d-p1"></span>1. Buttons &amp; Silk Press</a>
+      <a href="#hover" data-toc="hover"><span class="dot d-p1"></span>2. Hover &amp; Menu Lag</a>
+      <a href="#colors" data-toc="colors"><span class="dot d-p2"></span>3. Colors &amp; Zinc Drift</a>
+      <a href="#toggles" data-toc="toggles"><span class="dot d-p2"></span>4. Toggles &amp; Checkboxes</a>
+      <a href="#dropdowns" data-toc="dropdowns"><span class="dot d-p2"></span>5. Dropdowns &amp; Focus</a>
+      <a href="#cards" data-toc="cards"><span class="dot d-p1"></span>6. Cards &amp; Selection</a>
+      <a href="#inputs" data-toc="inputs"><span class="dot d-ok"></span>7. Inputs (WCAG 3.05:1)</a>
+      <a href="#type" data-toc="type"><span class="dot d-p1"></span>8. Typography &amp; Floor</a>
+      <a href="#modals" data-toc="modals"><span class="dot d-p2"></span>9. Modals, Scrim &amp; Scroll</a>
+      <div class="toc-title" style="margin-top:8px;">Action Plan</div>
+      <a href="#egui" data-toc="egui"><span class="dot d-p2"></span>egui Limits &amp; Workarounds</a>
+      <a href="#recs" data-toc="recs"><span class="dot d-ok"></span>Fix Backlog (All 3 Apps)</a>
+    </nav>
+
+    <main class="main">
+      <section class="kpis">
+        <div class="kpi">
+          <div class="kpi-lbl">FolioScan <code>will-change: transform</code></div>
+          <div class="kpi-val bad">10 rules</div>
+          <div class="kpi-sub">Same resting blur bug fixed in TeacherPro v1.8.1</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-lbl">Sluggish Menu/Option Hover</div>
+          <div class="kpi-val bad">Both apps</div>
+          <div class="kpi-sub"><code>100ms</code> menu items · <code>60ms</code> combo options</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-lbl">Cool-Zinc Hardcoded Grays</div>
+          <div class="kpi-val warn">All 3 apps</div>
+          <div class="kpi-sub"><code>#242429 / #52525b / #71717a</code> toggle tracks</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-lbl">FolioScan Sub-13px Outliers</div>
+          <div class="kpi-val warn">8 rules</div>
+          <div class="kpi-sub"><code>12px</code> / <code>12.5px</code> vs locked <code>14/13px</code> floor</div>
+        </div>
+      </section>
+
+      <!-- LIVE UNIFIED CONGRUENT PREVIEW -->
+      <section class="unified-card" id="unified-preview" aria-label="Live unified suite preview">
+        <div class="card-head" style="background:rgba(56,174,230,.06);">
+          <h2>Your Target Congruent Suite (Updates Live)</h2>
+          <span class="badge b-fs" id="preview-summary">9 / 9 recommended active</span>
+          <div class="spacer"></div>
+          <button class="btn btn-crisp" onclick="applyAllRecommended()">Apply All Recommended</button>
+        </div>
+        <div class="unified-grid" id="unified-grid"></div>
+      </section>
+
+      <!-- 1. BUTTONS & SILK PRESS -->
+      <article class="card" id="buttons" data-sev="p1">
+        <div class="card-head">
+          <h2>1. Buttons, Click Press &amp; Optical Weight</h2>
+          <span class="badge b-p1">P1 · FolioScan Blur</span>
+          <span class="badge b-lore">Lore: 400 gamma fix</span>
+        </div>
+        <div class="card-note">
+          All three apps use <code>28px</code> height, <code>6px</code> radius, <code>#38aee6 → #56beee</code> primary, <code>#06131c</code> dark ink, and <code>scale(0.98)</code> press. <strong>Critical diff:</strong> FolioScan still sets <code>will-change: transform</code> + <code>translateZ(0)</code> on <code>.btn</code>, <code>.icon-btn</code>, <code>.icon-close-btn</code>, and <code>.flash-close</code> — identical to the resting blur bug just removed in TeacherPro v1.8.1!
+        </div>
+        <div class="cols-3 compare-grid">
+          <div class="pane lore-pane">
+            <div class="pane-head"><span>Lore (<code>egui</code>)</span><span class="badge b-ok">No CSS blur</span></div>
+            <div class="pane-body">
+              <div class="row">
+                <button class="btn btn-primary-lore btn-press">+ Material</button>
+                <button class="btn btn-soft btn-press">Review</button>
+                <button class="btn btn-press">Cancel</button>
+                <button class="btn btn-ghost btn-press">Reset</button>
+                <button class="btn btn-primary-lore" disabled>Disabled</button>
+              </div>
+              <div class="soft" style="font-size:13px;">Primary uses weight <code>400</code> intentionally: egui's sRGB gamma thickens dark-on-cyan text by ~100–150 units.</div>
+            </div>
+            <div class="pane-foot"><code>100ms</code> hover · <code>90ms</code> press · <code>ease_out_css</code> · <code>gamma_multiply(0.5)</code> disabled</div>
+          </div>
+          <div class="pane fs-pane">
+            <div class="pane-head"><span>FolioScan (<code>CSS</code>)</span><span class="badge b-p1">Needs fix</span></div>
+            <div class="pane-body">
+              <div class="row">
+                <button class="btn btn-primary btn-press">+ Scan Book</button>
+                <button class="btn btn-soft btn-press">Preview</button>
+                <button class="btn btn-press">Cancel</button>
+                <button class="btn btn-ghost btn-press">Clear</button>
+                <button class="btn btn-primary" disabled>Disabled</button>
+              </div>
+              <div class="bad" style="font-size:13px;">✗ <code>will-change: transform</code> + <code>translateZ(0)</code> on 10 selectors smears resting text in Chromium/WebView.</div>
+            </div>
+            <div class="pane-foot"><code>100ms</code> hover · <code>90ms</code> press · weight <code>600</code> · <code>opacity: .5</code> disabled</div>
+          </div>
+          <div class="pane rec-pane tp-col">
+            <div class="pane-head"><span>TeacherPro v1.8.1</span><span class="badge b-ok">Reference</span></div>
+            <div class="pane-body">
+              <div class="row">
+                <button class="btn btn-primary btn-crisp">+ Neue Stunde</button>
+                <button class="btn btn-soft btn-crisp">Entwurf</button>
+                <button class="btn btn-crisp">Abbrechen</button>
+                <button class="btn btn-ghost btn-crisp">Reset</button>
+                <button class="btn btn-primary" disabled>Disabled</button>
+              </div>
+              <div class="ok" style="font-size:13px;">✓ Zero resting <code>will-change: transform</code>; <code>scale(0.98)</code> runs only on <code>:active</code>.</div>
+            </div>
+            <div class="pane-foot"><code>80ms</code> hover · <code>75ms</code> press · crisp native ClearType</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 2. HOVER & MENU LAG -->
+      <article class="card" id="hover" data-sev="p1">
+        <div class="card-head">
+          <h2>2. Hover-Over Highlighting &amp; Menu Cursor Lag</h2>
+          <span class="badge b-p1">P1 · Both Apps Lag</span>
+        </div>
+        <div class="card-note">
+          Move your mouse quickly up and down each menu below! Both <strong>Lore</strong> and <strong>FolioScan</strong> still fade menu row hover backgrounds over <code>100ms</code> (menus) and <code>60ms</code> (combo options) — AND use translucent <code>rgba(255,255,255,0.08)</code> washes instead of crisp solid <code>#2c2c2c</code>.
+        </div>
+        <div class="cols-3 compare-grid">
+          <div class="pane lore-pane">
+            <div class="pane-head"><span>Lore <code>menu_item()</code></span><span class="badge b-p1">100ms lag</span></div>
+            <div class="pane-body">
+              <div class="demo-menu">
+                <button class="m-row lag-100">Open book</button>
+                <button class="m-row lag-100">Inspect chunks</button>
+                <button class="m-row lag-100">Re-index embeddings</button>
+                <button class="m-row lag-100 danger">Remove from vault</button>
+              </div>
+            </div>
+            <div class="pane-foot"><code>T_HOVER = 0.10s</code> · <code>rgba(255,255,255,20)</code> wash</div>
+          </div>
+          <div class="pane fs-pane">
+            <div class="pane-head"><span>FolioScan <code>.row-menu-item</code></span><span class="badge b-p1">100ms + blur</span></div>
+            <div class="pane-body">
+              <div class="demo-menu">
+                <button class="m-row lag-100">Open project</button>
+                <button class="m-row lag-100">Rename</button>
+                <button class="m-row lag-100">Export PDF</button>
+                <button class="m-row lag-100 danger">Delete project</button>
+              </div>
+            </div>
+            <div class="pane-foot"><code>100ms ease-out</code> + <code>will-change: transform</code> (style.css:692)</div>
+          </div>
+          <div class="pane rec-pane tp-col">
+            <div class="pane-head"><span>TeacherPro v1.8.1 (Target)</span><span class="badge b-ok">0ms instant</span></div>
+            <div class="pane-body">
+              <div class="demo-menu">
+                <button class="m-row instant">Öffnen</button>
+                <button class="m-row instant">Umbenennen</button>
+                <button class="m-row instant">In Ordner verschieben</button>
+                <button class="m-row instant danger">Löschen</button>
+              </div>
+            </div>
+            <div class="pane-foot"><code>transition: none</code> · solid <code>#2c2c2c</code> hover — snaps under cursor!</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 3. COLORS & COOL-ZINC DRIFT -->
+      <article class="card" id="colors" data-sev="p2">
+        <div class="card-head">
+          <h2>3. Color Tokens &amp; Cool-Zinc Hardcoded Drift</h2>
+          <span class="badge b-p2">P2 · Neutral Purity</span>
+        </div>
+        <div class="card-note">
+          The core Refined Charcoal ramp (<code>#141414 → #1a1a1a → #212121 → #262626 → #2c2c2c</code>) matches perfectly across all 3 apps — <strong>except</strong> stray cool zinc/slate hex values leaked into toggles and dropdowns in both Lore and FolioScan (and toggles in TeacherPro too!).
+        </div>
+        <div class="pane-body" style="padding:0;">
+          <table>
+            <thead><tr><th>Token / Slot</th><th>Pure Charcoal Target</th><th>Lore Actual</th><th>FolioScan Actual</th><th>TeacherPro v1.8.1</th></tr></thead>
+            <tbody>
+              <tr><td>Toggle Off Track</td><td><code>#262626</code></td><td class="warn"><code>#242429</code> (zinc)</td><td class="warn"><code>#242429</code> (zinc)</td><td class="warn"><code>#242429</code> (zinc)</td></tr>
+              <tr><td>Toggle Off Border</td><td><code>#474747</code></td><td class="warn"><code>#52525b</code> (zinc)</td><td class="warn"><code>#52525b</code> (zinc)</td><td class="warn"><code>#52525b</code> (zinc)</td></tr>
+              <tr><td>Toggle Hover Border</td><td><code>#636363</code></td><td class="warn"><code>#71717a</code> (zinc)</td><td class="warn"><code>#71717a</code> (zinc)</td><td class="warn"><code>#71717a</code> (zinc)</td></tr>
+              <tr><td>Dropdown Surface</td><td><code>#212121</code> / <code>#353535</code></td><td class="ok"><code>PANEL_ELEVATED</code></td><td class="warn"><code>#1b1b1e</code> / <code>#35353a</code></td><td class="ok"><code>--tp-bg-2 / --tp-b-2</code></td></tr>
+              <tr><td>Card Top Hairline</td><td><code>#282828</code> / <code>#353535</code></td><td class="ok"><code>BORDER</code></td><td class="warn"><code>#303030</code> hardcoded</td><td class="ok"><code>--tp-b-1 / --tp-b-2</code></td></tr>
+              <tr><td>Menu Hover Wash</td><td><code>#2c2c2c</code> (solid)</td><td class="warn"><code>rgba(255,255,255,20)</code></td><td class="warn">Mixed (<code>#2c2c2c</code> &amp; <code>white/8%</code>)</td><td class="ok"><code>var(--tp-bg-4)</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- 4. TOGGLES & CHECKBOXES -->
+      <article class="card" id="toggles" data-sev="p2">
+        <div class="card-head">
+          <h2>4. Toggle Switches (Click to Test)</h2>
+          <span class="badge b-p2">P2 · Unify Off-State</span>
+        </div>
+        <div class="card-note">
+          All three apps share the exact <code>42×24px</code> pill toggle, <code>18px</code> thumb, and <code>200ms cubic-bezier(0.2, 0, 0, 1)</code> slide! Compare the current cool-zinc off track against pure neutral charcoal:
+        </div>
+        <div class="cols-2">
+          <div class="pane">
+            <div class="pane-head"><span>Current (All 3 Apps · Zinc Off-Track)</span><span class="soft">#242429 / #52525b</span></div>
+            <div class="pane-body">
+              <div class="tog-row"><span>Hybrid Search (BM25 + Dense)</span><button class="tog zinc" onclick="this.classList.toggle('on')" aria-label="Toggle zinc off"></button></div>
+              <div class="tog-row"><span>Include Solutions</span><button class="tog zinc on" onclick="this.classList.toggle('on')" aria-label="Toggle zinc on"></button></div>
+            </div>
+          </div>
+          <div class="pane rec-pane">
+            <div class="pane-head"><span>Recommended (Pure Charcoal)</span><span class="ok">#262626 / #474747</span></div>
+            <div class="pane-body">
+              <div class="tog-row"><span>Hybrid Search (BM25 + Dense)</span><button class="tog charcoal" onclick="this.classList.toggle('on')" aria-label="Toggle charcoal off"></button></div>
+              <div class="tog-row"><span>Include Solutions</span><button class="tog charcoal on" onclick="this.classList.toggle('on')" aria-label="Toggle charcoal on"></button></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 5. DROPDOWNS & FOCUS RINGS -->
+      <article class="card" id="dropdowns" data-sev="p2">
+        <div class="card-head">
+          <h2>5. Dropdowns, Submenus &amp; Focus Rings</h2>
+          <span class="badge b-p2">P2 · Option Lag &amp; Focus</span>
+        </div>
+        <div class="cols-2">
+          <div class="pane lore-pane">
+            <div class="pane-head"><span>Lore <code>suite_combo</code></span><span class="badge b-ok">Top Popup Layer</span></div>
+            <div class="pane-body">
+              <div class="demo-menu">
+                <button class="m-row lag-60" style="background:rgba(56,174,230,.16);color:var(--accent);font-weight:500;">✓ All Subjects</button>
+                <button class="m-row lag-60">English</button>
+                <button class="m-row lag-60">Geschichte</button>
+              </div>
+              <div class="soft" style="font-size:13px;">Immune to clipping/transform bugs via <code>egui::Popup</code>. Hover lag is <code>T_COMBO_OPTION = 60ms</code> (recommended: <code>0ms</code>).</div>
+            </div>
+          </div>
+          <div class="pane fs-pane">
+            <div class="pane-head"><span>FolioScan <code>.csd-menu</code></span><span class="badge b-p2">Cool tint + no ring</span></div>
+            <div class="pane-body">
+              <div class="demo-menu cool">
+                <button class="m-row lag-60" style="background:rgba(56,174,230,.16);color:var(--accent);font-weight:500;">✓ RapidOCR (auto)</button>
+                <button class="m-row lag-60">Tesseract</button>
+                <button class="m-row lag-60">PDF Text Layer</button>
+              </div>
+              <div class="soft" style="font-size:13px;">0ms open / 80ms fade close. <strong>Two subtle gaps:</strong> <code>.csd-trigger:focus-visible</code> drops outer cyan ring (<code>box-shadow: none</code>), and menu isn't portaled to <code>body</code> (watch overflow inside modals!).</div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 6. CARDS & SELECTION -->
+      <article class="card" id="cards" data-sev="p1">
+        <div class="card-head">
+          <h2>6. Book / Project Cards &amp; Active Selection</h2>
+          <span class="badge b-p1">P1 · FolioScan Card Blur</span>
+        </div>
+        <div class="cols-2">
+          <div class="pane lore-pane">
+            <div class="pane-head"><span>Lore <code>book_card_with_menu</code></span><span class="badge b-ok">Crisp vector</span></div>
+            <div class="pane-body">
+              <div class="demo-book" onclick="this.classList.toggle('selected')">
+                <strong style="font-size:14px;">English G Access Band 5</strong>
+                <span class="soft" style="font-size:13px;">Englisch · Kl. 9 · 284 pages</span>
+              </div>
+            </div>
+            <div class="pane-foot">Vector rendering stays razor-sharp on hover/press.</div>
+          </div>
+          <div class="pane fs-pane">
+            <div class="pane-head"><span>FolioScan <code>.book-card</code></span><span class="badge b-p1">will-change blur</span></div>
+            <div class="pane-body">
+              <div class="demo-book" onclick="this.classList.toggle('selected')">
+                <strong style="font-size:14.5px;">English G Access Band 5</strong>
+                <span class="soft" style="font-size:12.5px;">Englisch · 9. Schuljahr · 284 Seiten</span>
+              </div>
+            </div>
+            <div class="pane-foot">Uses <code>14.5px</code> title, <code>12.5px</code> meta, <code>12px</code> footer, and <code>will-change: transform</code> (style.css:440)!</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 7. INPUTS (WCAG 3.05:1) -->
+      <article class="card" id="inputs" data-sev="ok">
+        <div class="card-head">
+          <h2>7. Form Inputs &amp; Border Contrast (Lore &amp; FolioScan Lead!)</h2>
+          <span class="badge b-ok">Lore + FolioScan Ahead</span>
+        </div>
+        <div class="card-note">
+          Here the parity arrow points <strong>back toward TeacherPro</strong>: both Lore and FolioScan enforce WCAG 1.4.11 non-text contrast (<code>3.05:1</code>) using <code>#636363</code> borders and <code>32px</code> height — TeacherPro still uses softer <code>#353535</code> on dark inputs.
+        </div>
+        <div class="cols-2">
+          <div class="pane rec-pane">
+            <div class="pane-head"><span>Lore &amp; FolioScan (<code>#636363</code> · 3.05:1)</span><span class="badge b-ok">WCAG AA</span></div>
+            <div class="pane-body"><input class="inp wcag" value="English G Access 5" aria-label="WCAG input" /></div>
+          </div>
+          <div class="pane">
+            <div class="pane-head"><span>TeacherPro (<code>#353535</code>)</span><span class="badge b-p2">Port #636363 later</span></div>
+            <div class="pane-body"><input class="inp soft" value="English G Access 5" aria-label="Soft border input" /></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 8. TYPOGRAPHY & FLOOR -->
+      <article class="card" id="type" data-sev="p1">
+        <div class="card-head">
+          <h2>8. Typography Floor &amp; OpenType Features</h2>
+          <span class="badge b-p1">P1 · 8 FolioScan Outliers</span>
+        </div>
+        <div class="cols-3 compare-grid">
+          <div class="pane lore-pane">
+            <div class="pane-head"><span>Lore</span><span class="badge b-ok">Locked 14/13</span></div>
+            <div class="pane-body">
+              <div style="font-size:14px;font-weight:600;">Body 14px (InterVariable)</div>
+              <div style="font-size:13px;color:var(--t2);">Small / Caption / Micro: 13px floor</div>
+              <div class="soft" style="font-size:13px;">Static <code>InterMedium.ttf</code> + <code>InterSemiBold.ttf</code> (egui lacks variable font weight axes).</div>
+            </div>
+          </div>
+          <div class="pane fs-pane">
+            <div class="pane-head"><span>FolioScan</span><span class="badge b-p1">8 below 13px</span></div>
+            <div class="pane-body">
+              <div style="font-size:14.5px;font-weight:600;">Card Title 14.5px</div>
+              <div style="font-size:12.5px;color:var(--t2);">Card Meta: 12.5px (style.css:525)</div>
+              <div style="font-size:12px;color:var(--t3);">Hints / Footers / Checks: 12px (×7 places)</div>
+            </div>
+          </div>
+          <div class="pane rec-pane tp-col">
+            <div class="pane-head"><span>TeacherPro v1.8.1</span><span class="badge b-ok">14/13 + cv02–04</span></div>
+            <div class="pane-body">
+              <div style="font-size:14px;font-weight:600;">Main 14px (InterVariable)</div>
+              <div style="font-size:13px;color:var(--t2);">All UI chrome: 13px floor</div>
+              <div class="soft" style="font-size:13px;"><code>11px</code> reserved strictly for uppercase rail/paper labels.</div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 9. MODALS, SCRIMS & SCROLLBARS -->
+      <article class="card" id="modals" data-sev="p2">
+        <div class="card-head">
+          <h2>9. Modals, Backdrop Scrims &amp; Scrollbars</h2>
+          <span class="badge b-p2">P2 · Platform Differences</span>
+        </div>
+        <div class="pane-body" style="padding:0;">
+          <table>
+            <thead><tr><th>Surface</th><th>Lore (<code>egui</code>)</th><th>FolioScan (<code>Web</code>)</th><th>TeacherPro v1.8.1 (<code>Tauri</code>)</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Modal Primitive</strong></td><td>Centered modal + <code>420/520/560px</code> tiers</td><td>Native <code>&lt;dialog&gt;</code> (<code>440px</code> confirm)</td><td><code>createPortal</code> <code>ui/Dialog</code> (stacked Esc + trap)</td></tr>
+              <tr><td><strong>Backdrop</strong></td><td>Flat <code>rgba(4,5,6,165)</code> (no blur shader)</td><td><code>rgba(4,5,6,.62)</code> + <code>blur(2px)</code></td><td><code>rgba(0,0,0,.55)</code> + <code>blur(2px)</code></td></tr>
+              <tr><td><strong>Exit Animation</strong></td><td>Instant close</td><td class="ok"><code>160ms dialog-out</code></td><td class="warn">Instant close (FolioScan leads!)</td></tr>
+              <tr><td><strong>Scrollbar</strong></td><td><code>8px</code> floating overlay</td><td><code>0px</code>-gutter JS overlay</td><td><code>10px</code> webkit overlay</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- EGUI LIMITATIONS & WORKAROUNDS -->
+      <article class="card" id="egui" data-sev="p2">
+        <div class="card-head">
+          <h2>Lore (<code>egui</code>) Limitations &amp; Practical Workarounds</h2>
+          <span class="badge b-lore">Native Rust / egui</span>
+        </div>
+        <div class="card-note">
+          You don't need to rewrite Lore to get near-identical visual harmony. Here is each real <code>egui</code> constraint and the lightweight workaround that matches TeacherPro &amp; FolioScan cleanly:
+        </div>
+        <div class="pane-body" style="padding:0;overflow-x:auto;">
+          <table>
+            <thead><tr><th>egui Constraint</th><th>Why It Differs</th><th>Best Workaround (Zero Rewrite)</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Dark-on-cyan looks too bold</strong></td><td>sRGB gamma blending thickens dark ink on <code>#38aee6</code></td><td>Keep Lore's <strong>weight 400</strong> on primary buttons (already done in <code>widgets.rs:455</code>!) — visually matches web <code>600</code>.</td></tr>
+              <tr><td><strong>No <code>backdrop-filter: blur()</code></strong></td><td>Built-in <code>egui</code> painter has no Gaussian blur shader</td><td>Use slightly deeper flat scrim (<code>rgba(4,5,6,180)</code>) + crisp <code>1px #474747</code> border + soft multi-step drop shadow rect for depth.</td></tr>
+              <tr><td><strong>No variable font axes / OpenType <code>cv02–04</code></strong></td><td><code>egui</code> loads static TTF instances only</td><td>Bundle static <code>InterMedium.ttf</code> &amp; <code>InterSemiBold.ttf</code> (already done!) + optional <code>fonttools</code> subset with <code>cv02–04</code> baked in.</td></tr>
+              <tr><td><strong>No CSS <code>box-shadow</code> multi-ring focus</strong></td><td>Must paint rings explicitly via <code>Painter</code></td><td>Double <code>rect_stroke</code>: <code>1px #141414</code> gap + <code>2px #38aee6</code> ring (already done in <code>toggle_switch</code>!).</td></tr>
+              <tr><td><strong>Menu / combo hover lag</strong></td><td><code>animate_directional(T_HOVER)</code> interpolates every frame</td><td>Pass <code>hovered</code> boolean directly (<code>0ms</code> snap) in <code>menu_item()</code> &amp; <code>combo_option()</code>; keep easing only for buttons/toggles.</td></tr>
+              <tr><td><strong>No native modal exit animation</strong></td><td>Immediate-mode stops drawing modals the frame they close</td><td>Track <code>closing_at: Option&lt;f64&gt;</code> for 140–160ms alpha/scale fade-out inside the modal helper (matches FolioScan's <code>160ms dialog-out</code>!).</td></tr>
+              <tr><td><strong>No DOM ARIA / Tab trap</strong></td><td><code>egui</code> manages focus per-widget with <code>Id</code></td><td>Centralize one <code>modal_frame()</code> helper that handles <code>Escape</code>, background click block, and AccessKit labels consistently across every modal.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- ACTIONABLE RECOMMENDATIONS BACKLOG -->
+      <article class="card" id="recs" data-sev="recs">
+        <div class="card-head">
+          <h2>Prioritized Fix Backlog (Exact Files &amp; Next Actions)</h2>
+          <span class="badge b-ok">Ready to Apply</span>
+        </div>
+        <div class="pane-body" style="padding:0;overflow-x:auto;">
+          <table>
+            <thead><tr><th>Pri</th><th>App</th><th>Issue</th><th>Exact Location</th><th>Fix</th></tr></thead>
+            <tbody>
+              <tr><td><span class="badge b-p1">P1</span></td><td><strong>FolioScan</strong></td><td>Resting <code>will-change: transform</code> + <code>translateZ(0)</code> blurs text</td><td><code>style.css</code> L124, 274, 350, 440, 570, 692, 925, 1031, 1620, 2102</td><td>Remove resting <code>will-change</code> &amp; <code>translateZ(0)</code>; keep <code>scale(0.98)</code> on <code>:active</code> only.</td></tr>
+              <tr><td><span class="badge b-p1">P1</span></td><td><strong>FolioScan</strong></td><td>Sluggish hover on row menus &amp; dropdown options</td><td><code>style.css</code> L693 (<code>100ms</code>), L2254 (<code>60ms</code>)</td><td>Set <code>transition: none;</code> on <code>.row-menu-item</code> &amp; <code>.csd-option</code>; unify hover to <code>var(--btn-hover)</code> (<code>#2c2c2c</code>).</td></tr>
+              <tr><td><span class="badge b-p1">P1</span></td><td><strong>Lore</strong></td><td>Sluggish hover on menu items &amp; combo options</td><td><code>widgets.rs</code> L411 (<code>T_HOVER</code>), L1475 (<code>T_COMBO_OPTION</code>)</td><td>Snap hover instantly (no animation timer) in <code>menu_item()</code> &amp; <code>combo_option()</code>; replace <code>white/20</code> wash with <code>BUTTON_BG_HOVER</code>.</td></tr>
+              <tr><td><span class="badge b-p1">P1</span></td><td><strong>FolioScan</strong></td><td>Sub-13px body/meta/hint outliers</td><td><code>style.css</code> L525, 538, 714, 784, 808, 827, 848, 2268</td><td>Raise <code>12px</code> / <code>12.5px</code> to <code>13px</code>; normalize <code>14.5px</code> card title to <code>14px</code>.</td></tr>
+              <tr><td><span class="badge b-p2">P2</span></td><td><strong>All 3</strong></td><td>Cool-zinc hardcoded toggle &amp; dropdown grays</td><td><code>settings-and-print.css:188</code>, <code>style.css:908,2086,2216</code>, <code>widgets.rs:988</code></td><td>Map <code>#242429 / #52525b / #71717a / #1b1b1e / #35353a</code> onto pure neutral <code>#262626 / #474747 / #636363 / #212121 / #353535</code>.</td></tr>
+              <tr><td><span class="badge b-p2">P2</span></td><td><strong>FolioScan</strong></td><td><code>.csd-trigger:focus-visible</code> drops outer ring</td><td><code>style.css:2188</code></td><td>Restore <code>box-shadow: 0 0 0 1px var(--bg), 0 0 0 3px var(--accent)</code> for keyboard parity.</td></tr>
+              <tr><td><span class="badge b-p2">P2</span></td><td><strong>FolioScan</strong></td><td>Button transition speed vs TeacherPro v1.8.1</td><td><code>style.css:275, 441, 571, 1032</code></td><td>Tune <code>100ms → 80ms</code> and <code>90ms → 75ms</code> to match TeacherPro v1.8.1 snappiness.</td></tr>
+              <tr><td><span class="badge b-ok">Port</span></td><td><strong>TeacherPro</strong></td><td>Adopt WCAG <code>3.05:1</code> input borders &amp; modal exit anim</td><td><code>tokens.css</code> + <code>ui/Dialog.tsx</code></td><td>Port <code>#636363</code> / <code>#7a7a7a</code> input borders from Lore/FolioScan and <code>160ms dialog-out</code> from FolioScan.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <div class="dock" role="region" aria-label="Decision summary">
+    <span class="dock-count" id="dock-count">9 / 9 decided</span>
+    <button class="btn btn-crisp" onclick="applyAllRecommended()">All Recommended</button>
+    <button class="btn btn-ghost btn-crisp" onclick="resetDecisions()">Reset to Current</button>
+    <button class="btn btn-primary btn-crisp" id="copy-plan-btn" onclick="copyDecisionPlan()">Copy Decision Plan (MD)</button>
+  </div>
+
+  <script>
+    const DECISIONS = [
+      {
+        id: "buttons",
+        label: "Buttons & Press",
+        rec: "rec",
+        options: [
+          { k: "rec", title: "Crisp 80ms/75ms, no resting will-change (Rec)" },
+          { k: "keep100", title: "Keep 100ms/90ms, remove will-change" },
+          { k: "current", title: "Keep Current (100ms + will-change)" }
+        ]
+      },
+      {
+        id: "hover",
+        label: "Menu / Option Hover",
+        rec: "rec",
+        options: [
+          { k: "rec", title: "0ms instant + solid #2c2c2c (Rec)" },
+          { k: "fast40", title: "40ms crisp + solid #2c2c2c" },
+          { k: "current", title: "Keep 100ms/60ms translucent wash" }
+        ]
+      },
+      {
+        id: "colors",
+        label: "Neutral Gray Purity",
+        rec: "rec",
+        options: [
+          { k: "rec", title: "Pure charcoal across all 3 (Rec)" },
+          { k: "current", title: "Keep mixed cool-zinc hexes" }
+        ]
+      },
+      {
+        id: "toggles",
+        label: "Toggle Track (42×24)",
+        rec: "rec",
+        options: [
+          { k: "rec", title: "#262626 / #474747 pure charcoal (Rec)" },
+          { k: "current", title: "Keep #242429 / #52525b cool zinc" }
+        ]
+      },
+      {
+        id: "dropdowns",
+        label: "Dropdown Surface & Ring",
+        rec: "rec",
+        options: [
+          { k: "rec", title: "#212121 + outer cyan focus ring (Rec)" },
+          { k: "borderOnly", title: "#212121 + border-only focus" },
+          { k: "current", title: "Keep #1b1b1e + no outer ring" }
+        ]
+      },
+      {
+        id: "cards",
+        label: "Book / Project Cards",
+        rec: "rec",
+        options: [
+          { k: "rec", title: "Crisp hover, no will-change + 14/13px (Rec)" },
+          { k: "current", title: "Keep 14.5/12.5px + will-change" }
+        ]
+      },
+      {
+        id: "inputs",
+        label: "Input Border Contrast",
+        rec: "rec",
+        options: [
+          { k: "rec", title: "Port #636363 (3.05:1) to TeacherPro (Rec)" },
+          { k: "soft", title: "Keep TeacherPro #353535" }
+        ]
+      },
+      {
+        id: "type",
+        label: "Typography Floor",
+        rec: "rec",
+        options: [
+          { k: "rec", title: "Lock 14px/13px across all 3 (Rec)" },
+          { k: "current", title: "Keep FolioScan 12px/12.5px" }
+        ]
+      },
+      {
+        id: "modals",
+        label: "Modal Exit & egui Scrim",
+        rec: "rec",
+        options: [
+          { k: "rec", title: "160ms exit fade + Lore 180 alpha scrim (Rec)" },
+          { k: "current", title: "Keep instant close in TP & Lore" }
+        ]
+      }
+    ];
+
+    const STORAGE_KEY = "suite-ui-decisions-v1";
+    const defaults = Object.fromEntries(DECISIONS.map((d) => [d.id, d.rec]));
+    let picks = { ...defaults };
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved && typeof saved === "object") picks = { ...defaults, ...saved };
+    } catch {}
+
+    function savePicks() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(picks)); } catch {}
+    }
+
+    function setPick(id, val) {
+      picks[id] = val;
+      savePicks();
+      renderDecisions();
+      renderUnifiedPreview();
+    }
+
+    function applyAllRecommended() {
+      picks = { ...defaults };
+      savePicks();
+      renderDecisions();
+      renderUnifiedPreview();
+    }
+
+    function resetDecisions() {
+      picks = Object.fromEntries(DECISIONS.map((d) => [d.id, d.options[d.options.length - 1].k]));
+      savePicks();
+      renderDecisions();
+      renderUnifiedPreview();
+    }
+
+    function renderDecisions() {
+      let recCount = 0;
+      for (const d of DECISIONS) {
+        if (picks[d.id] === d.rec) recCount++;
+        const card = document.getElementById(d.id);
+        if (!card) continue;
+        let bar = card.querySelector(".decision-bar");
+        if (!bar) {
+          bar = document.createElement("div");
+          bar.className = "decision-bar";
+          card.appendChild(bar);
+        }
+        bar.innerHTML =
+          `<span class="decision-lbl">Decision:</span>` +
+          d.options
+            .map((o) => {
+              const sel = picks[d.id] === o.k;
+              const isRec = o.k === d.rec;
+              return `<button type="button" class="pick-btn ${sel ? "selected" : ""} ${sel && isRec ? "is-rec" : ""}" onclick="setPick('${d.id}','${o.k}')">${sel ? "✓ " : ""}${o.title}</button>`;
+            })
+            .join("");
+      }
+      document.getElementById("preview-summary").textContent = `${recCount} / ${DECISIONS.length} recommended active`;
+      document.getElementById("dock-count").textContent = `${DECISIONS.length} / ${DECISIONS.length} decided (${recCount} rec)`;
+    }
+
+    function renderUnifiedPreview() {
+      const btnSpeed = picks.buttons === "rec" ? "80ms" : "100ms";
+      const pressSpeed = picks.buttons === "rec" ? "75ms" : "90ms";
+      const hoverClass = picks.hover === "current" ? "m-row lag-100" : picks.hover === "fast40" ? "m-row fast-40" : "m-row instant";
+      const togCls = picks.toggles === "rec" ? "tog charcoal" : "tog zinc";
+      const menuBg = picks.dropdowns === "current" ? "background:#1b1b1e;border-color:#35353a;" : "background:#212121;border-color:#353535;";
+      const inpCls = picks.inputs === "rec" ? "inp wcag" : "inp soft";
+      const titleSz = picks.cards === "rec" ? "14px" : "14.5px";
+      const metaSz = picks.type === "rec" ? "13px" : "12px";
+
+      document.getElementById("unified-grid").innerHTML = `
+        <div class="u-box">
+          <div class="u-box-lbl">Buttons (${btnSpeed} / ${pressSpeed})</div>
+          <div class="row">
+            <button class="btn btn-primary btn-crisp" style="transition-duration:${btnSpeed}">+ Primary</button>
+            <button class="btn btn-soft btn-crisp" style="transition-duration:${btnSpeed}">Soft</button>
+            <button class="btn btn-crisp" style="transition-duration:${btnSpeed}">Secondary</button>
+          </div>
+          <div class="soft" style="font-size:${metaSz};">${picks.buttons === "current" ? "⚠ Resting will-change active" : "✓ Crisp native text (no blur)"}</div>
+        </div>
+        <div class="u-box">
+          <div class="u-box-lbl">Hover Menu (${picks.hover === "rec" ? "0ms" : picks.hover === "fast40" ? "40ms" : "100ms"})</div>
+          <div class="demo-menu" style="box-shadow:none;${menuBg}">
+            <button class="${hoverClass}">Open item</button>
+            <button class="${hoverClass}">Rename</button>
+            <button class="${hoverClass} danger">Delete</button>
+          </div>
+        </div>
+        <div class="u-box">
+          <div class="u-box-lbl">Toggle &amp; Input (${picks.inputs === "rec" ? "#636363 3.05:1" : "#353535"})</div>
+          <div class="tog-row">
+            <span style="font-size:13px;">Hybrid Search</span>
+            <button class="${togCls} on" onclick="this.classList.toggle('on')" aria-label="Unified toggle"></button>
+          </div>
+          <div class="tog-row">
+            <span style="font-size:13px;">Auto-OCR</span>
+            <button class="${togCls}" onclick="this.classList.toggle('on')" aria-label="Unified toggle off"></button>
+          </div>
+          <input class="${inpCls}" value="English G Access 5" aria-label="Unified input" />
+        </div>
+        <div class="u-box">
+          <div class="u-box-lbl">Card &amp; Floor (${metaSz})</div>
+          <div class="demo-book" onclick="this.classList.toggle('selected')">
+            <strong style="font-size:${titleSz};">English G Access Band 5</strong>
+            <span class="soft" style="font-size:${metaSz};">Englisch · Kl. 9 · 284 Seiten</span>
+          </div>
+          <div class="soft" style="font-size:12px;">Modals: ${picks.modals === "rec" ? "160ms fade-out + deeper egui scrim" : "Instant close"}</div>
+        </div>`;
+    }
+
+    function copyDecisionPlan() {
+      const lines = ["## Suite UI Decisions (Lore + FolioScan + TeacherPro)", ""];
+      for (const d of DECISIONS) {
+        const chosen = d.options.find((o) => o.k === picks[d.id])?.title ?? picks[d.id];
+        lines.push(`- **${d.label}:** ${chosen}`);
+      }
+      const md = lines.join("\n");
+      const btn = document.getElementById("copy-plan-btn");
+      const done = () => {
+        btn.textContent = "✓ Copied!";
+        setTimeout(() => { btn.textContent = "Copy Decision Plan (MD)"; }, 1500);
+      };
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(md).then(done).catch(() => { prompt("Copy your decision plan:", md); });
+      } else {
+        prompt("Copy your decision plan:", md);
+      }
+    }
+
+    function setShowTP(show) {
+      document.getElementById("mode-all").classList.toggle("active", show);
+      document.getElementById("mode-pair").classList.toggle("active", !show);
+      document.querySelectorAll(".tp-col").forEach((el) => el.classList.toggle("hidden", !show));
+      document.querySelectorAll(".compare-grid").forEach((g) => {
+        g.classList.toggle("cols-3", show);
+        g.classList.toggle("cols-2", !show);
+      });
+    }
+    function setFilter(f) {
+      document.querySelectorAll("[data-f].chip").forEach((b) => b.classList.toggle("active", b.dataset.f === f));
+      document.querySelectorAll("article.card").forEach((c) => {
+        c.classList.toggle("hidden", f !== "all" && c.dataset.sev !== f);
+      });
+    }
+    const obs = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) {
+          document.querySelectorAll(".toc a").forEach((a) => a.classList.toggle("active", a.dataset.toc === e.target.id));
+        }
+      });
+    }, { rootMargin: "-25% 0px -65% 0px" });
+    document.querySelectorAll("article.card").forEach((c) => obs.observe(c));
+
+    renderDecisions();
+    renderUnifiedPreview();
+  </script>
+</body>
+</html>

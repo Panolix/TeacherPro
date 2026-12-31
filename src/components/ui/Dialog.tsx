@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { IconButton } from "./IconButton";
@@ -60,10 +60,28 @@ export function Dialog({
     dialogIdRef.current = Symbol("dialog");
   }
   const descriptionId = useId();
+  const [rendered, setRendered] = useState(open);
+  const [closing, setClosing] = useState(false);
+
   // Keep the latest callback without re-running the focus effect whenever the
   // parent passes a fresh inline function.
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+      return;
+    }
+    if (!rendered) return;
+    setClosing(true);
+    const timer = window.setTimeout(() => {
+      setRendered(false);
+      setClosing(false);
+    }, 160);
+    return () => window.clearTimeout(timer);
+  }, [open, rendered]);
 
   useEffect(() => {
     if (!open) return;
@@ -147,7 +165,7 @@ export function Dialog({
     };
   }, [open, reclaimIframeFocus]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   return createPortal(
     <div
@@ -159,7 +177,7 @@ export function Dialog({
         .join(" ")}
     >
       <div
-        className="tp-modal-backdrop absolute inset-0 bg-black/55 backdrop-blur-[2px]"
+        className={`tp-modal-backdrop absolute inset-0 bg-black/55 backdrop-blur-[2px]${closing ? " is-closing" : ""}`}
         onMouseDown={onClose}
         aria-hidden="true"
       />
@@ -171,7 +189,7 @@ export function Dialog({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={[
-          "tp-modal-card relative flex max-h-[calc(100vh-2rem)] w-full flex-col overflow-hidden rounded-[var(--tp-radius-modal)] shadow-2xl",
+          `tp-modal-card relative flex max-h-[calc(100vh-2rem)] w-full flex-col overflow-hidden rounded-[var(--tp-radius-modal)] shadow-2xl${closing ? " is-closing" : ""}`,
           panelClassName,
         ]
           .filter(Boolean)

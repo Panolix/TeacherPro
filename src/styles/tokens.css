@@ -59,9 +59,11 @@ body {
   --tp-bg-6:      #3c3c3c;  /* strong hover */
 
   /* Borders */
-  --tp-b-1:       #282828;  /* hairline panel dividers */
-  --tp-b-2:       #353535;  /* standard control borders */
-  --tp-b-3:       #474747;  /* emphasized borders, focus/hover frames */
+  --tp-b-1:           #282828;  /* hairline panel dividers */
+  --tp-b-2:           #353535;  /* standard control borders */
+  --tp-b-3:           #474747;  /* emphasized borders, focus/hover frames */
+  --tp-input-b:       #636363;  /* WCAG 1.4.11 (3.05:1) input border parity with Lore & FolioScan */
+  --tp-input-b-hover: #7a7a7a;  /* input border hover */
 
   /* Text scale (Suite Parity — crisp #f5 / #d4 / #a6 / #94 matching Lore & TB) */
   --tp-t-1:       #f5f5f5;  /* primary */
