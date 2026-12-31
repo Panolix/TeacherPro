@@ -781,7 +781,13 @@ async fn process_and_embed_pdf(
         .await?;
         return Ok(None);
     }
-    let texts: Vec<String> = chunks.iter().map(|c| c.text.clone()).collect();
+    let texts: Vec<String> = chunks
+        .iter()
+        .map(|c| {
+            let title = chunk::display_title_from_source(&c.source_file);
+            chunk::embedding_input(&title, "", &c.text)
+        })
+        .collect();
 
     if scan_cancelled() {
         return Err("cancelled".to_string());
@@ -1065,7 +1071,17 @@ pub async fn subject_db_import_lore(
         if lore_chunks.is_empty() {
             return Err("The Lore book contains no text units to import.".to_string());
         }
-        let texts: Vec<String> = lore_chunks.iter().map(|c| c.text.clone()).collect();
+        let book_title = book.preview.title.clone();
+        let texts: Vec<String> = lore_chunks
+            .iter()
+            .map(|c| {
+                chunk::embedding_input(
+                    &book_title,
+                    c.section_label.as_deref().unwrap_or(""),
+                    &c.text,
+                )
+            })
+            .collect();
         let vectors = embeddings::embed_document_for(&app, &embedder_id, &texts, Some(&SCAN_CANCEL))?;
 
         // Normalize for pure dot-product cosine and preserve Lore metadata in
@@ -1085,6 +1101,8 @@ pub async fn subject_db_import_lore(
                     language,
                     lc.printed_page,
                     lc.section_label,
+                    lc.kind,
+                    lc.role,
                     vector,
                 )
             })
@@ -1227,10 +1245,12 @@ pub async fn subject_db_query(
     let top_k = top_k.clamp(1, 50) as usize;
     let rerank_enabled = rerank.unwrap_or(false);
     let candidate_k = if rerank_enabled {
-        reranker::candidate_pool_size(top_k)
+        reranker::candidate_pool_size(top_k).max(store_sqlite::hybrid_candidate_count(top_k))
     } else {
-        top_k * 2
+        store_sqlite::hybrid_candidate_count(top_k)
     };
+    let intent = embeddings::detect_query_intent(&query, None, None);
+    let keep_non_content = store_sqlite::is_reference_query(&query);
 
     let db_path = store_sqlite::checked_db_path(&vault_path)?;
     if !db_path.exists() {
@@ -1272,7 +1292,7 @@ pub async fn subject_db_query(
         // concurrent import/delete cannot make winners disappear or mismatch.
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
         store_sqlite::assert_embedder(&tx, &embedder_for_index)?;
-        let dense = store_sqlite::dense_search(
+        let dense = store_sqlite::dense_search_with_role_filter(
             &tx,
             &subject,
             query_grade.as_deref(),
@@ -1280,20 +1300,20 @@ pub async fn subject_db_query(
             file.as_deref(),
             &query_vec,
             candidate_k,
+            keep_non_content,
         )?;
-        // Precise AND-only FTS matches: OR-fallback stopword matches are
-        // excluded from RRF (calibrated on the textbook + exercise-sheet benchmarks).
-        let search = |query: &str| store_sqlite::fts_search_precise(
-            &tx, &subject, query_grade.as_deref(), query_topic.as_deref(),
-            file.as_deref(), query, candidate_k,
-        );
-        let mut fts = search(&fts_query)?;
-        let precise_empty = fts.is_empty();
-        if precise_empty {
-            if let Some(terms) = store_sqlite::question_terms(&fts_query) {
-                fts = search(&terms)?;
-            }
-        }
+        // Strict-first FTS ladder (exact/orthographic, acronym/compound,
+        // question fallback, lightweight stemming) with pre-LIMIT role filter.
+        let (fts, precise_empty) = store_sqlite::fts_search_hybrid_with_role_filter(
+            &tx,
+            &subject,
+            query_grade.as_deref(),
+            query_topic.as_deref(),
+            file.as_deref(),
+            &fts_query,
+            candidate_k,
+            keep_non_content,
+        )?;
         let ids: Vec<i64> = dense
             .iter()
             .chain(fts.iter())
@@ -1320,12 +1340,18 @@ pub async fn subject_db_query(
             candidates
         } else {
             crate::ai::client::run_blocking(move || {
-                Ok(reranker::rerank_rows_or_fallback(app, &query, candidates, top_k))
+                Ok(reranker::rerank_rows_with_intent_or_fallback(
+                    app, &query, candidates, top_k, intent,
+                ))
             })
             .await?
         }
     } else {
-        store_sqlite::fuse(dense, fts, top_k)
+        let mut fused = store_sqlite::fuse(dense, fts, candidate_k);
+        store_sqlite::apply_hybrid_priors(&query, &mut fused, intent);
+        reranker::diversify_by_source_rrf(&mut fused);
+        fused.truncate(top_k);
+        fused
     };
 
     Ok(final_rows

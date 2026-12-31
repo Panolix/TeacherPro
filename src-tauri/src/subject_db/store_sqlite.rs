@@ -23,6 +23,9 @@ pub struct StoredChunkRow {
     pub page: i64,
     pub lang: String,
     pub text: String,
+    pub section_label: Option<String>,
+    pub kind: Option<String>,
+    pub role: Option<String>,
 }
 
 pub struct ScoredRow {
@@ -150,7 +153,11 @@ fn create_schema(conn: &Connection) -> Result<(), String> {
             source_file TEXT NOT NULL,
             page INTEGER NOT NULL,
             lang TEXT NOT NULL,
-            text TEXT NOT NULL
+            text TEXT NOT NULL,
+            printed_page TEXT,
+            section_label TEXT,
+            kind TEXT,
+            role TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks(doc_key);
         CREATE INDEX IF NOT EXISTS idx_chunks_hier ON chunks(subject, grade, topic);
@@ -158,19 +165,44 @@ fn create_schema(conn: &Connection) -> Result<(), String> {
             chunk_id INTEGER PRIMARY KEY REFERENCES chunks(chunk_id) ON DELETE CASCADE,
             vec BLOB NOT NULL
         );
-        CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(
-            text, content='chunks', content_rowid='chunk_id', tokenize='unicode61'
-        );
-        CREATE TRIGGER IF NOT EXISTS fts_ins AFTER INSERT ON chunks BEGIN
-            INSERT INTO fts(rowid, text) VALUES (new.chunk_id, new.text);
-        END;
-        CREATE TRIGGER IF NOT EXISTS fts_del AFTER DELETE ON chunks BEGIN
-            INSERT INTO fts(fts, rowid, text) VALUES ('delete', old.chunk_id, old.text);
-        END;
         "#,
     )
     .map_err(|e| format!("Failed to create schema: {e}"))?;
     ensure_optional_columns(conn)?;
+    ensure_fts_schema(conn)?;
+    Ok(())
+}
+
+/// Ensure FTS5 indexes `text`, `section_label`, and `source_file`.
+/// Upgrades legacy 1-column `fts(text)` tables in place and rebuilds them.
+fn ensure_fts_schema(conn: &Connection) -> Result<(), String> {
+    let fts_exists = table_exists(conn, "fts")?;
+    let has_meta = fts_exists && table_has_column(conn, "fts", "section_label")?;
+    if fts_exists && has_meta {
+        return Ok(());
+    }
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute_batch(
+        r#"
+        DROP TRIGGER IF EXISTS fts_ins;
+        DROP TRIGGER IF EXISTS fts_del;
+        DROP TABLE IF EXISTS fts;
+        CREATE VIRTUAL TABLE fts USING fts5(
+            text, section_label, source_file, content='chunks', content_rowid='chunk_id', tokenize='unicode61'
+        );
+        CREATE TRIGGER fts_ins AFTER INSERT ON chunks BEGIN
+            INSERT INTO fts(rowid, text, section_label, source_file)
+            VALUES (new.chunk_id, new.text, new.section_label, new.source_file);
+        END;
+        CREATE TRIGGER fts_del AFTER DELETE ON chunks BEGIN
+            INSERT INTO fts(fts, rowid, text, section_label, source_file)
+            VALUES ('delete', old.chunk_id, old.text, old.section_label, old.source_file);
+        END;
+        INSERT INTO fts(fts) VALUES('rebuild');
+        "#,
+    )
+    .map_err(|e| format!("Failed to upgrade FTS schema: {e}"))?;
+    tx.commit().map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -195,6 +227,8 @@ fn ensure_optional_columns(conn: &Connection) -> Result<(), String> {
         ("documents", "source_book_dir", "TEXT"),
         ("chunks", "printed_page", "TEXT"),
         ("chunks", "section_label", "TEXT"),
+        ("chunks", "kind", "TEXT"),
+        ("chunks", "role", "TEXT"),
     ] {
         if !table_has_column(conn, table, column)? {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {ty};"))
@@ -247,12 +281,15 @@ pub(super) type LoreIndexRow = (
     String,
     Option<String>,
     Option<String>,
+    Option<String>,
+    Option<String>,
     Vec<f32>,
 );
 
 /// Insert/replace a Lore-imported document while storing optional
-/// `source_book_dir`, `printed_page`, and `section_label` metadata outside
-/// `chunks.text` so FTS5, language detection, and embeddings remain clean.
+/// `source_book_dir`, `printed_page`, `section_label`, `kind`, and `role`
+/// metadata outside `chunks.text` so displayed snippets and language detection
+/// remain clean.
 #[allow(clippy::too_many_arguments)]
 pub fn replace_lore_document(
     conn: &Connection,
@@ -277,14 +314,14 @@ pub fn replace_lore_document(
     {
         let mut insert_chunk = tx
             .prepare_cached(
-                "INSERT INTO chunks (doc_key, subject, grade, topic, source_file, page, lang, text, printed_page, section_label)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT INTO chunks (doc_key, subject, grade, topic, source_file, page, lang, text, printed_page, section_label, kind, role)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             )
             .map_err(|e| e.to_string())?;
         let mut insert_vec = tx
             .prepare_cached("INSERT INTO vecs (chunk_id, vec) VALUES (?1, ?2)")
             .map_err(|e| e.to_string())?;
-        for (text, page, lang, printed_page, section_label, vec) in rows {
+        for (text, page, lang, printed_page, section_label, kind, role, vec) in rows {
             insert_chunk
                 .execute(params![
                     doc_key,
@@ -296,7 +333,9 @@ pub fn replace_lore_document(
                     lang,
                     text,
                     printed_page,
-                    section_label
+                    section_label,
+                    kind,
+                    role
                 ])
                 .map_err(|e| e.to_string())?;
             let chunk_id = tx.last_insert_rowid();
@@ -675,12 +714,182 @@ impl Ord for ScoredCandidate {
     }
 }
 
+/// Minimum keyword/dense candidate pool per branch in hybrid search before RRF
+/// (matches Lore `db::hybrid_candidate_count`).
+pub fn hybrid_candidate_count(top_k: usize) -> usize {
+    top_k.saturating_mul(4).max(40)
+}
+
+/// Whether a query explicitly asks for reference/navigation/boilerplate
+/// material rather than lesson content (ported from Lore `ranking::is_reference_query`).
+pub fn is_reference_query(query: &str) -> bool {
+    let norm = normalize_match_text(query);
+    if norm.is_empty() {
+        return false;
+    }
+    const CUES: &[&str] = &[
+        "vocabulary", "vocab", "wordbank", "word bank", "glossary", "worterverzeichnis",
+        "woerterverzeichnis", "vokabelverzeichnis", "vokabeln", "vokabel", "bedeutung",
+        "bedeutungen", "ubersetzung", "uebersetzung", "translation", "contents",
+        "table of contents", "inhalt", "inhaltsverzeichnis", "overview", "ubersicht",
+        "uebersicht", "index", "register", "appendix", "anhang", "solutions", "losung",
+        "losungen", "loesung", "loesungen", "answer", "answers", "answer key", "credits",
+        "picture credits", "photo credits", "image credits", "imprint", "impressum",
+        "bildnachweis", "copyright", "front matter", "frontmatter", "vorspann", "vorwort",
+        "preface", "title page", "titelblatt",
+    ];
+    let hay: Vec<&str> = norm.split_whitespace().collect();
+    CUES.iter().any(|cue| {
+        let needle: Vec<&str> = cue.split_whitespace().collect();
+        !needle.is_empty()
+            && needle.len() <= hay.len()
+            && hay.windows(needle.len()).any(|w| w == needle.as_slice())
+    })
+}
+
+fn is_solution_chunk(row: &StoredChunkRow) -> bool {
+    row.kind
+        .as_deref()
+        .is_some_and(|k| matches!(k.trim().to_ascii_lowercase().as_str(), "solution" | "solutions"))
+        || row
+            .role
+            .as_deref()
+            .is_some_and(|r| matches!(r.trim().to_ascii_lowercase().as_str(), "solution" | "solutions"))
+}
+
+fn fold_match_char(ch: char) -> char {
+    match ch.to_lowercase().next().unwrap_or(ch) {
+        'ä' => 'a',
+        'á' | 'à' | 'â' | 'ã' | 'å' => 'a',
+        'ö' => 'o',
+        'ó' | 'ò' | 'ô' | 'õ' => 'o',
+        'ü' => 'u',
+        'ú' | 'ù' | 'û' => 'u',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ç' => 'c',
+        'ñ' => 'n',
+        other => other,
+    }
+}
+
+fn normalize_match_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut pending_space = false;
+    for ch in text.chars() {
+        if matches!(ch, 'ß' | 'ẞ') {
+            if pending_space && !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str("ss");
+            pending_space = false;
+            continue;
+        }
+        let folded = fold_match_char(ch);
+        if folded.is_alphanumeric() {
+            if pending_space && !out.is_empty() {
+                out.push(' ');
+            }
+            out.push(folded);
+            pending_space = false;
+        } else if !out.is_empty() {
+            pending_space = true;
+        }
+    }
+    out
+}
+
+fn contains_phrase(haystack: &str, phrase: &str) -> bool {
+    let hay: Vec<&str> = haystack.split_whitespace().collect();
+    let needle: Vec<&str> = phrase.split_whitespace().collect();
+    !needle.is_empty()
+        && needle.len() <= hay.len()
+        && hay.windows(needle.len()).any(|w| w == needle.as_slice())
+}
+
+/// Apply Lore's soft heading/opening-text boost and solution-key penalty on
+/// RRF scores (called before truncation on the non-rerank hybrid path).
+pub fn apply_hybrid_priors(
+    query: &str,
+    hits: &mut [ScoredRow],
+    intent: crate::ai::embeddings::QueryIntent,
+) {
+    const HYBRID_TITLE_WEIGHT: f32 = 0.0025;
+    const SOLUTION_HYBRID_MULTIPLIER: f32 = 0.85;
+    let query_norm = normalize_match_text(query);
+    if query_norm.chars().count() < 4 {
+        return;
+    }
+    for hit in hits.iter_mut() {
+        let mut prior = 0.0_f32;
+        let section_norm = hit
+            .row
+            .section_label
+            .as_deref()
+            .map(normalize_match_text)
+            .unwrap_or_default();
+        let title_norm = normalize_match_text(&super::chunk::display_title_from_source(
+            &hit.row.source_file,
+        ));
+        let text_norm = normalize_match_text(&hit.row.text);
+        if !section_norm.is_empty() && contains_phrase(&section_norm, &query_norm) {
+            prior = prior.max(if section_norm == query_norm { 1.0 } else { 0.6 });
+        }
+        if !title_norm.is_empty() && contains_phrase(&title_norm, &query_norm) {
+            prior = prior.max(0.45);
+        }
+        let head_end = text_norm
+            .char_indices()
+            .nth(180)
+            .map(|(idx, _)| idx)
+            .unwrap_or(text_norm.len());
+        let head_slice = text_norm[..head_end]
+            .rfind(' ')
+            .filter(|_| head_end < text_norm.len())
+            .map(|end| &text_norm[..end])
+            .unwrap_or(&text_norm[..head_end]);
+        if text_norm == query_norm || text_norm.starts_with(&format!("{query_norm} ")) {
+            prior = prior.max(0.65);
+        } else if contains_phrase(head_slice, &query_norm) {
+            prior = prior.max(0.45);
+        }
+        if prior > 0.0 {
+            hit.score += HYBRID_TITLE_WEIGHT * prior;
+        }
+        if intent != crate::ai::embeddings::QueryIntent::Solution
+            && is_solution_chunk(&hit.row)
+            && hit.score >= 0.0
+        {
+            hit.score *= SOLUTION_HYBRID_MULTIPLIER;
+        }
+    }
+    hits.sort_by(|a, b| {
+        b.score
+            .total_cmp(&a.score)
+            .then_with(|| a.row.chunk_id.cmp(&b.row.chunk_id))
+    });
+}
+
+fn optional_meta_exprs(conn: &Connection, alias: &str) -> (String, String, String, bool) {
+    let has_sec = table_has_column(conn, "chunks", "section_label").unwrap_or(false);
+    let has_kind = table_has_column(conn, "chunks", "kind").unwrap_or(false);
+    let has_role = table_has_column(conn, "chunks", "role").unwrap_or(false);
+    let p = if alias.is_empty() {
+        String::new()
+    } else {
+        format!("{alias}.")
+    };
+    (
+        if has_sec { format!("{p}section_label") } else { "NULL".to_string() },
+        if has_kind { format!("{p}kind") } else { "NULL".to_string() },
+        if has_role { format!("{p}role") } else { "NULL".to_string() },
+        has_role,
+    )
+}
+
 /// Dense retrieval: cosine over all vectors under the hierarchy filter.
-///
-/// The scan reads only `(chunk_id, vec)` and computes the dot product straight
-/// from the little-endian blob — no per-row `Vec<f32>`. Only the best `top_k`
-/// chunk ids are buffered (min-heap), and their text/metadata is fetched in a
-/// second pass, so memory stays flat as a subject grows.
+/// Keeps all roles (used by existing tests).
+#[cfg(test)]
 pub fn dense_search(
     conn: &Connection,
     subject: &str,
@@ -690,26 +899,51 @@ pub fn dense_search(
     query_vec: &[f32],
     top_k: usize,
 ) -> Result<Vec<ScoredRow>, String> {
+    dense_search_with_role_filter(conn, subject, grade, topic, file, query_vec, top_k, true)
+}
+
+/// Dense retrieval that filters out `front_matter`/`contents` roles *before*
+/// top-K selection when `keep_non_content` is false (Lore `v1.5.4` `B2`).
+#[allow(clippy::too_many_arguments)]
+pub fn dense_search_with_role_filter(
+    conn: &Connection,
+    subject: &str,
+    grade: Option<&str>,
+    topic: Option<&str>,
+    file: Option<&str>,
+    query_vec: &[f32],
+    top_k: usize,
+    keep_non_content: bool,
+) -> Result<Vec<ScoredRow>, String> {
     if top_k == 0 || query_vec.is_empty() {
         return Ok(Vec::new());
     }
 
-    let mut stmt = conn
-        .prepare(
-            "SELECT c.chunk_id, v.vec
-             FROM chunks c JOIN vecs v ON v.chunk_id = c.chunk_id
-             WHERE c.subject = ?1
-               AND (?2 IS NULL OR c.grade = ?2)
-               AND (?3 IS NULL OR c.topic = ?3)
-               AND (?4 IS NULL OR c.source_file = ?4)",
-        )
-        .map_err(|e| e.to_string())?;
+    let (sec_expr, kind_expr, role_expr, has_role) = optional_meta_exprs(conn, "");
+    let role_clause = if has_role {
+        "AND (?5 = 1 OR c.role IS NULL OR lower(c.role) NOT IN ('front_matter', 'front-matter', 'contents', 'toc'))"
+    } else {
+        ""
+    };
+    let scan_sql = format!(
+        "SELECT c.chunk_id, v.vec
+         FROM chunks c JOIN vecs v ON v.chunk_id = c.chunk_id
+         WHERE c.subject = ?1
+           AND (?2 IS NULL OR c.grade = ?2)
+           AND (?3 IS NULL OR c.topic = ?3)
+           AND (?4 IS NULL OR c.source_file = ?4)
+           {role_clause}"
+    );
+    let mut stmt = conn.prepare(&scan_sql).map_err(|e| e.to_string())?;
 
     let expected_bytes = query_vec.len() * 4;
     let mut best: BinaryHeap<Reverse<ScoredCandidate>> = BinaryHeap::with_capacity(top_k);
-    let mut rows = stmt
-        .query(params![subject, grade, topic, file])
-        .map_err(|e| e.to_string())?;
+    let mut rows = if has_role {
+        stmt.query(params![subject, grade, topic, file, i64::from(keep_non_content)])
+    } else {
+        stmt.query(params![subject, grade, topic, file])
+    }
+    .map_err(|e| e.to_string())?;
     while let Some(row) = rows.next().map_err(|e| e.to_string())? {
         let chunk_id: i64 = row.get(0).map_err(|e| e.to_string())?;
         // Borrow the blob straight from SQLite's row buffer instead of
@@ -740,12 +974,11 @@ pub fn dense_search(
     let mut winners: Vec<ScoredCandidate> = best.into_iter().map(|Reverse(c)| c).collect();
     winners.sort_by(|a, b| b.score.total_cmp(&a.score));
 
-    let mut fetch = conn
-        .prepare_cached(
-            "SELECT subject, grade, topic, source_file, page, lang, text
-             FROM chunks WHERE chunk_id = ?1",
-        )
-        .map_err(|e| e.to_string())?;
+    let fetch_sql = format!(
+        "SELECT subject, grade, topic, source_file, page, lang, text, {sec_expr}, {kind_expr}, {role_expr}
+         FROM chunks WHERE chunk_id = ?1"
+    );
+    let mut fetch = conn.prepare_cached(&fetch_sql).map_err(|e| e.to_string())?;
     let mut scored = Vec::with_capacity(winners.len());
     for winner in winners {
         let row = fetch
@@ -759,6 +992,9 @@ pub fn dense_search(
                     page: r.get(4)?,
                     lang: r.get(5)?,
                     text: r.get(6)?,
+                    section_label: r.get(7)?,
+                    kind: r.get(8)?,
+                    role: r.get(9)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -768,6 +1004,96 @@ pub fn dense_search(
         });
     }
     Ok(scored)
+}
+
+const NUMBER_LABEL_WORDS: &[&str] = &[
+    "unit", "chapter", "kapitel", "part", "teil", "page", "seite", "task", "exercise",
+    "aufgabe", "übung", "section", "abschnitt", "lesson", "lektion", "grade", "klasse",
+];
+
+/// Widely used school-subject acronyms and their full forms (ported from Lore
+/// `db/query_helpers.rs`). Only ALL-CAPS query tokens trigger expansion.
+const ACRONYM_ALIASES: &[(&str, &[&[&str]])] = &[
+    ("ddr", &[&["deutsche", "demokratische", "republik"], &["german", "democratic", "republic"]]),
+    ("brd", &[&["bundesrepublik", "deutschland"]]),
+    ("gdr", &[&["german", "democratic", "republic"]]),
+    ("frg", &[&["federal", "republic", "germany"]]),
+    ("udssr", &[&["sowjetunion"], &["union", "sowjetischen", "sozialistischen", "republiken"]]),
+    ("sowjetunion", &[&["udssr"]]),
+    ("usa", &[&["vereinigte", "staaten"], &["united", "states"]]),
+    ("uk", &[&["united", "kingdom"], &["großbritannien"]]),
+    ("eu", &[&["europäische", "union"], &["european", "union"]]),
+    ("un", &[&["vereinte", "nationen"], &["united", "nations"]]),
+    ("uno", &[&["vereinte", "nationen"], &["united", "nations"]]),
+    ("nato", &[&["north", "atlantic", "treaty", "organization"], &["nordatlantikpakt"]]),
+    ("ksze", &[&["konferenz", "sicherheit", "zusammenarbeit", "europa"]]),
+    ("ewg", &[&["europäische", "wirtschaftsgemeinschaft"]]),
+    ("eg", &[&["europäische", "gemeinschaft"]]),
+    ("nsdap", &[&["nationalsozialistische", "deutsche", "arbeiterpartei"]]),
+    ("fdj", &[&["freie", "deutsche", "jugend"]]),
+    ("rgw", &[&["rat", "gegenseitige", "wirtschaftshilfe"]]),
+    ("gatt", &[&["general", "agreement", "tariffs", "trade"]]),
+    ("wto", &[&["world", "trade", "organization"]]),
+];
+
+fn spelling_variants(raw: &str) -> Vec<String> {
+    let lower = raw.to_lowercase();
+    let mut variants = vec![lower.clone()];
+    let push = |list: &mut Vec<String>, cand: String| {
+        if cand.chars().count() >= 2 && !list.contains(&cand) {
+            list.push(cand);
+        }
+    };
+    // SQLite unicode61 folds ẞ ↔ ß but does not fold ß ↔ ss.
+    if lower.contains('ß') || lower.contains('\u{1e9e}') {
+        push(&mut variants, lower.replace(['ß', '\u{1e9e}'], "ss"));
+    } else if lower.contains("ss") {
+        push(&mut variants, lower.replacen("ss", "ß", 1));
+    }
+    // English-keyboard German umlaut spellings: "maechte" -> "machte" (matches "Mächte").
+    if lower.contains("ae") || lower.contains("oe") || lower.contains("ue") {
+        let folded = lower
+            .replace("ae", "a")
+            .replace("oe", "o")
+            .replace("ue", "u");
+        if folded != lower {
+            push(&mut variants, folded);
+        }
+    }
+    variants
+}
+
+fn format_variant_group(variants: &[String]) -> String {
+    if variants.len() == 1 {
+        format!("\"{}\"*", variants[0])
+    } else {
+        let clause = variants
+            .iter()
+            .map(|v| format!("\"{v}\"*"))
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        format!("({clause})")
+    }
+}
+
+fn raw_query_tokens(query: &str) -> Vec<String> {
+    let sanitized: String = super::chunk::normalize_glyphs(query)
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == ' ' { c } else { ' ' })
+        .collect();
+    let raw: Vec<&str> = sanitized.split_whitespace().collect();
+    raw.iter()
+        .enumerate()
+        .filter(|(idx, tok)| {
+            if tok.chars().count() >= 2 {
+                return true;
+            }
+            tok.chars().all(|c| c.is_ascii_digit())
+                && *idx > 0
+                && NUMBER_LABEL_WORDS.contains(&raw[*idx - 1].to_lowercase().as_str())
+        })
+        .map(|(_, tok)| (*tok).to_string())
+        .collect()
 }
 
 /// Escape a query into prefix tokens so partial German words still match.
@@ -784,22 +1110,126 @@ fn fts_prefix_tokens(query: &str) -> Vec<String> {
         .collect();
     sanitized
         .split_whitespace()
-        .map(|w| {
-            let lower = w.to_lowercase();
-            // SQLite unicode61 folds ẞ ↔ ß but does not fold ß ↔ ss.
-            // Emit a parenthesized OR group; callers must join tokens with
-            // explicit `AND` (implicit AND after `)` is an FTS5 syntax error).
-            if lower.contains('ß') || lower.contains('\u{1e9e}') {
-                let ss = w.replace(['ß', '\u{1e9e}'], "ss");
-                format!("(\"{w}\"* OR \"{ss}\"*)")
-            } else if lower.matches("ss").count() == 1 {
-                let sz = lower.replacen("ss", "ß", 1);
-                format!("(\"{w}\"* OR \"{sz}\"*)")
-            } else {
-                format!("\"{w}\"*")
-            }
-        })
+        .map(|w| format_variant_group(&spelling_variants(w)))
         .collect()
+}
+
+fn is_all_caps_acronym(term: &str) -> bool {
+    let mut letters = 0usize;
+    for ch in term.chars() {
+        if ch.is_alphabetic() {
+            letters += 1;
+            if !ch.is_uppercase() {
+                return false;
+            }
+        }
+    }
+    letters >= 2
+}
+
+fn has_vowel(text: &str) -> bool {
+    text.chars().any(|ch| {
+        matches!(
+            ch.to_lowercase().next().unwrap_or(ch),
+            'a' | 'e' | 'i' | 'o' | 'u' | 'ä' | 'ö' | 'ü' | 'y'
+        )
+    })
+}
+
+fn alias_expanded_fts_query(query: &str) -> Option<String> {
+    let tokens = raw_query_tokens(query);
+    if tokens.is_empty() {
+        return None;
+    }
+    let mut changed = false;
+    let mut groups = Vec::with_capacity(tokens.len());
+    for term in &tokens {
+        // Preserve orthographic variants (`ß`/`ss`, `ae`/`oe`/`ue`) inside
+        // alias/compound queries so mixed queries like "DDR Maechte" match.
+        let mut alternatives: Vec<String> = spelling_variants(term)
+            .into_iter()
+            .map(|v| format!("\"{v}\"*"))
+            .collect();
+        let lower = term.to_lowercase();
+        let mut alias_hit = false;
+        if is_all_caps_acronym(term) {
+            for (_, expansion_list) in ACRONYM_ALIASES.iter().filter(|(a, _)| *a == lower) {
+                for words in *expansion_list {
+                    let parts = words
+                        .iter()
+                        .map(|w| format!("\"{w}\"*"))
+                        .collect::<Vec<_>>()
+                        .join(" AND ");
+                    alternatives.push(format!("({parts})"));
+                    alias_hit = true;
+                }
+            }
+        }
+        if !alias_hit && term.chars().all(char::is_alphabetic) {
+            let chars: Vec<char> = term.chars().collect();
+            // Allow 3-char German compound tails such as "-bau" ("Mauerbau" ->
+            // "Mauer" + "bau"), "-tag", "-rat", "-zug", matching Lore's
+            // title compound matcher (`ranking.rs`).
+            if chars.len() >= 7 {
+                let mut added = 0;
+                for split in 4..=chars.len().saturating_sub(3) {
+                    let head: String = chars[..split].iter().collect();
+                    let tail: String = chars[split..].iter().collect();
+                    if has_vowel(&head) && has_vowel(&tail) {
+                        alternatives.push(format!("(\"{head}\"* AND \"{tail}\"*)"));
+                        added += 1;
+                        if added >= 3 {
+                            break;
+                        }
+                    }
+                }
+                if added > 0 {
+                    changed = true;
+                }
+            }
+        } else if alias_hit {
+            changed = true;
+        }
+        if alternatives.len() == 1 {
+            groups.push(alternatives.remove(0));
+        } else {
+            groups.push(format!("({})", alternatives.join(" OR ")));
+        }
+    }
+    changed.then(|| groups.join(" AND "))
+}
+
+fn stemmed_fts_query(query: &str) -> Option<String> {
+    let tokens = raw_query_tokens(query);
+    if tokens.is_empty() {
+        return None;
+    }
+    let mut changed = false;
+    let mut groups = Vec::with_capacity(tokens.len());
+    for term in &tokens {
+        let lower = term.to_lowercase();
+        let mut variants = spelling_variants(term);
+        let stem_opt = if let Some(stem) = lower.strip_suffix("ies") {
+            (stem.chars().count() >= 4).then(|| format!("{stem}y"))
+        } else {
+            ["ing", "ed", "en", "er", "es", "e", "n", "s"]
+                .iter()
+                .find_map(|suffix| {
+                    lower
+                        .strip_suffix(suffix)
+                        .filter(|stem| stem.chars().count() >= 5)
+                        .map(str::to_string)
+                })
+        };
+        if let Some(stem) = stem_opt {
+            if stem != lower && !variants.contains(&stem) {
+                variants.push(stem);
+                changed = true;
+            }
+        }
+        groups.push(format_variant_group(&variants));
+    }
+    changed.then(|| groups.join(" AND "))
 }
 
 /// Second pass for questions only, after the literal AND search returned
@@ -817,7 +1247,9 @@ pub fn question_terms(query: &str) -> Option<String> {
         | "der" | "die" | "das" | "den" | "dem" | "des" | "ein" | "eine" | "einer" | "einem" | "einen"
         | "ist" | "sind" | "war" | "waren" | "hat" | "haben" | "hatte" | "hatten" | "von" | "im" | "und"))
         .collect();
-    let mut distinctive = terms.iter().filter(|w| w.chars().count() >= 4 && w.chars().any(char::is_alphabetic));
+    let mut distinctive = terms.iter().filter(|w| {
+        (w.chars().count() >= 4 && w.chars().any(char::is_alphabetic)) || is_all_caps_acronym(w)
+    });
     let first = distinctive.next()?;
     distinctive.any(|w| !w.eq_ignore_ascii_case(first)).then(|| terms.join(" "))
 }
@@ -828,6 +1260,7 @@ pub fn question_terms(query: &str) -> Option<String> {
 /// deliberately excluded there: benchmarks on the 260-page history textbook
 /// and the English/German exercise sheets showed OR matches inject enough
 /// noise into RRF to lower MRR (0.90 vs 0.95–0.97 for dense + precise FTS).
+#[cfg(test)]
 pub fn fts_search_precise(
     conn: &Connection,
     subject: &str,
@@ -837,6 +1270,20 @@ pub fn fts_search_precise(
     query: &str,
     top_k: usize,
 ) -> Result<Vec<ScoredRow>, String> {
+    fts_search_precise_with_role_filter(conn, subject, grade, topic, file, query, top_k, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn fts_search_precise_with_role_filter(
+    conn: &Connection,
+    subject: &str,
+    grade: Option<&str>,
+    topic: Option<&str>,
+    file: Option<&str>,
+    query: &str,
+    top_k: usize,
+    keep_non_content: bool,
+) -> Result<Vec<ScoredRow>, String> {
     if top_k == 0 {
         return Ok(Vec::new());
     }
@@ -845,7 +1292,123 @@ pub fn fts_search_precise(
         return Ok(Vec::new());
     }
     let and_query = tokens.join(" AND ");
-    run_fts_match(conn, subject, grade, topic, file, &and_query, top_k)
+    run_fts_match(conn, subject, grade, topic, file, &and_query, top_k, keep_non_content)
+}
+
+/// Hybrid FTS retrieval following Lore's strict-first expansion ladder:
+/// 1. exact + orthographic AND (`ß`/`ss`, `ae`/`oe`/`ue`)
+/// 2. ALL-CAPS acronym + dictionary-free German compound splitting
+/// 3. question fallback (returns `precise_empty = true` when passes 1–2 missed)
+/// 4. lightweight stemming AND fallback when still below `top_k`
+#[allow(clippy::too_many_arguments)]
+pub fn fts_search_hybrid_with_role_filter(
+    conn: &Connection,
+    subject: &str,
+    grade: Option<&str>,
+    topic: Option<&str>,
+    file: Option<&str>,
+    query: &str,
+    top_k: usize,
+    keep_non_content: bool,
+) -> Result<(Vec<ScoredRow>, bool), String> {
+    if top_k == 0 {
+        return Ok((Vec::new(), true));
+    }
+    let mut hits = fts_search_precise_with_role_filter(
+        conn,
+        subject,
+        grade,
+        topic,
+        file,
+        query,
+        top_k,
+        keep_non_content,
+    )?;
+    if hits.len() < top_k {
+        if let Some(expanded) = alias_expanded_fts_query(query) {
+            append_fts_match(
+                &mut hits,
+                conn,
+                subject,
+                grade,
+                topic,
+                file,
+                &expanded,
+                top_k,
+                keep_non_content,
+            )?;
+        }
+    }
+    let precise_empty = hits.is_empty();
+    if precise_empty {
+        if let Some(terms) = question_terms(query) {
+            hits = fts_search_precise_with_role_filter(
+                conn,
+                subject,
+                grade,
+                topic,
+                file,
+                &terms,
+                top_k,
+                keep_non_content,
+            )?;
+            if hits.len() < top_k {
+                if let Some(expanded) = alias_expanded_fts_query(&terms) {
+                    append_fts_match(
+                        &mut hits,
+                        conn,
+                        subject,
+                        grade,
+                        topic,
+                        file,
+                        &expanded,
+                        top_k,
+                        keep_non_content,
+                    )?;
+                }
+            }
+        }
+    }
+    if hits.len() < top_k {
+        if let Some(stemmed) = stemmed_fts_query(query) {
+            append_fts_match(
+                &mut hits,
+                conn,
+                subject,
+                grade,
+                topic,
+                file,
+                &stemmed,
+                top_k,
+                keep_non_content,
+            )?;
+        }
+    }
+    Ok((hits, precise_empty))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn append_fts_match(
+    hits: &mut Vec<ScoredRow>,
+    conn: &Connection,
+    subject: &str,
+    grade: Option<&str>,
+    topic: Option<&str>,
+    file: Option<&str>,
+    fts_query: &str,
+    top_k: usize,
+    keep_non_content: bool,
+) -> Result<(), String> {
+    let seen: std::collections::HashSet<i64> = hits.iter().map(|h| h.row.chunk_id).collect();
+    for row in run_fts_match(conn, subject, grade, topic, file, fts_query, top_k, keep_non_content)? {
+        if !seen.contains(&row.row.chunk_id) {
+            hits.push(row);
+            if hits.len() >= top_k {
+                break;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Keyword-only retrieval: FTS5 BM25 with an OR fallback when the precise AND
@@ -868,14 +1431,15 @@ pub fn fts_search(
         return Ok(Vec::new());
     }
     let and_query = tokens.join(" AND ");
-    let results = run_fts_match(conn, subject, grade, topic, file, &and_query, top_k)?;
+    let results = run_fts_match(conn, subject, grade, topic, file, &and_query, top_k, true)?;
     if !results.is_empty() || tokens.len() == 1 {
         return Ok(results);
     }
     let or_query = tokens.join(" OR ");
-    run_fts_match(conn, subject, grade, topic, file, &or_query, top_k)
+    run_fts_match(conn, subject, grade, topic, file, &or_query, top_k, true)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_fts_match(
     conn: &Connection,
     subject: &str,
@@ -884,10 +1448,24 @@ fn run_fts_match(
     file: Option<&str>,
     fts_query: &str,
     top_k: usize,
+    keep_non_content: bool,
 ) -> Result<Vec<ScoredRow>, String> {
-    let sql =
+    let has_fts_meta = table_has_column(conn, "fts", "section_label").unwrap_or(false);
+    let rank_expr = if has_fts_meta {
+        "bm25(fts, 1.0, 2.5, 2.0)"
+    } else {
+        "bm25(fts)"
+    };
+    let (sec_expr, kind_expr, role_expr, has_role) = optional_meta_exprs(conn, "c");
+    let role_clause = if has_role {
+        "AND (?7 = 1 OR c.role IS NULL OR lower(c.role) NOT IN ('front_matter', 'front-matter', 'contents', 'toc'))"
+    } else {
+        ""
+    };
+    let sql = format!(
         "SELECT c.chunk_id, c.subject, c.grade, c.topic, c.source_file, c.page, c.lang, c.text,
-                bm25(fts) AS rank
+                {sec_expr}, {kind_expr}, {role_expr},
+                {rank_expr} AS rank
          FROM fts
          JOIN chunks c ON c.chunk_id = fts.rowid
          WHERE fts MATCH ?4
@@ -895,29 +1473,49 @@ fn run_fts_match(
            AND (?2 IS NULL OR c.grade = ?2)
            AND (?3 IS NULL OR c.topic = ?3)
            AND (?5 IS NULL OR c.source_file = ?5)
+           {role_clause}
          ORDER BY rank
-         LIMIT ?6";
-    let mut stmt = conn.prepare_cached(sql).map_err(|e| e.to_string())?;
-    let rows = stmt
-        .query_map(
-            params![subject, grade, topic, fts_query, file, top_k as i64],
-            |r| {
-                Ok((
-                    StoredChunkRow {
-                        chunk_id: r.get(0)?,
-                        subject: r.get(1)?,
-                        grade: r.get(2)?,
-                        topic: r.get(3)?,
-                        source_file: r.get(4)?,
-                        page: r.get(5)?,
-                        lang: r.get(6)?,
-                        text: r.get(7)?,
-                    },
-                    r.get::<_, f64>(8)?,
-                ))
+         LIMIT ?6"
+    );
+    let mut stmt = conn.prepare_cached(&sql).map_err(|e| e.to_string())?;
+    let map_row = |r: &rusqlite::Row<'_>| {
+        Ok((
+            StoredChunkRow {
+                chunk_id: r.get(0)?,
+                subject: r.get(1)?,
+                grade: r.get(2)?,
+                topic: r.get(3)?,
+                source_file: r.get(4)?,
+                page: r.get(5)?,
+                lang: r.get(6)?,
+                text: r.get(7)?,
+                section_label: r.get(8)?,
+                kind: r.get(9)?,
+                role: r.get(10)?,
             },
+            r.get::<_, f64>(11)?,
+        ))
+    };
+    let rows = if has_role {
+        stmt.query_map(
+            params![
+                subject,
+                grade,
+                topic,
+                fts_query,
+                file,
+                top_k as i64,
+                i64::from(keep_non_content)
+            ],
+            map_row,
         )
-        .map_err(|e| e.to_string())?;
+    } else {
+        stmt.query_map(
+            params![subject, grade, topic, fts_query, file, top_k as i64],
+            map_row,
+        )
+    }
+    .map_err(|e| e.to_string())?;
 
     let mut scored: Vec<ScoredRow> = Vec::new();
     for row in rows {
@@ -1448,6 +2046,9 @@ mod tests {
                 page: 1,
                 lang: "en".into(),
                 text: format!("chunk {id}"),
+                section_label: None,
+                kind: None,
+                role: None,
             },
             score: 0.0,
         };
@@ -1605,6 +2206,9 @@ mod tests {
                 page: 1,
                 lang: "en".into(),
                 text: format!("chunk {id}"),
+                section_label: None,
+                kind: None,
+                role: None,
             },
             score,
         };
@@ -1744,5 +2348,148 @@ mod tests {
         assert!(conversational
             .iter()
             .any(|row| row.row.text.contains("Klasse 9")));
+    }
+
+    #[test]
+    fn fts_expands_acronyms_umlauts_compounds_and_filters_non_content_roles() {
+        let (_dir, conn) = fixture();
+        replace_lore_document(
+            &conn,
+            "History",
+            "10",
+            "ColdWar",
+            "textbook.lore",
+            "/tmp/lore",
+            &[
+                (
+                    "Inhaltsverzeichnis zur Geschichte".into(),
+                    1,
+                    "deu".into(),
+                    None,
+                    Some("Contents".into()),
+                    Some("explanation".into()),
+                    Some("contents".into()),
+                    vec![1.0, 0.0],
+                ),
+                (
+                    "Die Deutsche Demokratische Republik und die Mächte.".into(),
+                    10,
+                    "deu".into(),
+                    Some("8".into()),
+                    Some("Der Bau der Mauer".into()),
+                    Some("explanation".into()),
+                    Some("main".into()),
+                    vec![0.99, 0.0],
+                ),
+                (
+                    "Lösung zur Aufgabe 1".into(),
+                    90,
+                    "deu".into(),
+                    None,
+                    Some("Lösungen".into()),
+                    Some("solution".into()),
+                    Some("solutions".into()),
+                    vec![0.98, 0.0],
+                ),
+            ],
+            "lore:demo:v3",
+        )
+        .unwrap();
+
+        // Non-content filtering excludes TOC before dense top-K selection.
+        let dense = dense_search_with_role_filter(
+            &conn, "History", Some("10"), Some("ColdWar"), None, &[1.0, 0.0], 2, false,
+        )
+        .unwrap();
+        assert_eq!(dense.len(), 2);
+        assert!(dense.iter().all(|r| r.row.role.as_deref() != Some("contents")));
+
+        // Explicit reference query keeps TOC.
+        assert!(is_reference_query("Inhaltsverzeichnis"));
+        let dense_ref = dense_search_with_role_filter(
+            &conn, "History", Some("10"), Some("ColdWar"), None, &[1.0, 0.0], 1, true,
+        )
+        .unwrap();
+        assert_eq!(dense_ref[0].row.role.as_deref(), Some("contents"));
+
+        // Acronym + umlaut digraph + compound expansion.
+        let (acronym_hits, _) = fts_search_hybrid_with_role_filter(
+            &conn, "History", None, None, None, "DDR Maechte", 5, false,
+        )
+        .unwrap();
+        assert_eq!(acronym_hits.len(), 1);
+        assert!(acronym_hits[0].row.text.contains("Deutsche Demokratische Republik"));
+
+        let (compound_hits, _) = fts_search_hybrid_with_role_filter(
+            &conn, "History", None, None, None, "Mauerbau", 5, false,
+        )
+        .unwrap();
+        assert_eq!(compound_hits.len(), 1);
+
+        // Question fallback also expands acronyms ("DDR") and umlaut digraphs ("Maechte").
+        let (q_hits, q_empty) = fts_search_hybrid_with_role_filter(
+            &conn, "History", None, None, None, "Welche Maechte hatten die DDR?", 5, false,
+        )
+        .unwrap();
+        assert!(q_empty);
+        assert_eq!(q_hits.len(), 1);
+        assert!(q_hits[0].row.text.contains("Deutsche Demokratische Republik"));
+
+        // Solution penalty demotes solutions on general queries, preserves them on solution queries.
+        let mut hits = dense;
+        apply_hybrid_priors("Deutsche Demokratische Republik", &mut hits, crate::ai::embeddings::QueryIntent::General);
+        assert_eq!(hits[0].row.role.as_deref(), Some("main"));
+
+        // Word-boundary check: "test" must not boost "protest".
+        let mut wb = vec![
+            ScoredRow {
+                row: StoredChunkRow {
+                    chunk_id: 1,
+                    subject: "History".into(),
+                    grade: "10".into(),
+                    topic: "ColdWar".into(),
+                    source_file: "protest.pdf".into(),
+                    page: 1,
+                    lang: "eng".into(),
+                    text: "A large protest took place.".into(),
+                    section_label: Some("Protest".into()),
+                    kind: None,
+                    role: None,
+                },
+                score: 0.02,
+            },
+        ];
+        apply_hybrid_priors("test", &mut wb, crate::ai::embeddings::QueryIntent::General);
+        assert!((wb[0].score - 0.02).abs() < 1e-6);
+    }
+
+    #[test]
+    fn legacy_one_column_fts_table_upgrades_in_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = dir.path().to_str().unwrap();
+        let db_dir = dir.path().join("SubjectDBs");
+        std::fs::create_dir_all(&db_dir).unwrap();
+        let raw = Connection::open(db_dir.join("index.db")).unwrap();
+        raw.execute_batch(
+            "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+             CREATE TABLE documents (doc_key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL);
+             CREATE TABLE chunks (
+                 chunk_id INTEGER PRIMARY KEY, doc_key TEXT NOT NULL, subject TEXT NOT NULL,
+                 grade TEXT NOT NULL, topic TEXT NOT NULL, source_file TEXT NOT NULL,
+                 page INTEGER NOT NULL, lang TEXT NOT NULL, text TEXT NOT NULL
+             );
+             CREATE TABLE vecs (chunk_id INTEGER PRIMARY KEY, vec BLOB NOT NULL);
+             CREATE VIRTUAL TABLE fts USING fts5(text, content='chunks', content_rowid='chunk_id', tokenize='unicode61');
+             INSERT INTO chunks VALUES (1, 'k', 'History', '9', 'Rome', 'Caesar.pdf', 1, 'deu', 'Alea iacta est');
+             INSERT INTO fts(rowid, text) VALUES (1, 'Alea iacta est');",
+        )
+        .unwrap();
+        drop(raw);
+
+        let upgraded = open(vault).unwrap();
+        assert!(table_has_column(&upgraded, "fts", "section_label").unwrap());
+        assert!(table_has_column(&upgraded, "chunks", "role").unwrap());
+        let hits = fts_search_precise(&upgraded, "History", None, None, None, "Caesar", 5).unwrap();
+        assert_eq!(hits.len(), 1);
     }
 }

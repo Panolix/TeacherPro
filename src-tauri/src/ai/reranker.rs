@@ -16,14 +16,25 @@ use fastembed::{
 };
 use serde::Serialize;
 
+use crate::ai::embeddings::QueryIntent;
+use crate::subject_db::chunk::display_title_from_source;
 use crate::subject_db::store_sqlite::ScoredRow;
+use crate::subject_db::store_sqlite::StoredChunkRow;
 
 use super::http_download::{download_verified_file, part_path, VerifiedDownload};
 use super::lock_unpoisoned;
 
 const RERANKER_SUBDIR: &str = "bge-reranker-v2-m3";
-const MAX_LENGTH: usize = 512;
-const RERANK_BATCH_SIZE: usize = 16;
+/// Matches Lore's 4000-char reranker window (~1024 tokens) so long worksheet
+/// task/answer tails stay visible to `bge-reranker-v2-m3` (max 8192 tokens).
+const MAX_LENGTH: usize = 1024;
+const MAX_DOCUMENT_CHARS: usize = 4000;
+/// Kept at 8 so `8 * 1024` matches the previous `16 * 512` peak activation budget.
+const RERANK_BATCH_SIZE: usize = 8;
+/// Gentle logit-space nudge for answer-key/solution separation on
+/// `bge-reranker-v2-m3` raw logits (deliberately NOT Lore's 0.05 probability
+/// constant, which is calibrated for Qwen3-Reranker 0..1 outputs).
+const SOLUTION_LOGIT_NUDGE: f32 = 0.25;
 
 struct RerankerAsset {
     file_name: &'static str,
@@ -310,6 +321,174 @@ pub fn ensure_reranker(app: &tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// True for a very short numbered exercise item that stops mid-clause.
+/// Page-wide section labels can mislead such fragments into high false-positive
+/// reranker scores (Lore `rerank.rs::is_tiny_truncated_fragment`).
+fn is_tiny_truncated_fragment(text: &str) -> bool {
+    let trimmed = text.trim();
+    if trimmed.chars().count() > 90 {
+        return false;
+    }
+    let digit_count = trimmed
+        .bytes()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    if digit_count == 0 || digit_count > 3 {
+        return false;
+    }
+    let rest = &trimmed[digit_count..];
+    if !(rest.starts_with(". ") || rest.starts_with(") ")) {
+        return false;
+    }
+    let last = trimmed.chars().last().unwrap_or_default();
+    if matches!(
+        last,
+        '.' | '?' | '!' | ':' | ';' | '…' | ')' | ']' | '}' | '»' | '“'
+    ) {
+        return false;
+    }
+    if !last.is_alphanumeric() {
+        return true;
+    }
+    let last_word: String = trimmed
+        .chars()
+        .rev()
+        .take_while(|ch| ch.is_alphabetic())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect::<String>()
+        .to_lowercase();
+    const TRAILING_FUNCTION_WORDS: &[&str] = &[
+        "a", "an", "and", "are", "as", "at", "be", "been", "but", "by", "for", "from", "has",
+        "have", "in", "is", "it", "of", "on", "or", "that", "the", "their", "this", "to", "was",
+        "were", "which", "with", "der", "die", "das", "den", "dem", "des", "ein", "eine", "einer",
+        "eines", "einem", "einen", "und", "oder", "aber", "als", "wie", "mit", "von", "zu", "zum",
+        "zur", "auf", "aus", "bei", "für", "im", "am", "an", "ist", "sind", "wird", "werden",
+        "sich",
+    ];
+    TRAILING_FUNCTION_WORDS.contains(&last_word.as_str())
+}
+
+/// Build the structured passage scored by the cross-encoder: section label
+/// (unless the chunk is a tiny truncated fragment), document title, optional
+/// `[kind]`, then verbatim chunk text, capped cleanly on a word boundary.
+pub fn rerank_document(row: &StoredChunkRow) -> String {
+    let mut text = String::new();
+    if !is_tiny_truncated_fragment(&row.text) {
+        if let Some(sec) = row.section_label.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            text.push_str(sec);
+            text.push('\n');
+        }
+    }
+    let title = display_title_from_source(&row.source_file);
+    if !title.is_empty() {
+        text.push_str(&title);
+        text.push('\n');
+    }
+    if let Some(kind) = row.kind.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
+        text.push('[');
+        text.push_str(kind);
+        text.push_str("]\n");
+    }
+    text.push_str(&row.text);
+    if text.chars().count() > MAX_DOCUMENT_CHARS {
+        let prefix: Vec<char> = text.chars().take(MAX_DOCUMENT_CHARS).collect();
+        let cut = prefix
+            .iter()
+            .rposition(|ch| ch.is_whitespace())
+            .filter(|&index| index >= MAX_DOCUMENT_CHARS * 3 / 4)
+            .map(|index| {
+                prefix[..index]
+                    .iter()
+                    .rposition(|ch| !ch.is_whitespace())
+                    .map(|end| end + 1)
+                    .unwrap_or(index)
+            })
+            .unwrap_or(MAX_DOCUMENT_CHARS);
+        text = prefix[..cut].iter().collect();
+    }
+    text
+}
+
+fn is_solution_row(row: &StoredChunkRow) -> bool {
+    row.kind
+        .as_deref()
+        .is_some_and(|k| matches!(k.trim().to_ascii_lowercase().as_str(), "solution" | "solutions"))
+        || row
+            .role
+            .as_deref()
+            .is_some_and(|r| matches!(r.trim().to_ascii_lowercase().as_str(), "solution" | "solutions"))
+}
+
+fn sigmoid(logit: f32) -> f32 {
+    1.0 / (1.0 + (-logit).exp())
+}
+
+/// Decay repeated hits from the same `source_file` so a single textbook cannot
+/// fill the whole top-K during subject/grade-wide queries (Lore `rerank.rs::diversify_by_book`).
+/// Uses `sigmoid(logit)` for decay math so negative `bge-reranker-v2-m3` logits
+/// are never accidentally boosted by multiplying by `< 1.0`. Single-source
+/// result sets are left completely untouched.
+pub fn diversify_by_source(rows: &mut Vec<ScoredRow>) {
+    diversify_by_source_inner(rows, true);
+}
+
+/// Same source diversity decay for non-negative RRF fusion scores (`~0.01..0.03`),
+/// multiplying scores directly so strong dual-list hits keep their margin over
+/// weak tail hits. Updates `item.score` so displayed scores match order.
+pub fn diversify_by_source_rrf(rows: &mut Vec<ScoredRow>) {
+    diversify_by_source_inner(rows, false);
+}
+
+fn diversify_by_source_inner(rows: &mut Vec<ScoredRow>, is_logits: bool) {
+    let distinct: std::collections::HashSet<&str> = rows
+        .iter()
+        .map(|r| r.row.source_file.as_str())
+        .collect();
+    if distinct.len() <= 1 {
+        return;
+    }
+    let mut remaining: Vec<Option<ScoredRow>> = rows.drain(..).map(Some).collect();
+    let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut ordered = Vec::with_capacity(remaining.len());
+    while ordered.len() < remaining.len() {
+        let mut best: Option<(usize, f32)> = None;
+        for (index, slot) in remaining.iter().enumerate() {
+            let Some(item) = slot else { continue };
+            if !item.score.is_finite() {
+                continue;
+            }
+            let seen = counts.get(item.row.source_file.as_str()).copied().unwrap_or(0);
+            let factor = match seen {
+                0 => 1.0,
+                1 => 0.92,
+                2 => 0.85,
+                _ => 0.80,
+            };
+            let key = if is_logits {
+                sigmoid(item.score) * factor
+            } else {
+                item.score * factor
+            };
+            if best.is_none_or(|(_, best_key)| key > best_key) {
+                best = Some((index, key));
+            }
+        }
+        let Some((index, key)) = best else {
+            ordered.extend(remaining.into_iter().flatten());
+            break;
+        };
+        let mut item = remaining[index].take().expect("chosen slot exists");
+        if !is_logits {
+            item.score = key;
+        }
+        *counts.entry(item.row.source_file.clone()).or_default() += 1;
+        ordered.push(item);
+    }
+    *rows = ordered;
+}
+
 /// Recommended number of pre-rerank candidates fetched from hybrid dense+FTS5 search.
 pub fn candidate_pool_size(top_k: usize) -> usize {
     top_k.saturating_mul(4).clamp(24, 64)
@@ -349,14 +528,16 @@ pub fn apply_rerank_order(
     out
 }
 
-/// Ensure the reranker is initialized and score + reorder `candidates`, truncating to `top_k`.
-/// Falls back to truncating the hybrid RRF candidates if initialization or inference fails.
-/// Runs synchronously on a blocking worker thread.
-pub fn rerank_rows_or_fallback(
+/// Ensure the reranker is initialized and score + reorder `candidates` using
+/// structured context documents, query intent separation, and source diversity,
+/// then truncate to `top_k`. Falls back to truncating the hybrid RRF candidates
+/// if initialization or inference fails.
+pub fn rerank_rows_with_intent_or_fallback(
     app: &tauri::AppHandle,
     query: &str,
     mut candidates: Vec<ScoredRow>,
     top_k: usize,
+    intent: QueryIntent,
 ) -> Vec<ScoredRow> {
     if candidates.is_empty() || top_k == 0 {
         return Vec::new();
@@ -368,20 +549,49 @@ pub fn rerank_rows_or_fallback(
         return candidates;
     }
 
+    let docs: Vec<String> = candidates.iter().map(|c| rerank_document(&c.row)).collect();
     let rerank_pairs: Result<Vec<(usize, f32)>, String> = {
-        let docs: Vec<&str> = candidates.iter().map(|c| c.row.text.as_str()).collect();
+        let doc_refs: Vec<&str> = docs.iter().map(String::as_str).collect();
         let mut guard = lock_unpoisoned(rerank_model_static());
         match guard.as_mut() {
             Some(model) => model
-                .rerank(query, docs, false, Some(RERANK_BATCH_SIZE))
-                .map(|res| res.into_iter().map(|r| (r.index, r.score)).collect())
+                .rerank(query, doc_refs, false, Some(RERANK_BATCH_SIZE))
+                .map(|res| {
+                    let mut pairs: Vec<(usize, f32)> = res
+                        .into_iter()
+                        .map(|r| {
+                            let mut score = r.score;
+                            if score.is_finite() {
+                                if let Some(cand) = candidates.get(r.index) {
+                                    if is_solution_row(&cand.row) {
+                                        score += if intent == QueryIntent::Solution {
+                                            SOLUTION_LOGIT_NUDGE
+                                        } else {
+                                            -SOLUTION_LOGIT_NUDGE
+                                        };
+                                    }
+                                }
+                            }
+                            (r.index, score)
+                        })
+                        .collect();
+                    pairs.sort_by(|a, b| {
+                        b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0))
+                    });
+                    pairs
+                })
                 .map_err(|e| format!("Reranking failed: {e}")),
             None => Err("Reranker model not initialized".to_string()),
         }
     };
 
     match rerank_pairs {
-        Ok(pairs) => apply_rerank_order(candidates, &pairs, top_k),
+        Ok(pairs) => {
+            let mut ordered = apply_rerank_order(candidates, &pairs, usize::MAX);
+            diversify_by_source(&mut ordered);
+            ordered.truncate(top_k);
+            ordered
+        }
         Err(err) => {
             eprintln!("[subject_db] reranker fallback to hybrid RRF: {err}");
             candidates.truncate(top_k);
@@ -540,9 +750,65 @@ mod tests {
                 page: id,
                 lang: "en".to_string(),
                 text: format!("Chunk {id}"),
+                section_label: None,
+                kind: None,
+                role: None,
             },
             score,
         }
+    }
+
+    #[test]
+    fn rerank_document_includes_context_and_drops_heading_for_tiny_fragments() {
+        let mut fragment = sample_row(1, 0.0).row;
+        fragment.section_label = Some("1.3 The Language of Physics".into());
+        fragment.source_file = "Physics_9.pdf".into();
+        fragment.kind = Some("exercise".into());
+        fragment.text = "34. A commemorative coin that sells for $40 is".into();
+        let doc = rerank_document(&fragment);
+        assert!(!doc.contains("Language of Physics"), "{doc}");
+        assert!(doc.contains("Physics 9\n[exercise]\n34. A commemorative coin"));
+
+        let mut normal = sample_row(2, 0.0).row;
+        normal.section_label = Some("Cold War · Berlin".into());
+        normal.source_file = "History_10.pdf".into();
+        normal.text = "The Berlin Wall was constructed in 1961.".into();
+        let normal_doc = rerank_document(&normal);
+        assert!(normal_doc.starts_with("Cold War · Berlin\nHistory 10\nThe Berlin Wall"));
+    }
+
+    #[test]
+    fn diversify_by_source_handles_negative_logits_and_preserves_single_source() {
+        let mut tb1 = sample_row(1, -0.2);
+        tb1.row.source_file = "textbook.pdf".into();
+        let mut tb2 = sample_row(2, -0.22);
+        tb2.row.source_file = "textbook.pdf".into();
+        let mut ws = sample_row(3, -0.25);
+        ws.row.source_file = "worksheet.pdf".into();
+        let mut rows = vec![tb1, tb2, ws];
+        diversify_by_source(&mut rows);
+        let ids: Vec<i64> = rows.iter().map(|r| r.row.chunk_id).collect();
+        assert_eq!(ids, vec![1, 3, 2]);
+
+        let mut single = vec![sample_row(1, 2.0), sample_row(2, 1.0)];
+        diversify_by_source(&mut single);
+        assert_eq!(single[0].row.chunk_id, 1);
+        assert_eq!(single[1].row.chunk_id, 2);
+
+        // Linear RRF diversity must not let a weak single-hit source jump over
+        // a much stronger dual-list RRF score.
+        let mut rrf_tb1 = sample_row(1, 0.033);
+        rrf_tb1.row.source_file = "textbook.pdf".into();
+        let mut rrf_tb2 = sample_row(2, 0.032);
+        rrf_tb2.row.source_file = "textbook.pdf".into();
+        let mut rrf_weak = sample_row(3, 0.016);
+        rrf_weak.row.source_file = "other.pdf".into();
+        let mut rrf_rows = vec![rrf_tb1, rrf_tb2, rrf_weak];
+        diversify_by_source_rrf(&mut rrf_rows);
+        assert_eq!(
+            rrf_rows.iter().map(|r| r.row.chunk_id).collect::<Vec<_>>(),
+            vec![1, 2, 3]
+        );
     }
 
     #[test]

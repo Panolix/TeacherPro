@@ -135,6 +135,16 @@ fn acceleration_enabled() -> bool {
     std::env::var("TEACHERPRO_OCR_ACCELERATION").as_deref() == Ok("1")
 }
 
+/// Model-tier-aware CoreML routing (FolioScan v1.4.11): on Apple Silicon,
+/// CoreML speeds up the `medium` recognizer (~2.3×) but slows down `small`/
+/// `tiny` models due to graph-compile/dispatch overhead. Windows DirectML
+/// remains unchanged when acceleration is opted in.
+#[cfg(target_os = "macos")]
+fn use_coreml_for_model(file_name: &str) -> bool {
+    let lower = file_name.to_ascii_lowercase();
+    lower.contains("medium") || (!lower.contains("small") && !lower.contains("tiny"))
+}
+
 fn session(dir: &Path, model: Model) -> Result<Session, String> {
     let bytes = std::fs::read(dir.join(&model.file)).map_err(|e| e.to_string())?;
     let digest = Sha256::digest(&bytes);
@@ -155,20 +165,24 @@ fn session(dir: &Path, model: Model) -> Result<Session, String> {
         .map_err(|e| e.to_string())?;
     // Opt-in only. Dynamic OCR shapes can make hardware compilation slower
     // than CPU execution. Never change the embedder's provider settings.
-    #[cfg(any(target_os = "macos", windows))]
+    #[cfg(target_os = "macos")]
+    if acceleration_enabled() && use_coreml_for_model(&model.file) {
+        let cache = coreml_cache_dir();
+        let _ = std::fs::create_dir_all(&cache);
+        prune_incomplete_coreml_cache(&cache);
+        let provider = ort::ep::CoreML::default()
+            .with_model_format(ort::ep::coreml::ModelFormat::MLProgram)
+            .with_compute_units(ort::ep::coreml::ComputeUnits::CPUAndGPU)
+            .with_model_cache_dir(cache.to_string_lossy())
+            .build();
+        if let Err(e) = provider.register(&mut builder) {
+            eprintln!("PP-OCRv6 accelerator unavailable; using CPU: {e}");
+        } else {
+            eprintln!("PP-OCRv6 registered CoreML provider for {}", model.file);
+        }
+    }
+    #[cfg(windows)]
     if acceleration_enabled() {
-        #[cfg(target_os = "macos")]
-        let provider = {
-            let cache = coreml_cache_dir();
-            let _ = std::fs::create_dir_all(&cache);
-            prune_incomplete_coreml_cache(&cache);
-            ort::ep::CoreML::default()
-                .with_model_format(ort::ep::coreml::ModelFormat::MLProgram)
-                .with_compute_units(ort::ep::coreml::ComputeUnits::CPUAndGPU)
-                .with_model_cache_dir(cache.to_string_lossy())
-                .build()
-        };
-        #[cfg(windows)]
         let provider = ort::ep::DirectML::default().build();
         if let Err(e) = provider.register(&mut builder) {
             eprintln!("PP-OCRv6 accelerator unavailable; using CPU: {e}");
@@ -639,5 +653,13 @@ mod tests {
             row[7..].fill(1.);
         }
         assert_eq!(components(&map, 10, 8, 10., 8.).unwrap().len(), 2);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn coreml_routing_keeps_small_detector_on_cpu() {
+        assert!(!use_coreml_for_model("pp-ocrv6-det-small.onnx"));
+        assert!(!use_coreml_for_model("pp-ocrv6-rec-tiny.onnx"));
+        assert!(use_coreml_for_model("pp-ocrv6-rec-medium.onnx"));
     }
 }

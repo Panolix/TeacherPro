@@ -524,17 +524,30 @@ pub(super) fn deveil_if_needed(image: &RgbImage) -> Option<GlareOutput> {
     if w.min(h) < 32 {
         return None;
     }
-    let (s2l, l2s) = luts();
     let (pw, ph, preview) = preview_area(image, 1100.0);
     let (gh, gw) = cell_grid(ph, pw);
     let n_prev = pw * ph;
 
+    // Early-exit on clipped-white digital/overexposed pages before converting
+    // the preview into sRGB gray and linear-light floats (FolioScan `ce0ff74`).
+    let mut clip_px = vec![false; n_prev];
+    let mut clip_count = 0usize;
+    for i in 0..n_prev {
+        let [r, g, b] = preview[i];
+        if r.min(g).min(b) >= 250 {
+            clip_px[i] = true;
+            clip_count += 1;
+        }
+    }
+    if clip_count as f32 / n_prev as f32 > PAGE_CLIP_MAX {
+        return None;
+    }
+
+    let (s2l, l2s) = luts();
     let mut y_srgb = vec![0.0f32; n_prev];
     let mut lin_rgb = vec![[0.0f32; 3]; n_prev];
     let mut y_lin = vec![0.0f32; n_prev];
     let mut min_c = vec![0.0f32; n_prev];
-    let mut clip_px = vec![false; n_prev];
-    let mut clip_count = 0usize;
 
     for i in 0..n_prev {
         let [r, g, b] = preview[i];
@@ -545,14 +558,6 @@ pub(super) fn deveil_if_needed(image: &RgbImage) -> Option<GlareOutput> {
         lin_rgb[i] = [lr, lg, lb];
         y_lin[i] = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
         min_c[i] = lr.min(lg).min(lb);
-        let is_clip = r.min(g).min(b) >= 250;
-        clip_px[i] = is_clip;
-        if is_clip {
-            clip_count += 1;
-        }
-    }
-    if clip_count as f32 / n_prev as f32 > PAGE_CLIP_MAX {
-        return None;
     }
 
     let y_dn = gaussian_blur(&y_srgb, pw, ph, 0.75);

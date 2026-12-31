@@ -123,10 +123,112 @@ fn ruled_table(image: &image::RgbImage, regions: &[Region]) -> Option<String> {
 
 /// Recognition batches are grouped by width, so restore visual rows before
 /// applying the same column and table rules used by Tesseract and Vision.
+/// On two-page spreads with a clean central gutter, order the left and right
+/// page halves independently so right-page headings never interleave ahead of
+/// the left-page body (FolioScan `c3e07ab` + v1.5.5 `B11`).
 pub(super) fn read_regions(mut regions: Vec<Region>) -> String {
     regions.sort_by_key(|r| r.y + r.height / 2);
     let ordered: Vec<_> = regions.iter().collect();
+    if let Some((left, right)) = split_spread_halves(&ordered) {
+        let left_text = order_single_page(left);
+        let right_text = order_single_page(right);
+        return [left_text, right_text]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+    }
+    order_single_page(ordered)
+}
+
+fn order_single_page(ordered: Vec<&Region>) -> String {
     prose_columns(&ordered, 2).unwrap_or_else(|| read_rows(ordered))
+}
+
+/// Detect a clean vertical central gutter separating two full textbook pages
+/// inside a single scanned spread image. Returns `None` for single pages or
+/// pages with spanning titles/banners crossing the center.
+fn split_spread_halves<'a>(regions: &[&'a Region]) -> Option<(Vec<&'a Region>, Vec<&'a Region>)> {
+    if regions.len() < 8 {
+        return None;
+    }
+    let min_x = regions.iter().map(|r| r.x).min()?;
+    let max_x = regions.iter().map(|r| r.x + r.width).max()?;
+    let span_w = max_x - min_x;
+    if span_w <= 0 {
+        return None;
+    }
+    let min_y = regions.iter().map(|r| r.y).min()?;
+    let max_y = regions.iter().map(|r| r.y + r.height).max()?;
+    let span_h = max_y - min_y;
+    if span_h <= 0 {
+        return None;
+    }
+    let median_h = {
+        let mut hs: Vec<i32> = regions.iter().map(|r| r.height).collect();
+        hs.sort_unstable();
+        hs[hs.len() / 2].max(1)
+    };
+
+    // Only consider candidate cuts within the central band (42%–58% of width).
+    let band_lo = min_x + (span_w * 42) / 100;
+    let band_hi = min_x + (span_w * 58) / 100;
+    // Build right-edge candidates from left-side regions plus midpoint.
+    let mut cuts: Vec<i32> = regions
+        .iter()
+        .map(|r| r.x + r.width)
+        .filter(|&x| x >= band_lo && x <= band_hi)
+        .collect();
+    cuts.push(min_x + span_w / 2);
+    cuts.sort_unstable();
+    cuts.dedup();
+
+    let mut best: Option<(i32, i32)> = None; // (gap_width, cut)
+    for cut in cuts {
+        // Reject if any region spans across the gutter.
+        if regions.iter().any(|r| r.x < cut && r.x + r.width > cut) {
+            continue;
+        }
+        let mut left_max = i32::MIN;
+        let mut right_min = i32::MAX;
+        let (mut left_n, mut right_n) = (0usize, 0usize);
+        let (mut l_y0, mut l_y1) = (i32::MAX, i32::MIN);
+        let (mut r_y0, mut r_y1) = (i32::MAX, i32::MIN);
+        for r in regions {
+            if r.x + r.width <= cut {
+                left_n += 1;
+                left_max = left_max.max(r.x + r.width);
+                l_y0 = l_y0.min(r.y);
+                l_y1 = l_y1.max(r.y + r.height);
+            } else {
+                right_n += 1;
+                right_min = right_min.min(r.x);
+                r_y0 = r_y0.min(r.y);
+                r_y1 = r_y1.max(r.y + r.height);
+            }
+        }
+        if left_n < 3 || right_n < 3 {
+            continue;
+        }
+        let gap = right_min - left_max;
+        let min_gap = (span_w / 25).max(median_h);
+        if gap < min_gap {
+            continue;
+        }
+        let y_overlap = l_y1.min(r_y1) - l_y0.max(r_y0);
+        if y_overlap * 2 < span_h {
+            continue;
+        }
+        let candidate = (gap, (left_max + right_min) / 2);
+        if best.is_none_or(|(bg, _)| candidate.0 > bg) {
+            best = Some(candidate);
+        }
+    }
+
+    let (_, cut) = best?;
+    let (left, right): (Vec<&Region>, Vec<&Region>) =
+        regions.iter().copied().partition(|r| r.x + r.width <= cut);
+    Some((left, right))
 }
 
 // Find a persistent gutter between two blocks of wrapped prose before
@@ -547,5 +649,51 @@ mod tests {
             "Größe überprüfen. Lösung: __ + __ = ___; x² + y² ≤ 8"
         ));
         assert!(!suspicious("___ | — | — | __"));
+    }
+
+    #[test]
+    fn spread_halves_keep_right_page_title_after_left_page_body() {
+        let region = |x, y, width, text: &str| Region {
+            x,
+            y,
+            width,
+            height: 12,
+            text: text.into(),
+        };
+        let mut boxes = Vec::new();
+        // Left page: x in 20..260, body starting at y=60..180
+        for i in 0..5 {
+            boxes.push(region(20, 60 + i * 24, 240, &format!("Left paragraph line {i}")));
+        }
+        // Right page: x in 340..580, title sits higher at y=20!
+        boxes.push(region(340, 20, 220, "Right Page Title"));
+        for i in 0..5 {
+            boxes.push(region(340, 60 + i * 24, 240, &format!("Right paragraph line {i}")));
+        }
+        let text = read_regions(boxes);
+        let left_end = text.find("Left paragraph line 4").unwrap();
+        let right_title = text.find("Right Page Title").unwrap();
+        assert!(
+            left_end < right_title,
+            "right-page title must not jump ahead of left-page body:\n{text}"
+        );
+    }
+
+    #[test]
+    fn spanning_title_prevents_spread_split() {
+        let region = |x, y, width, text: &str| Region {
+            x,
+            y,
+            width,
+            height: 12,
+            text: text.into(),
+        };
+        let mut boxes = vec![region(20, 10, 560, "Spanning Chapter Title")];
+        for i in 0..4 {
+            boxes.push(region(20, 50 + i * 24, 220, &format!("Left {i}")));
+            boxes.push(region(340, 50 + i * 24, 220, &format!("Right {i}")));
+        }
+        let text = read_regions(boxes);
+        assert!(text.starts_with("Spanning Chapter Title"));
     }
 }

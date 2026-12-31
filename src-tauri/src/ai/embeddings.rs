@@ -62,6 +62,10 @@ pub struct EmbedderSpec {
     pub assets: &'static [EmbedderAsset],
     /// Instruction prepended to search queries only (never to indexed chunks).
     pub query_prefix: Option<&'static str>,
+    /// Optional task-specific query instruction for exercise/worksheet queries.
+    pub query_prefix_exercise: Option<&'static str>,
+    /// Optional task-specific query instruction for solution/answer-key queries.
+    pub query_prefix_solution: Option<&'static str>,
     /// Minimum cosine similarity for dense-only retrieval candidates. When
     /// keyword hits exist the dense list is left untouched; when there are no
     /// keyword hits this drops weak semantic noise and lets the caller abstain
@@ -69,13 +73,96 @@ pub struct EmbedderSpec {
     pub dense_similarity_floor: f32,
 }
 
+/// Coarse query intent used to pick a task-specific embedding instruction
+/// (ported from Lore `query_fields::query_intent_with_role`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueryIntent {
+    General,
+    Exercise,
+    Solution,
+}
+
+/// Detect whether a query asks for exercises/worksheets, solutions/answer
+/// keys, or general content. Document embeddings remain unchanged.
+pub fn detect_query_intent(query: &str, kind: Option<&str>, role: Option<&str>) -> QueryIntent {
+    if role.is_some_and(|r| matches!(r.trim().to_ascii_lowercase().as_str(), "solution" | "solutions")) {
+        return QueryIntent::Solution;
+    }
+    if let Some(kind) = kind {
+        match kind.trim().to_ascii_lowercase().as_str() {
+            "solution" | "solutions" => return QueryIntent::Solution,
+            "exercise" | "exercises" => return QueryIntent::Exercise,
+            _ => {}
+        }
+    }
+    let lower = query.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let wants_exercise = words.iter().any(|word| {
+        matches!(
+            *word,
+            "aufgabe"
+                | "aufgaben"
+                | "übung"
+                | "übungen"
+                | "uebung"
+                | "uebungen"
+                | "exercise"
+                | "exercises"
+                | "worksheet"
+                | "arbeitsblatt"
+                | "task"
+                | "tasks"
+                | "practice"
+        )
+    });
+    let wants_solution = words.iter().any(|word| {
+        matches!(
+            *word,
+            "lösung"
+                | "lösungen"
+                | "loesung"
+                | "loesungen"
+                | "musterlösung"
+                | "musterloesung"
+                | "solution"
+                | "solutions"
+                | "answer"
+                | "answers"
+                | "antwort"
+                | "antworten"
+        )
+    }) || lower.contains("answer key")
+        || lower.contains("solution key");
+    match (wants_exercise, wants_solution) {
+        (_, true) if !wants_exercise => QueryIntent::Solution,
+        (true, false) => QueryIntent::Exercise,
+        _ => QueryIntent::General,
+    }
+}
+
+pub fn query_prefix_for(spec: &EmbedderSpec, intent: QueryIntent) -> Option<&'static str> {
+    match intent {
+        QueryIntent::Exercise => spec.query_prefix_exercise.or(spec.query_prefix),
+        QueryIntent::Solution => spec.query_prefix_solution.or(spec.query_prefix),
+        QueryIntent::General => spec.query_prefix,
+    }
+}
+
 pub const DEFAULT_EMBEDDER_ID: &str = "granite-embedding-311m-multilingual-r2-q8";
 pub const BGE_M3_ID: &str = "bge-m3-int8";
 pub const QWEN3_06B_ID: &str = "qwen3-embedding-0.6b-q8";
 
-/// Official Qwen3-Embedding retrieval instruction (queries only).
+/// Official Qwen3-Embedding retrieval instructions (queries only; trailing
+/// space matches Lore `assets/models.json`).
 pub const QWEN3_QUERY_PREFIX: &str =
-    "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:";
+    "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: ";
+pub const QWEN3_QUERY_PREFIX_EXERCISE: &str =
+    "Instruct: Retrieve exercises, worksheet tasks or practice questions matching the topic.\nQuery: ";
+pub const QWEN3_QUERY_PREFIX_SOLUTION: &str =
+    "Instruct: Retrieve answer keys or model solutions for this exercise.\nQuery: ";
 
 // IBM Granite Embedding 311M Multilingual R2 (Apache 2.0) — pinned via HF API.
 const GRANITE_ONNX_URL: &str = "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/main/onnx/model_quint8_avx2.onnx";
@@ -214,6 +301,8 @@ pub static EMBEDDERS: &[EmbedderSpec] = &[
         total_bytes: 313_421_909 + 33_384_821 + 1_155_500 + 694 + 1_191,
         assets: GRANITE_ASSETS,
         query_prefix: None,
+        query_prefix_exercise: None,
+        query_prefix_solution: None,
         dense_similarity_floor: 0.83,
     },
     EmbedderSpec {
@@ -229,6 +318,8 @@ pub static EMBEDDERS: &[EmbedderSpec] = &[
         total_bytes: 568_456_694 + 17_082_821 + 1_173 + 964 + 770,
         assets: BGE_M3_ASSETS,
         query_prefix: None,
+        query_prefix_exercise: None,
+        query_prefix_solution: None,
         dense_similarity_floor: 0.45,
     },
     EmbedderSpec {
@@ -243,6 +334,8 @@ pub static EMBEDDERS: &[EmbedderSpec] = &[
         total_bytes: 639_150_592 + 11_423_705,
         assets: QWEN3_06B_ASSETS,
         query_prefix: Some(QWEN3_QUERY_PREFIX),
+        query_prefix_exercise: Some(QWEN3_QUERY_PREFIX_EXERCISE),
+        query_prefix_solution: Some(QWEN3_QUERY_PREFIX_SOLUTION),
         dense_similarity_floor: 0.45,
     },
 ];
@@ -556,6 +649,7 @@ fn embed_loaded(
     embedder_id: &str,
     texts: &[String],
     is_query: bool,
+    intent: QueryIntent,
 ) -> Result<Vec<Vec<f32>>, String> {
     if texts.is_empty() {
         return Ok(Vec::new());
@@ -564,7 +658,7 @@ fn embed_loaded(
     let spec = find_embedder(embedder_id)
         .ok_or_else(|| format!("Unknown embedding model: {embedder_id}"))?;
     let prepared: Vec<String> = if is_query {
-        match spec.query_prefix {
+        match query_prefix_for(spec, intent) {
             Some(prefix) => texts.iter().map(|t| format!("{prefix}{t}")).collect(),
             None => texts.to_vec(),
         }
@@ -726,13 +820,15 @@ pub fn embed_document_for(
     Ok(out)
 }
 
-/// Embed a single search query (applies the model's query prefix if required).
+/// Embed a single search query (applies the model's intent-specific query
+/// prefix if required).
 pub fn embed_query_for(
     app: &tauri::AppHandle,
     embedder_id: &str,
     query: &str,
 ) -> Result<Vec<f32>, String> {
-    embed_loaded(app, embedder_id, &[query.to_string()], true)?
+    let intent = detect_query_intent(query, None, None);
+    embed_loaded(app, embedder_id, &[query.to_string()], true, intent)?
         .into_iter()
         .next()
         .ok_or_else(|| "Embedding returned empty result".to_string())
@@ -1033,7 +1129,23 @@ mod tests {
     fn query_prefix_is_only_set_for_qwen3() {
         assert_eq!(find_embedder(DEFAULT_EMBEDDER_ID).unwrap().query_prefix, None);
         assert_eq!(find_embedder(BGE_M3_ID).unwrap().query_prefix, None);
-        assert!(find_embedder(QWEN3_06B_ID).unwrap().query_prefix.is_some());
+        let qwen = find_embedder(QWEN3_06B_ID).unwrap();
+        assert_eq!(query_prefix_for(qwen, QueryIntent::General), Some(QWEN3_QUERY_PREFIX));
+        assert_eq!(query_prefix_for(qwen, QueryIntent::Exercise), Some(QWEN3_QUERY_PREFIX_EXERCISE));
+        assert_eq!(query_prefix_for(qwen, QueryIntent::Solution), Some(QWEN3_QUERY_PREFIX_SOLUTION));
+        assert!(QWEN3_QUERY_PREFIX.ends_with("Query: "));
+    }
+
+    #[test]
+    fn detects_query_intent_for_exercises_and_solutions() {
+        assert_eq!(detect_query_intent("Was ist die DDR?", None, None), QueryIntent::General);
+        assert_eq!(detect_query_intent("Aufgaben zur Kubakrise", None, None), QueryIntent::Exercise);
+        assert_eq!(detect_query_intent("Passive voice worksheet", None, None), QueryIntent::Exercise);
+        assert_eq!(detect_query_intent("Lösungen Passive Voice", None, None), QueryIntent::Solution);
+        assert_eq!(detect_query_intent("answer key passive", None, None), QueryIntent::Solution);
+        assert_eq!(detect_query_intent("x", Some("exercise"), None), QueryIntent::Exercise);
+        assert_eq!(detect_query_intent("x", Some("solution"), None), QueryIntent::Solution);
+        assert_eq!(detect_query_intent("x", None, Some("solutions")), QueryIntent::Solution);
     }
 
     #[test]

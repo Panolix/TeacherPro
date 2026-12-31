@@ -40,6 +40,8 @@ pub struct LoreUnit {
     pub page: u32,
     pub printed_page: Option<String>,
     pub section_label: Option<String>,
+    pub kind: Option<String>,
+    pub role: Option<String>,
     pub is_table: bool,
 }
 
@@ -49,6 +51,8 @@ pub struct LoreChunk {
     pub page: u32,
     pub printed_page: Option<String>,
     pub section_label: Option<String>,
+    pub kind: Option<String>,
+    pub role: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -223,6 +227,69 @@ fn unit_section_label(obj: &serde_json::Map<String, Value>) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
+fn has_word(lower: &str, needle: &str) -> bool {
+    lower
+        .split(|ch: char| !ch.is_alphanumeric())
+        .any(|word| word == needle)
+}
+
+/// Infer canonical section role from a Lore chapter title when older
+/// `chunks.jsonl` exports omit the explicit `role` field (mirrors Lore
+/// `structure::classify_chapter_role`).
+fn classify_chapter_role(title: &str) -> Option<String> {
+    let lower = title.trim().to_lowercase();
+    if lower.is_empty() {
+        return None;
+    }
+    if ["front matter", "vorspann", "vorwort", "impressum", "imprint", "bildnachweis"]
+        .iter()
+        .any(|k| lower.contains(k))
+    {
+        return Some("front_matter".to_string());
+    }
+    if has_word(&lower, "inhalt")
+        || lower.starts_with("inhaltsverzeichnis")
+        || lower.starts_with("inhaltsübersicht")
+        || lower.starts_with("inhaltsuebersicht")
+        || has_word(&lower, "contents")
+        || lower.contains("table of contents")
+    {
+        return Some("contents".to_string());
+    }
+    if [
+        "vocabulary", "word bank", "wordbank", "glossary", "wörterverzeichnis",
+        "woerterverzeichnis", "worterverzeichnis", "worterklärungen", "wörterklärungen",
+        "worterklaerungen", "woerterklaerungen", "vokabel", "lexikon", "register",
+    ]
+    .iter()
+    .any(|k| lower.contains(k))
+    {
+        return Some("vocabulary".to_string());
+    }
+    let mentions_solution = lower.contains("musterlösung")
+        || lower.contains("musterloesung")
+        || lower.contains("lösungsteil")
+        || lower.contains("loesungsteil")
+        || lower.contains("answer key")
+        || has_word(&lower, "solutions")
+        || has_word(&lower, "lösungen")
+        || has_word(&lower, "loesungen")
+        || matches!(lower.as_str(), "solution" | "lösung" | "loesung");
+    if mentions_solution {
+        let science_context = [
+            "mixture", "mixtures", "aqueous", "acid", "acids", "base", "bases",
+            "basen", "molarity", "solvent", "solute", "säure", "säuren", "saeure",
+            "gemisch", "konzentration", "salz", "salze",
+        ]
+        .iter()
+        .any(|w| has_word(&lower, w));
+        if !science_context {
+            return Some("solutions".to_string());
+        }
+    }
+    None
+}
+
 fn load_units_file(path: &Path) -> Result<Vec<LoreUnit>, String> {
     let metadata = std::fs::metadata(path).map_err(|e| e.to_string())?;
     if metadata.len() > MAX_UNITS_FILE_BYTES {
@@ -251,12 +318,22 @@ fn load_units_file(path: &Path) -> Result<Vec<LoreUnit>, String> {
         if text.is_empty() {
             continue;
         }
+        let kind = non_empty_str(obj.get("kind")).map(|k| k.to_ascii_lowercase());
+        let role = non_empty_str(obj.get("role"))
+            .map(|r| r.to_ascii_lowercase())
+            .or_else(|| {
+                non_empty_str(obj.get("chapter"))
+                    .and_then(|ch| classify_chapter_role(&ch))
+            });
+        let is_table = kind.as_deref() == Some("table");
         units.push(LoreUnit {
             text: text.to_string(),
             page: unit_page(obj),
             printed_page: unit_printed_page(obj),
             section_label: unit_section_label(obj),
-            is_table: obj.get("kind").and_then(Value::as_str) == Some("table"),
+            kind,
+            role,
+            is_table,
         });
     }
     Ok(units)
@@ -344,11 +421,14 @@ pub fn read_book(book_dir: &Path) -> Result<LoreBook, String> {
 }
 
 /// Split Lore units with TeacherPro's own chunker while keeping structural
-/// metadata (`printed_page`, `section_label`) out of `chunks.text` so FTS5,
-/// language detection, and embeddings stay clean. Table units use `split_page()`
-/// so repeated Markdown column headers and separator rows stay intact.
+/// metadata (`printed_page`, `section_label`, `kind`, `role`) out of
+/// `chunks.text` so FTS5, language detection, and embeddings stay clean. Table
+/// units use `split_page()` so repeated Markdown column headers and separator
+/// rows stay intact. Drops footer-only fragments and merges consecutive tiny
+/// `explanation`/`vocabulary` units within the same page/section/role (Lore
+/// `chunk.rs::merge_tiny_chunks`).
 pub fn chunk_units_with_meta(units: &[LoreUnit]) -> Vec<LoreChunk> {
-    let mut out = Vec::new();
+    let mut out: Vec<LoreChunk> = Vec::new();
     for unit in units {
         let pieces = if unit.is_table {
             chunk::split_page(&unit.text)
@@ -356,11 +436,45 @@ pub fn chunk_units_with_meta(units: &[LoreUnit]) -> Vec<LoreChunk> {
             chunk::split_lore_text(&unit.text)
         };
         for piece in pieces {
+            let est_tokens = piece.chars().count() / 4;
+            let droppable_kind = matches!(
+                unit.kind.as_deref().unwrap_or("explanation"),
+                "explanation" | "front_matter"
+            );
+            if droppable_kind && est_tokens < 15 && chunk::is_footer_only_text(&piece) {
+                continue;
+            }
+            let can_merge = if let Some(prev) = out.last() {
+                let prev_tokens = prev.text.chars().count() / 4;
+                let mergeable_kind = matches!(
+                    prev.kind.as_deref().unwrap_or("explanation"),
+                    "explanation" | "vocabulary"
+                ) && prev.kind == unit.kind;
+                prev_tokens < 15
+                    && mergeable_kind
+                    && prev.page == unit.page
+                    && prev.section_label == unit.section_label
+                    && prev.role == unit.role
+                    && prev.text.chars().count() + 2 + piece.chars().count() <= 1000
+            } else {
+                false
+            };
+            if can_merge {
+                let prev = out.last_mut().unwrap();
+                prev.text.push_str("\n\n");
+                prev.text.push_str(&piece);
+                if prev.printed_page.is_none() {
+                    prev.printed_page = unit.printed_page.clone();
+                }
+                continue;
+            }
             out.push(LoreChunk {
                 text: piece,
                 page: unit.page,
                 printed_page: unit.printed_page.clone(),
                 section_label: unit.section_label.clone(),
+                kind: unit.kind.clone(),
+                role: unit.role.clone(),
             });
         }
     }
@@ -508,5 +622,55 @@ mod tests {
         assert_eq!(book.units.len(), 1);
         assert_eq!(book.units[0].text, "Text nach BOM.");
         assert_eq!(book.units[0].page, 2);
+    }
+
+    #[test]
+    fn preserves_role_kind_drops_footers_and_merges_tiny_explanations_only() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("book.json"), r#"{"title":"Meta"}"#).unwrap();
+        let lines = [
+            serde_json::json!({"text": "122 one hundred and twenty-two", "pages": 1, "kind": "explanation", "role": "main"}),
+            serde_json::json!({"text": "Short note one.", "pages": 2, "kind": "explanation", "role": "main"}),
+            serde_json::json!({"text": "Short note two.", "pages": 2, "kind": "explanation", "role": "main"}),
+            serde_json::json!({"text": "Exercise 1: Fill in.", "pages": 2, "kind": "exercise", "role": "main"}),
+            serde_json::json!({"text": "Exercise 2: Rewrite.", "pages": 2, "kind": "exercise", "role": "main"}),
+            serde_json::json!({"text": "Answer key line.", "pages": 9, "kind": "solution", "role": "solutions"}),
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
+        std::fs::write(dir.path().join("chunks.jsonl"), lines).unwrap();
+
+        let book = read_book(dir.path()).unwrap();
+        let chunks = chunk_units_with_meta(&book.units);
+        // Footer dropped; two tiny explanations merged; two exercises kept separate; solution keeps role/kind.
+        assert_eq!(chunks.len(), 4);
+        assert!(chunks[0].text.contains("Short note one.") && chunks[0].text.contains("Short note two."));
+        assert_eq!(chunks[1].kind.as_deref(), Some("exercise"));
+        assert_eq!(chunks[2].kind.as_deref(), Some("exercise"));
+        assert_eq!(chunks[3].kind.as_deref(), Some("solution"));
+        assert_eq!(chunks[3].role.as_deref(), Some("solutions"));
+
+        // Numeric/word-number solutions >= min_chars must never be dropped as
+        // page-number footers, and chapters like "Front matter" infer role
+        // when `role` is absent.
+        std::fs::write(
+            dir.path().join("units.jsonl"),
+            concat!(
+                "{\"text\":\"Impressum Seite 2\",\"pages\":2,\"chapter\":\"Front matter\",\"kind\":\"explanation\"}\n",
+                "{\"text\":\"122 one hundred and twenty-two\",\"pages\":9,\"chapter\":\"Lösungen\",\"kind\":\"solution\"}\n",
+                "{\"text\":\"122 one hundred and twenty-two\",\"pages\":1,\"chapter\":\"Main\",\"kind\":\"explanation\"}\n",
+            ),
+        )
+        .unwrap();
+        std::fs::remove_file(dir.path().join("chunks.jsonl")).unwrap();
+        let inferred = read_book(dir.path()).unwrap();
+        assert_eq!(inferred.units[0].role.as_deref(), Some("front_matter"));
+        assert_eq!(inferred.units[1].role.as_deref(), Some("solutions"));
+        let inferred_chunks = chunk_units_with_meta(&inferred.units);
+        assert_eq!(inferred_chunks.len(), 2);
+        assert!(inferred_chunks.iter().any(|c| c.kind.as_deref() == Some("solution")));
+        assert!(!inferred_chunks.iter().any(|c| c.page == 1));
     }
 }

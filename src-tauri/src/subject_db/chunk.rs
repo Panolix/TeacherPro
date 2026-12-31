@@ -7,9 +7,10 @@ const CHUNK_OVERLAP: usize = 150; // overlap between consecutive chunks (in char
 
 /// Stored in the SubjectDB `meta` table; bumping it forces a one-time
 /// re-index on the next Scan & Import (see `reset_if_index_outdated`).
-/// v2: pdf_oxide extraction preserves right-hand/multi-column table text that
-/// pdf-extract dropped, so existing indexes need rebuilding.
-pub const CHUNKER_VERSION: &str = "chars-1000-150-v2";
+/// v3: Lore/FolioScan parity — German `| am ` pipe guard, fused function-word
+/// repair, context-enriched embeddings, FTS metadata indexing, and role/kind
+/// metadata columns.
+pub const CHUNKER_VERSION: &str = "chars-1000-150-v3";
 
 /// Split pages into chunks, each tagged with folder metadata.
 pub fn chunk_pages(pages: &[PageText], meta: &FolderMeta, source_file: &str) -> Vec<Chunk> {
@@ -406,6 +407,167 @@ fn is_pipe_contraction(tail: &str) -> bool {
     })
 }
 
+/// Build the model input for document embeddings, keeping metadata outside
+/// `chunks.text` so FTS5 and displayed snippets remain verbatim.
+pub(crate) fn embedding_input(title: &str, context: &str, text: &str) -> String {
+    let title = title.trim();
+    let context = context.trim();
+    match (!title.is_empty(), !context.is_empty()) {
+        (true, true) => format!("{title}\n{context}\n{text}"),
+        (true, false) => format!("{title}\n{text}"),
+        (false, true) => format!("{context}\n{text}"),
+        (false, false) => text.to_string(),
+    }
+}
+
+/// Normalize a source filename into a readable document title for embeddings
+/// and reranker inputs (e.g. `"Unit_4-Passiv.pdf"` → `"Unit 4-Passiv"`).
+pub(crate) fn display_title_from_source(source_file: &str) -> String {
+    let stem = std::path::Path::new(source_file)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(source_file);
+    let cleaned = stem.replace('_', " ");
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        source_file.trim().to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+const FUSED_FUNCTION_WORDS: &[&str] = &[
+    // German (longest variants first where one is a prefix of another).
+    "Während", "Einen", "Einem", "Einer", "Über", "Unter", "Wenn", "Weil", "Aber", "Oder", "Und",
+    "Für", "Der", "Die", "Das", "Den", "Dem", "Des", "Eine", "Ein", "Am", "An", "Auf", "Aus",
+    "Bei", "Beim", "Im", "In", "Mit", "Nach", "Von", "Vom", "Zu", "Zum", "Zur", "Vor",
+    // English.
+    "Because", "Their", "These", "Those", "Which", "While", "Where", "About", "Should", "Would",
+    "Could", "From", "Into", "When", "With", "This", "That", "They", "Your", "Have", "Were",
+    "Will", "What", "And", "But", "For", "Not", "Our", "The", "You", "Are", "Was", "Can", "Her",
+    "His", "Its",
+];
+
+const FUSED_BRAND_ALLOWLIST: &[&str] = &[
+    "InDesign", "InCopy", "InVision", "InShot", "InBev", "YouTube", "YouTrack", "Youku",
+];
+
+fn is_separator_boundary(previous: Option<char>) -> bool {
+    match previous {
+        None => true,
+        Some(ch) if ch.is_alphanumeric() => false,
+        Some('/' | '.' | '_' | '@' | '=' | '&' | '?' | '#' | '-') => false,
+        Some(_) => true,
+    }
+}
+
+/// Split OCR/layout-glued function words (`DerKoreakrieg` → `Der Koreakrieg`,
+/// `DieFDJ` → `Die FDJ`, `OderNeiße` → `Oder-Neiße`) while preserving URLs,
+/// file paths, ordinary compounds, and allowlisted brand names.
+pub(super) fn normalize_fused_function_words(text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut index = 0;
+    while index < chars.len() {
+        if !chars[index].is_alphanumeric() {
+            out.push(chars[index]);
+            index += 1;
+            continue;
+        }
+        let start = index;
+        while index < chars.len() && chars[index].is_alphanumeric() {
+            index += 1;
+        }
+        let word: String = chars[start..index].iter().collect();
+        let previous = start.checked_sub(1).map(|pos| chars[pos]);
+        if !is_separator_boundary(previous) || FUSED_BRAND_ALLOWLIST.contains(&word.as_str()) {
+            out.push_str(&word);
+            continue;
+        }
+        let mut split = None;
+        for prefix in FUSED_FUNCTION_WORDS {
+            let Some(rest) = word.strip_prefix(prefix) else {
+                continue;
+            };
+            if rest.chars().next().is_some_and(char::is_uppercase)
+                && rest.chars().count() >= 3
+            {
+                split = Some((*prefix, rest));
+                break;
+            }
+        }
+        match split {
+            Some((prefix, rest)) => {
+                out.push_str(prefix);
+                out.push(if word == "OderNeiße" { '-' } else { ' ' });
+                out.push_str(rest);
+            }
+            None => out.push_str(&word),
+        }
+    }
+    out
+}
+
+/// True for isolated page-number / footer-only fragments (<15 tokens).
+pub(super) fn is_footer_only_text(text: &str) -> bool {
+    let words: Vec<String> = text
+        .split(|ch: char| ch.is_whitespace() || ch == '-')
+        .filter(|part| !part.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    if words.is_empty() || words.len() > 8 {
+        return false;
+    }
+    const NUM_WORDS: &[&str] = &[
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+        "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+        "hundred", "and",
+    ];
+    let has_number_word = words.iter().any(|w| {
+        w.contains("hundred") || w.ends_with("ty") || w.ends_with("teen") || w.contains("hundert")
+    });
+    let all_footer_tokens = words.iter().all(|w| {
+        w.chars().all(|c| c.is_ascii_digit())
+            || NUM_WORDS.contains(&w.as_str())
+            || (w.contains("hundert") && w.chars().all(|c| c.is_alphabetic()))
+    });
+    all_footer_tokens && (has_number_word || words.len() == 1)
+}
+
+/// Check whether a line segment starting right after `|` is a German
+/// separator pattern like `"Text | am Montag"` (FolioScan `697ec19`).
+fn is_german_am_pipe(before: &str, after: &str) -> bool {
+    let Some(before_trimmed) = before.strip_suffix([' ', '\t']) else {
+        return false;
+    };
+    let prev_word_char = before_trimmed
+        .trim_end_matches([' ', '\t'])
+        .chars()
+        .next_back();
+    if !prev_word_char.is_some_and(char::is_alphanumeric) {
+        return false;
+    }
+    let after_ws = after.trim_start_matches([' ', '\t']);
+    if after_ws.len() == after.len() {
+        return false;
+    }
+    let Some(rest) = after_ws.strip_prefix("am") else {
+        return false;
+    };
+    let rest_after_ws = rest.trim_start_matches([' ', '\t']);
+    if rest_after_ws.len() == rest.len() {
+        return false;
+    }
+    rest_after_ws
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_uppercase())
+}
+
 fn fix_ocr_pipe_pronoun(line: &str) -> String {
     if !line.contains('|') {
         return line.to_string();
@@ -423,8 +585,9 @@ fn fix_ocr_pipe_pronoun(line: &str) -> String {
         let ch = line[idx..].chars().next().unwrap();
         let next_idx = idx + ch.len_utf8();
         if ch == '|' {
+            let before = &line[..idx];
             let prev_ok = idx == 0
-                || line[..idx]
+                || before
                     .chars()
                     .next_back()
                     .is_some_and(|c| c.is_whitespace() || matches!(c, '(' | '"' | '\'' | '“' | '‘'));
@@ -435,7 +598,10 @@ fn fix_ocr_pipe_pronoun(line: &str) -> String {
                 .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’'))
                 .next()
                 .unwrap_or("");
-            if prev_ok && (is_pipe_contraction(tail) || (has_ws && is_pipe_verb(word))) {
+            if prev_ok
+                && !is_german_am_pipe(before, tail)
+                && (is_pipe_contraction(tail) || (has_ws && is_pipe_verb(word)))
+            {
                 out.push('I');
                 idx = next_idx;
                 continue;
@@ -484,6 +650,7 @@ fn clean_page_text(text: &str) -> String {
         .map(|line| {
             let line = fix_ordinal_date_spacing(line);
             let line = fix_ocr_pipe_pronoun(&line);
+            let line = normalize_fused_function_words(&line);
             collapse_repeated_table_cells(&line)
         })
         .collect::<Vec<_>>()
@@ -796,6 +963,49 @@ mod tests {
             clean_page_text("Alpha\tLong repeated merged cell text\tLong repeated merged cell text\tBeta"),
             "Alpha\tLong repeated merged cell text\t\tBeta"
         );
+        // German separator pipes before `am <Capitalized>` must stay intact.
+        assert_eq!(
+            clean_page_text("Text | am Montag"),
+            "Text | am Montag"
+        );
+        assert_eq!(
+            clean_page_text("Konzert | am Übermorgen und | am happy"),
+            "Konzert | am Übermorgen und I am happy"
+        );
+        assert_eq!(clean_page_text("| am ready"), "I am ready");
+    }
+
+    #[test]
+    fn splits_fused_function_words_without_touching_brands_or_urls() {
+        assert_eq!(
+            normalize_fused_function_words("DerKoreakrieg und DieFDJ an der OderNeiße"),
+            "Der Koreakrieg und Die FDJ an der Oder-Neiße"
+        );
+        assert_eq!(
+            normalize_fused_function_words("TheUnitedStates in YouTube und InDesign"),
+            "The UnitedStates in YouTube und InDesign"
+        );
+        assert_eq!(
+            normalize_fused_function_words("https://example.com/ThePage path/DerTest"),
+            "https://example.com/ThePage path/DerTest"
+        );
+        assert!(is_footer_only_text("122"));
+        assert!(is_footer_only_text("122 one hundred and twenty-two"));
+        assert!(!is_footer_only_text("122 students visited Berlin yesterday"));
+    }
+
+    #[test]
+    fn embedding_input_combines_title_context_and_text_cleanly() {
+        assert_eq!(
+            embedding_input("History 9", "Cold War · Berlin", "The wall fell."),
+            "History 9\nCold War · Berlin\nThe wall fell."
+        );
+        assert_eq!(
+            embedding_input("History 9", "", "The wall fell."),
+            "History 9\nThe wall fell."
+        );
+        assert_eq!(embedding_input("", "", "The wall fell."), "The wall fell.");
+        assert_eq!(display_title_from_source("Unit_4-Passiv.pdf"), "Unit 4-Passiv");
     }
 
     #[test]

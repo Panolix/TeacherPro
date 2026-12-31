@@ -179,7 +179,13 @@ fn apply_review(
     let rows = if chunks.is_empty() {
         Vec::new()
     } else {
-        let texts: Vec<_> = chunks.iter().map(|c| c.text.clone()).collect();
+        let texts: Vec<_> = chunks
+            .iter()
+            .map(|c| {
+                let title = chunk::display_title_from_source(&c.source_file);
+                chunk::embedding_input(&title, "", &c.text)
+            })
+            .collect();
         let vectors = embed(&texts)?;
         super::index_rows(chunks, vectors)?
     };
@@ -281,7 +287,7 @@ mod tests {
         assert_eq!(lookup("Uncorrected").len(), 1);
         fs::write(&path, bytes).unwrap();
         apply_review(vault, &source, &preview, edits(), "test", &|| false, |texts| {
-            assert_eq!(texts, &[approved]);
+            assert_eq!(texts, &[chunk::embedding_input("lesson", "", approved)]);
             Ok(vec![vec![0., 1.]])
         })
         .unwrap();
