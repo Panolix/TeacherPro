@@ -1,0 +1,2538 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TeacherPro — UI Audit Comparison Library (Suite Parity: Lore &amp; FolioScan)</title>
+  <style>
+    /* =========================================================================
+       REFINED CHARCOAL STUDIO — Exact Suite Tokens
+       Verified directly from:
+         - TeacherPro/src/styles/tokens.css
+         - Lore/crates/lore-app/src/theme.rs
+         - textbook-scanner (FolioScan)/src/folioscan/static/style.css
+       ========================================================================= */
+    :root {
+      color-scheme: dark;
+      --tp-bg-app: #141414;
+      --tp-bg-well: #101010;
+      --tp-bg-1: #1a1a1a;
+      --tp-bg-2: #212121;
+      --tp-bg-3: #262626;
+      --tp-bg-4: #2c2c2c;
+      --tp-bg-5: #343434;
+      --tp-bg-6: #3c3c3c;
+
+      --tp-b-1: #282828;
+      --tp-b-2: #353535;
+      --tp-b-3: #474747;
+      --tp-input-b: #636363;
+
+      --tp-t-1: #f5f5f5;
+      --tp-t-2: #d9d9d9;
+      --tp-t-3: #b3b3b3;
+      --tp-t-4: #949494;
+
+      --tp-accent: #38aee6;
+      --tp-accent-hover: #56beee;
+      --tp-accent-soft: rgba(56, 174, 230, 0.15);
+      --tp-accent-softer: rgba(56, 174, 230, 0.08);
+      --tp-on-accent: #06131c;
+
+      --tp-green: #34d399;
+      --tp-green-soft: rgba(52, 211, 153, 0.15);
+      --tp-amber: #fbbf24;
+      --tp-amber-soft: rgba(251, 191, 36, 0.15);
+      --tp-red: #f87171;
+      --tp-red-soft: rgba(248, 113, 113, 0.15);
+      --tp-purple: #a78bfa;
+      --tp-purple-soft: rgba(167, 139, 250, 0.15);
+
+      --tp-paper-bg: #fdfcf9;
+      --tp-paper-ink: #1a1a1a;
+      --tp-paper-ink-2: #4a4a4a;
+      --tp-paper-ink-3: #888888;
+      --tp-paper-line: rgba(0, 0, 0, 0.10);
+
+      --tp-r-xs: 4px;
+      --tp-r-sm: 6px;
+      --tp-r-md: 10px;
+      --tp-r-lg: 14px;
+      --tp-r-pill: 999px;
+
+      --tp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --tp-press: 0.98;
+      --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Consolas, "Cascadia Code", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--tp-bg-app);
+      color: var(--tp-t-1);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      font-optical-sizing: auto;
+      font-feature-settings: "cv02", "cv03", "cv04";
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: var(--tp-b-2);
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: var(--tp-b-3); background-clip: content-box; }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      transition: background-color 140ms var(--tp-ease), border-color 140ms var(--tp-ease), color 140ms var(--tp-ease), transform 110ms var(--tp-ease), opacity 140ms var(--tp-ease);
+    }
+    button:active:not(:disabled) { transform: scale(var(--tp-press)); }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 1px var(--tp-bg-app), 0 0 0 3px var(--tp-accent);
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* ===== Top Studio Bar ===== */
+    .studio-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(20, 20, 20, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--tp-b-1);
+    }
+    .studio-header-inner {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--tp-r-sm);
+      background: var(--tp-accent-soft);
+      border: 1px solid rgba(56, 174, 230, 0.35);
+      color: var(--tp-accent);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      white-space: nowrap;
+    }
+    .brand .sub {
+      font-size: 13px;
+      color: var(--tp-t-4);
+      white-space: nowrap;
+    }
+    .header-spacer { flex: 1; }
+    .toolbar-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      background: var(--tp-bg-1);
+      border: 1px solid var(--tp-b-1);
+      border-radius: var(--tp-r-sm);
+    }
+    .seg-btn {
+      height: 26px;
+      padding: 0 10px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--tp-t-3);
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .seg-btn:hover { color: var(--tp-t-1); background: var(--tp-bg-3); }
+    .seg-btn.active {
+      background: var(--tp-bg-4);
+      color: var(--tp-t-1);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+    .seg-btn.accent.active {
+      background: var(--tp-accent-soft);
+      color: var(--tp-accent);
+    }
+
+    /* Filter sub-bar */
+    .filter-bar {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 0 20px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .chip {
+      height: 24px;
+      padding: 0 9px;
+      border-radius: var(--tp-r-sm);
+      border: 1px solid var(--tp-b-2);
+      background: var(--tp-bg-2);
+      color: var(--tp-t-3);
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .chip:hover { color: var(--tp-t-1); border-color: var(--tp-b-3); background: var(--tp-bg-3); }
+    .chip.active {
+      background: var(--tp-accent-soft);
+      border-color: rgba(56, 174, 230, 0.45);
+      color: var(--tp-accent);
+    }
+    .search-box {
+      height: 26px;
+      padding: 0 10px;
+      width: 220px;
+      border-radius: var(--tp-r-sm);
+      border: 1px solid var(--tp-b-2);
+      background: var(--tp-bg-1);
+      color: var(--tp-t-1);
+      font-size: 13px;
+      outline: none;
+    }
+    .search-box::placeholder { color: var(--tp-t-4); }
+
+    /* ===== Main Workspace Layout ===== */
+    .shell {
+      max-width: 1520px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: 20px;
+      padding: 20px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .shell { grid-template-columns: 1fr; }
+      .toc { position: static !important; max-height: none !important; }
+    }
+
+    /* Sticky TOC Sidebar */
+    .toc {
+      position: sticky;
+      top: 104px;
+      max-height: calc(100vh - 124px);
+      overflow-y: auto;
+      background: var(--tp-bg-1);
+      border: 1px solid var(--tp-b-1);
+      border-radius: var(--tp-r-md);
+      padding: 10px;
+    }
+    .toc-heading {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--tp-t-4);
+      padding: 6px 8px 4px;
+    }
+    .toc-link {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: var(--tp-r-sm);
+      color: var(--tp-t-2);
+      text-decoration: none;
+      font-size: 13px;
+      transition: background-color 120ms var(--tp-ease), color 120ms var(--tp-ease);
+    }
+    .toc-link:hover { background: var(--tp-bg-3); color: var(--tp-t-1); }
+    .toc-link.active { background: var(--tp-accent-softer); color: var(--tp-accent); }
+    .toc-id {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--tp-t-4);
+      min-width: 34px;
+    }
+    .toc-link.active .toc-id { color: var(--tp-accent); }
+    .toc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot-pending { background: var(--tp-amber); }
+    .dot-partial { background: var(--tp-accent); }
+    .dot-fixed { background: var(--tp-green); }
+
+    /* ===== Summary KPI Strip ===== */
+    .content { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .kpi-card {
+      background: var(--tp-bg-1);
+      border: 1px solid var(--tp-b-1);
+      border-radius: var(--tp-r-md);
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 13px; color: var(--tp-t-4); font-weight: 500; }
+    .kpi-val {
+      margin-top: 4px;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .kpi-note { margin-top: 4px; font-size: 13px; color: var(--tp-t-3); }
+
+    /* Suite Swatch Banner */
+    .suite-bar {
+      background: var(--tp-bg-1);
+      border: 1px solid var(--tp-b-1);
+      border-radius: var(--tp-r-md);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+    .swatch-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .swatch {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: var(--tp-r-sm);
+      background: var(--tp-bg-2);
+      border: 1px solid var(--tp-b-2);
+      font-size: 13px;
+      font-family: var(--font-mono);
+      color: var(--tp-t-2);
+    }
+    .swatch-box { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.16); }
+
+    /* ===== Comparison Cards ===== */
+    .item-card {
+      background: var(--tp-bg-1);
+      border: 1px solid var(--tp-b-1);
+      border-radius: var(--tp-r-md);
+      overflow: hidden;
+      scroll-margin-top: 112px;
+    }
+    .item-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--tp-b-1);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.015), transparent);
+    }
+    .item-id {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: var(--tp-r-sm);
+      background: var(--tp-bg-3);
+      border: 1px solid var(--tp-b-2);
+      color: var(--tp-t-1);
+    }
+    .item-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--tp-t-1);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: var(--tp-r-sm);
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .b-pending { background: var(--tp-amber-soft); color: var(--tp-amber); }
+    .b-partial { background: var(--tp-accent-soft); color: var(--tp-accent); }
+    .b-congruent { background: var(--tp-green-soft); color: var(--tp-green); }
+    .b-nuance { background: var(--tp-amber-soft); color: var(--tp-amber); }
+    .b-meta { background: var(--tp-bg-3); color: var(--tp-t-2); border: 1px solid var(--tp-b-2); }
+
+    .item-summary {
+      padding: 10px 18px;
+      border-bottom: 1px solid var(--tp-b-1);
+      color: var(--tp-t-2);
+      font-size: 13px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(16, 16, 16, 0.35);
+    }
+    .item-summary p { margin: 0; max-width: 900px; }
+    .option-tabs {
+      display: inline-flex;
+      gap: 2px;
+      padding: 2px;
+      background: var(--tp-bg-app);
+      border: 1px solid var(--tp-b-2);
+      border-radius: var(--tp-r-sm);
+    }
+
+    /* Comparison Stage */
+    .stage {
+      padding: 16px 18px;
+      display: grid;
+      gap: 14px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .stage.stacked { grid-template-columns: 1fr; }
+    .stage.single { grid-template-columns: 1fr; }
+    @media (max-width: 960px) {
+      .stage { grid-template-columns: 1fr; }
+    }
+    .pane {
+      background: var(--tp-bg-app);
+      border: 1px solid var(--tp-b-2);
+      border-radius: var(--tp-r-md);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .pane.recommended { border-color: rgba(56, 174, 230, 0.45); }
+    .pane.alt { border-color: rgba(167, 139, 250, 0.45); }
+    .pane.warn { border-color: rgba(251, 191, 36, 0.45); }
+    .pane-head {
+      padding: 8px 12px;
+      background: var(--tp-bg-2);
+      border-bottom: 1px solid var(--tp-b-1);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .pane-head .tag {
+      font-weight: 500;
+      font-size: 13px;
+      color: var(--tp-t-4);
+    }
+    .pane-body {
+      padding: 16px;
+      flex: 1;
+      position: relative;
+      min-height: 180px;
+    }
+    .pane-foot {
+      padding: 8px 12px;
+      border-top: 1px solid var(--tp-b-1);
+      background: rgba(26, 26, 26, 0.55);
+      font-size: 13px;
+      color: var(--tp-t-3);
+    }
+
+    /* Collapsible details */
+    details.tech-notes {
+      border-top: 1px solid var(--tp-b-1);
+      background: rgba(16, 16, 16, 0.4);
+    }
+    details.tech-notes summary {
+      padding: 9px 18px;
+      cursor: pointer;
+      color: var(--tp-t-3);
+      font-size: 13px;
+      font-weight: 500;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+    details.tech-notes summary:hover { color: var(--tp-t-1); background: var(--tp-bg-2); }
+    .notes-body {
+      padding: 0 18px 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      font-size: 13px;
+      color: var(--tp-t-2);
+    }
+    .notes-box {
+      background: var(--tp-bg-2);
+      border: 1px solid var(--tp-b-1);
+      border-radius: var(--tp-r-sm);
+      padding: 10px 12px;
+    }
+    .notes-box strong { color: var(--tp-t-1); display: block; margin-bottom: 4px; }
+    .notes-box code {
+      background: var(--tp-bg-3);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--tp-accent-hover);
+      font-size: 12px;
+    }
+
+    /* ===== Shared Mini Component Styles (matching TeacherPro exact CSS) ===== */
+    .tp-btn {
+      height: 28px;
+      padding: 0 12px;
+      border-radius: var(--tp-r-sm);
+      border: 1px solid var(--tp-b-2);
+      background: var(--tp-bg-3);
+      color: var(--tp-t-1);
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .tp-btn:hover:not(:disabled) { background: var(--tp-bg-4); border-color: var(--tp-b-3); }
+    .tp-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .tp-btn-primary {
+      background: var(--tp-accent);
+      border-color: transparent;
+      color: var(--tp-on-accent);
+      font-weight: 600;
+    }
+    .tp-btn-primary:hover:not(:disabled) { background: var(--tp-accent-hover); }
+    .tp-btn-danger {
+      background: var(--tp-red-soft);
+      border-color: rgba(248, 113, 113, 0.35);
+      color: var(--tp-red);
+    }
+    .tp-btn-ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--tp-t-3);
+    }
+    .tp-btn-ghost:hover:not(:disabled) { background: var(--tp-bg-4); color: var(--tp-t-1); }
+
+    /* Context Menu Demos (U2) */
+    .mock-cm {
+      width: 268px;
+      background: var(--tp-bg-2);
+      border: 1px solid var(--tp-b-2);
+      border-radius: var(--tp-r-md);
+      padding: 4px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.45);
+      font-size: 13px;
+    }
+    .mock-cm-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 28px;
+      padding: 0 10px;
+      border: none;
+      border-radius: var(--tp-r-sm);
+      background: transparent;
+      color: var(--tp-t-1);
+      text-align: left;
+      font-size: 13px;
+      position: relative;
+    }
+    .mock-cm-row:hover, .mock-cm-row:focus {
+      background: var(--tp-bg-4);
+      outline: none;
+      box-shadow: none;
+    }
+    .mock-cm-row.danger { color: var(--tp-red); }
+    .mock-cm-row.danger:hover { background: var(--tp-red-soft); }
+    .mock-cm-gutter {
+      width: 18px;
+      height: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--tp-t-3);
+    }
+    .mock-cm-row:hover .mock-cm-gutter { color: var(--tp-t-1); }
+    .mock-cm-row.danger .mock-cm-gutter { color: var(--tp-red); }
+    .mock-cm-kbd {
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--tp-t-3);
+      background: var(--tp-bg-4);
+      padding: 0 5px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+    }
+    .mock-cm-div { height: 1px; background: var(--tp-b-1); margin: 4px 0; }
+    .mock-cm-legacy-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 30px;
+      padding: 0 12px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: #e5e7eb;
+      text-align: left;
+      font-size: 13px;
+    }
+    .mock-cm-legacy-row:hover { background: var(--tp-bg-4); }
+    .mock-cm-legacy-row.danger { color: #fca5a5; }
+    .misalign-guide {
+      position: relative;
+    }
+    .misalign-guide::before {
+      content: "";
+      position: absolute;
+      left: 34px;
+      top: 4px;
+      bottom: 4px;
+      width: 1px;
+      background: rgba(248, 113, 113, 0.45);
+      pointer-events: none;
+      z-index: 2;
+    }
+    .cm-subpop {
+      margin-top: 6px;
+      margin-left: 16px;
+      background: var(--tp-bg-2);
+      border: 1px solid var(--tp-b-3);
+      border-radius: var(--tp-r-md);
+      padding: 4px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+
+    /* Mindmap Canvas (U4) */
+    .mm-canvas {
+      height: 220px;
+      border-radius: var(--tp-r-sm);
+      border: 1px solid var(--tp-b-1);
+      background-color: var(--tp-bg-app);
+      background-image: radial-gradient(var(--tp-b-2) 1px, transparent 1px);
+      background-size: 16px 16px;
+      position: relative;
+      overflow: hidden;
+    }
+    .mm-node {
+      position: absolute;
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: var(--tp-bg-2);
+      border: 1px solid var(--tp-b-3);
+      color: var(--tp-t-1);
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+      user-select: none;
+      transition: transform 160ms var(--tp-ease);
+    }
+    .mm-node.root { border-color: var(--tp-accent); background: rgba(56, 174, 230, 0.12); }
+    .mm-ctrl-raw {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--tp-bg-2);
+      border: 1px solid var(--tp-b-2);
+    }
+    .mm-ctrl-raw button {
+      width: 26px;
+      height: 26px;
+      border: none;
+      border-bottom: 1px solid var(--tp-b-2);
+      background: transparent;
+      color: var(--tp-t-2);
+      font-size: 14px;
+      display: grid;
+      place-items: center;
+    }
+    .mm-ctrl-raw button:last-child { border-bottom: none; }
+    .mm-ctrl-raw button:hover { background: var(--tp-bg-4); color: var(--tp-t-1); }
+    .mm-ctrl-suite {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      background: var(--tp-bg-2);
+      border: 1px solid var(--tp-b-2);
+      border-radius: var(--tp-r-sm);
+      overflow: hidden;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+    }
+    .mm-ctrl-suite button {
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-bottom: 1px solid var(--tp-b-1);
+      background: transparent;
+      color: var(--tp-t-2);
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+    }
+    .mm-ctrl-suite button:last-child { border-bottom: none; }
+    .mm-ctrl-suite button:hover { background: var(--tp-bg-4); color: var(--tp-t-1); }
+    .rf-watermark {
+      position: absolute;
+      right: -14px;
+      bottom: 0;
+      background: #fff;
+      color: #333;
+      font-size: 10px;
+      padding: 2px 18px 2px 6px;
+      opacity: 0.9;
+    }
+    .mock-statusbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 28px;
+      padding: 0 10px;
+      background: var(--tp-bg-1);
+      border-top: 1px solid var(--tp-b-1);
+      font-size: 13px;
+      color: var(--tp-t-3);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Calendar Cards (U5) */
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .cal-col {
+      background: rgba(26, 26, 26, 0.65);
+      border: 1px solid var(--tp-b-1);
+      border-radius: var(--tp-r-md);
+      display: flex;
+      flex-direction: column;
+      min-height: 215px;
+      overflow: hidden;
+    }
+    .cal-col.today { box-shadow: inset 0 2px 0 var(--tp-accent); }
+    .cal-col-head {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--tp-b-1);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--tp-t-4);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .cal-col-body { padding: 8px; flex: 1; display: flex; flex-direction: column; gap: 7px; }
+    .cal-col-foot {
+      padding: 6px;
+      border-top: 1px solid var(--tp-b-1);
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+    }
+    .cal-card {
+      background: var(--tp-bg-2);
+      border: 1px solid var(--tp-b-2);
+      border-radius: var(--tp-r-sm);
+      overflow: hidden;
+    }
+    .cal-card-main { padding: 8px 9px; }
+    .cal-card-title { font-size: 13px; font-weight: 600; color: var(--tp-t-1); line-height: 1.3; }
+    .cal-card-subj { font-size: 13px; font-weight: 500; margin-top: 2px; }
+    .cal-meta-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+    .cal-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 5px;
+      background: var(--tp-bg-3);
+      color: var(--tp-t-2);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .cal-card-actions {
+      border-top: 1px solid var(--tp-b-1);
+      padding: 2px 4px;
+      display: flex;
+      align-items: center;
+      color: var(--tp-t-4);
+    }
+    .cal-card-hover-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      opacity: 0;
+      transition: opacity 140ms var(--tp-ease);
+    }
+    .cal-card:hover .cal-card-hover-actions { opacity: 1; }
+    .cal-grip-inline {
+      color: var(--tp-t-4);
+      cursor: grab;
+      opacity: 0.45;
+      transition: opacity 140ms var(--tp-ease);
+      display: inline-flex;
+      align-items: center;
+    }
+    .cal-card:hover .cal-grip-inline { opacity: 1; }
+
+    /* Paper Metadata Bar (U7) */
+    .paper-strip {
+      background: var(--tp-paper-bg);
+      color: var(--tp-paper-ink);
+      border-radius: var(--tp-r-sm);
+      padding: 14px 16px;
+      border: 1px solid rgba(0,0,0,0.12);
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      align-items: start;
+    }
+    @media (max-width: 640px) {
+      .paper-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .paper-field { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; min-width: 0; }
+    .paper-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--tp-paper-ink-3);
+    }
+    .paper-input {
+      width: 100%;
+      border: none;
+      border-bottom: 1.5px solid transparent;
+      background: transparent;
+      color: var(--tp-paper-ink);
+      font-size: 13px;
+      text-align: center;
+      padding: 2px 2px 3px;
+      outline: none;
+      font-family: inherit;
+    }
+    .paper-input::placeholder { color: var(--tp-paper-ink-3); }
+    .paper-input:focus { border-bottom-color: var(--tp-accent); }
+    .paper-input.invalid { border-bottom-color: #dc2626; color: #991b1b; }
+    .paper-err {
+      font-size: 11px;
+      color: #dc2626;
+      font-weight: 500;
+      line-height: 1.2;
+    }
+    .paper-fix-btn {
+      margin-top: 2px;
+      border: 1px solid rgba(56, 174, 230, 0.4);
+      background: rgba(56, 174, 230, 0.12);
+      color: #0369a1;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+    }
+
+    /* Right Rail & Sidebar Pills (U9) */
+    .rail-demo {
+      background: var(--tp-bg-1);
+      border: 1px solid var(--tp-b-1);
+      border-radius: var(--tp-r-sm);
+      padding: 10px 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .rail-section-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--tp-t-4);
+      width: 100%;
+      text-align: center;
+      padding: 0 2px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .rail-color-chip {
+      position: relative;
+      width: 64px;
+      height: 28px;
+      border-radius: var(--tp-r-sm);
+      border: 1px solid var(--tp-b-3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 0;
+    }
+    .rail-split {
+      width: 64px;
+      height: 28px;
+      border-radius: var(--tp-r-sm);
+      border: 1px solid var(--tp-b-3);
+      display: grid;
+      grid-template-columns: 1fr 18px;
+      overflow: hidden;
+    }
+    .rail-split button {
+      border: none;
+      padding: 0;
+      font-size: 13px;
+      font-weight: 600;
+      display: grid;
+      place-items: center;
+    }
+    .rail-split .chev-zone {
+      border-left: 1px solid rgba(0,0,0,0.28);
+      background: rgba(0,0,0,0.12);
+    }
+    .sidebar-pills-box {
+      width: 248px;
+      background: var(--tp-bg-1);
+      border: 1px solid var(--tp-b-1);
+      border-radius: var(--tp-r-sm);
+      padding: 10px 12px;
+    }
+    .sidebar-pills-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .sb-pill {
+      height: 28px;
+      padding: 0 6px;
+      flex: 1 1 auto;
+      min-width: 0;
+      border-radius: var(--tp-r-sm);
+      border: 1px solid var(--tp-b-2);
+      background: var(--tp-bg-2);
+      color: var(--tp-t-1);
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .sb-pill:hover { background: var(--tp-bg-4); }
+
+    /* Palette Popover */
+    .mini-palette {
+      display: grid;
+      grid-template-columns: repeat(5, 18px);
+      gap: 5px;
+      padding: 6px;
+      background: var(--tp-bg-2);
+      border: 1px solid var(--tp-b-2);
+      border-radius: var(--tp-r-md);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      position: absolute;
+      z-index: 25;
+      right: 90px;
+      top: 50px;
+    }
+    .mini-swatch { width: 18px; height: 18px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.2); padding: 0; }
+
+    /* Format / Matrix Tables */
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .data-table th, .data-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--tp-b-1);
+      text-align: left;
+      vertical-align: middle;
+    }
+    .data-table th {
+      color: var(--tp-t-4);
+      font-weight: 600;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      background: var(--tp-bg-2);
+    }
+    .data-table tr:last-child td { border-bottom: none; }
+    .ok { color: var(--tp-green); font-weight: 600; }
+    .no { color: var(--tp-red); font-weight: 600; }
+    .warn-txt { color: var(--tp-amber); font-weight: 600; }
+
+    /* Modal Backdrop inside Preview Stage */
+    .demo-modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 900;
+      background: rgba(4, 5, 6, 0.72);
+      backdrop-filter: blur(2px);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .demo-modal {
+      width: min(440px, 100%);
+      background: var(--tp-bg-1);
+      border: 1px solid var(--tp-b-2);
+      border-radius: var(--tp-r-lg);
+      box-shadow: 0 24px 64px rgba(0,0,0,0.65);
+      overflow: hidden;
+    }
+    .demo-modal-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--tp-b-1);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .demo-modal-body { padding: 16px 18px; }
+    .demo-modal-foot {
+      padding: 12px 18px;
+      border-top: 1px solid var(--tp-b-1);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    /* Progress Bars / Timeline */
+    .bar-track {
+      height: 8px;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      background: var(--tp-bg-4);
+    }
+    .bar-track-tailwind {
+      height: 8px;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      background: #374151; /* Tailwind bg-gray-700 */
+    }
+    .loc-bar {
+      height: 10px;
+      border-radius: 999px;
+      background: var(--tp-bg-3);
+      overflow: hidden;
+      display: flex;
+    }
+    .ipc-log {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: var(--tp-bg-well);
+      border: 1px solid var(--tp-b-1);
+      border-radius: var(--tp-r-sm);
+      padding: 8px 10px;
+      height: 112px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .ipc-row { display: flex; justify-content: space-between; gap: 8px; }
+    .ipc-row .ev { color: var(--tp-green); }
+    .ipc-row .poll { color: var(--tp-amber); }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spin { animation: spin 0.9s linear infinite; display: inline-block; }
+
+    .hidden { display: none !important; }
+    .muted { color: var(--tp-t-3); }
+    .soft { color: var(--tp-t-4); }
+    .flex { display: flex; }
+    .flex-col { display: flex; flex-direction: column; }
+    .items-center { align-items: center; }
+    .justify-between { justify-content: space-between; }
+    .gap-2 { gap: 8px; }
+    .gap-3 { gap: 12px; }
+    .wrap { flex-wrap: wrap; }
+    .mt-2 { margin-top: 8px; }
+    .mt-3 { margin-top: 12px; }
+    .w-full { width: 100%; }
+  </style>
+</head>
+<body>
+
+  <!-- ===== STICKY HEADER ===== -->
+  <header class="studio-header">
+    <div class="studio-header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><path d="M13 17h8M17 13v8"/></svg>
+        </div>
+        <div>
+          <h1>TeacherPro · UI Audit Comparison Library</h1>
+          <div class="sub">Current Live Repo vs. Recommended Suite-Congruent Alternatives (TeacherPro v1.8.0 · Lore v1.4.1 · FolioScan)</div>
+        </div>
+      </div>
+
+      <div class="header-spacer"></div>
+
+      <div class="toolbar-group" role="group" aria-label="Preview language">
+        <button class="seg-btn accent active" id="lang-de" onclick="setLang('de')">DE</button>
+        <button class="seg-btn accent" id="lang-en" onclick="setLang('en')">EN</button>
+      </div>
+
+      <div class="toolbar-group" role="group" aria-label="Layout mode">
+        <button class="seg-btn active" id="layout-side" onclick="setLayout('side')">Side-by-Side</button>
+        <button class="seg-btn" id="layout-stack" onclick="setLayout('stack')">Stacked</button>
+      </div>
+    </div>
+
+    <div class="filter-bar">
+      <button class="chip active" data-cat="all" onclick="setCat('all')">All (14)</button>
+      <button class="chip" data-cat="ui" onclick="setCat('ui')">UI Congruency (8)</button>
+      <button class="chip" data-cat="s3" onclick="setCat('s3')">Section 3 Improvements (6)</button>
+      <button class="chip" data-cat="matrix" onclick="setCat('matrix')">Suite Congruency Matrix</button>
+      <span style="width:1px;height:18px;background:var(--tp-b-2);margin:0 4px;"></span>
+      <button class="chip active" data-st="all" onclick="setStatusFilter('all')">Any Status</button>
+      <button class="chip" data-st="pending" onclick="setStatusFilter('pending')"><span class="dot dot-pending"></span> Pending (11)</button>
+      <button class="chip" data-st="partial" onclick="setStatusFilter('partial')"><span class="dot dot-partial"></span> Partially Fixed (3)</button>
+      <div class="header-spacer"></div>
+      <input class="search-box" id="searchInput" type="search" placeholder="Filter ID, component, token…" oninput="renderFilter()" />
+    </div>
+  </header>
+
+  <div class="shell">
+    <!-- ===== STICKY TOC ===== -->
+    <aside class="toc" aria-label="Audit items navigation">
+      <div class="toc-heading">UI Congruency (U2–U10)</div>
+      <a class="toc-link" href="#U2" data-toc="U2"><span class="toc-id">U2</span><span class="toc-name">Context Menu Unification</span><span class="dot dot-pending" title="Pending"></span></a>
+      <a class="toc-link" href="#U3" data-toc="U3"><span class="toc-id">U3</span><span class="toc-name">Dialog Re-Hosting</span><span class="dot dot-pending" title="Pending"></span></a>
+      <a class="toc-link" href="#U4" data-toc="U4"><span class="toc-id">U4</span><span class="toc-name">React Flow Controls</span><span class="dot dot-pending" title="Pending"></span></a>
+      <a class="toc-link" href="#U5" data-toc="U5"><span class="toc-id">U5</span><span class="toc-name">Calendar Card Redesign</span><span class="dot dot-partial" title="Partially fixed (B3 alertT)"></span></a>
+      <a class="toc-link" href="#U7" data-toc="U7"><span class="toc-id">U7</span><span class="toc-name">Metadata Colors &amp; Date</span><span class="dot dot-pending" title="Pending"></span></a>
+      <a class="toc-link" href="#U8" data-toc="U8"><span class="toc-id">U8</span><span class="toc-name">Preview &amp; Lore Dedupe</span><span class="dot dot-partial" title="Partially fixed (B5 debounce)"></span></a>
+      <a class="toc-link" href="#U9" data-toc="U9"><span class="toc-id">U9</span><span class="toc-name">Chevrons &amp; Rail Width</span><span class="dot dot-partial" title="Partially fixed (H chevron added)"></span></a>
+      <a class="toc-link" href="#U10" data-toc="U10"><span class="toc-id">U10</span><span class="toc-name">Tokens &amp; Dead CSS</span><span class="dot dot-pending" title="Pending"></span></a>
+
+      <div class="toc-heading" style="margin-top:8px;">Section 3 Improvements</div>
+      <a class="toc-link" href="#S31" data-toc="S31"><span class="toc-id">S3.1</span><span class="toc-name">Polling → Push Events</span><span class="dot dot-pending"></span></a>
+      <a class="toc-link" href="#S32" data-toc="S32"><span class="toc-id">S3.2</span><span class="toc-name">Lore in Draft Generator</span><span class="dot dot-pending"></span></a>
+      <a class="toc-link" href="#S33" data-toc="S33"><span class="toc-id">S3.3</span><span class="toc-name">Batched emptyTrash</span><span class="dot dot-pending"></span></a>
+      <a class="toc-link" href="#S34" data-toc="S34"><span class="toc-id">S3.4</span><span class="toc-name">Preview Hook Unification</span><span class="dot dot-pending"></span></a>
+      <a class="toc-link" href="#S35" data-toc="S35"><span class="toc-id">S3.5</span><span class="toc-name">AI Status Cancel Button</span><span class="dot dot-pending"></span></a>
+      <a class="toc-link" href="#S36" data-toc="S36"><span class="toc-id">S3.6</span><span class="toc-name">Editor / Sidebar Extract</span><span class="dot dot-pending"></span></a>
+
+      <div class="toc-heading" style="margin-top:8px;">Suite Reference</div>
+      <a class="toc-link" href="#MATRIX" data-toc="MATRIX"><span class="toc-id">ALL</span><span class="toc-name">Congruency Matrix</span><span class="dot dot-fixed"></span></a>
+    </aside>
+
+    <!-- ===== MAIN CONTENT ===== -->
+    <main class="content">
+      <!-- KPI Summary -->
+      <section class="kpi-grid" aria-label="Audit overview">
+        <div class="kpi-card">
+          <div class="kpi-label">Requested Scope</div>
+          <div class="kpi-val">14 <span style="font-size:13px;font-weight:500;color:var(--tp-t-3);">items (8 UI + 6 S3)</span></div>
+          <div class="kpi-note">U2–U5, U7–U10 + Section 3</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Live Repo Status (dirty tree)</div>
+          <div class="kpi-val" style="color:var(--tp-accent);">3 <span style="font-size:13px;font-weight:500;color:var(--tp-t-3);">partial · 11 pending</span></div>
+          <div class="kpi-note">Plus U6, B1–B7 &amp; B9 already patched in working tree</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Suite Congruency Verdict</div>
+          <div class="kpi-val" style="color:var(--tp-green);">13 / 14 <span style="font-size:13px;font-weight:500;color:var(--tp-t-3);">clean parity</span></div>
+          <div class="kpi-note">1 nuance flagged in <strong>U10</strong> (14/13px vs 14/13/12/11px)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Repo Fact Corrections</div>
+          <div class="kpi-val" style="color:var(--tp-amber);">2 <span style="font-size:13px;font-weight:500;color:var(--tp-t-3);">audit discrepancies</span></div>
+          <div class="kpi-note"><code>OcrReview</code> is inline; <code>H</code> chevron already exists</div>
+        </div>
+      </section>
+
+      <!-- Suite Palette Strip -->
+      <section class="suite-bar">
+        <span style="font-size:13px;font-weight:600;color:var(--tp-t-1);">Shared Refined Charcoal Studio Tokens:</span>
+        <div class="swatch-list">
+          <span class="swatch"><span class="swatch-box" style="background:#141414"></span>#141414 bg</span>
+          <span class="swatch"><span class="swatch-box" style="background:#1a1a1a"></span>#1a1a1a surface</span>
+          <span class="swatch"><span class="swatch-box" style="background:#212121"></span>#212121 raised</span>
+          <span class="swatch"><span class="swatch-box" style="background:#262626"></span>#262626 ctrl</span>
+          <span class="swatch"><span class="swatch-box" style="background:#353535"></span>#353535 b-2</span>
+          <span class="swatch"><span class="swatch-box" style="background:#38aee6"></span>#38aee6 accent</span>
+          <span class="swatch"><span class="swatch-box" style="background:#34d399"></span>#34d399 good</span>
+          <span class="swatch"><span class="swatch-box" style="background:#fbbf24"></span>#fbbf24 warn</span>
+          <span class="swatch"><span class="swatch-box" style="background:#f87171"></span>#f87171 red</span>
+          <span class="swatch"><span class="swatch-box" style="background:#a78bfa"></span>#a78bfa mindmap</span>
+        </div>
+      </section>
+
+      <!-- ==================== U2 ==================== -->
+      <article class="item-card" id="U2" data-cat="ui" data-status="pending" data-search="u2 context menu unification mindmapcontextmenu materiallinkcomponent editorcontextmenu role menu arrow">
+        <div class="item-head">
+          <span class="item-id">U2</span>
+          <h2 class="item-title">Context Menu Unification</h2>
+          <span class="badge b-pending">Pending</span>
+          <span class="badge b-congruent">✓ Suite Congruent</span>
+          <span class="badge b-meta">Effort: M</span>
+        </div>
+        <div class="item-summary">
+          <p><code>MindmapContextMenu</code> and <code>MaterialLinkComponent</code> still render legacy <code>.tp-context-menu--legacy</code> markup without <code>role="menu"</code> or arrow-key navigation. In Mindmap, rows with icons shift text right compared to rows without icons.</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('U2','A',this)">Option A · 20px Gutter</button>
+            <button class="seg-btn accent" onclick="pickOpt('U2','B',this)">Option B · All-Icon Rows</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="U2">
+          <!-- CURRENT -->
+          <div class="pane">
+            <div class="pane-head"><span>Current (Live Repo)</span><span class="tag">.tp-context-menu--legacy</span></div>
+            <div class="pane-body flex gap-3 wrap items-start">
+              <div class="mock-cm misalign-guide">
+                <button class="mock-cm-legacy-row" data-i18n="cmAddLinked">Verknüpften Knoten hinzufügen</button>
+                <button class="mock-cm-legacy-row"><span style="width:14px;display:inline-flex">⧉</span><span data-i18n="cmCopy">Kopieren</span></button>
+                <button class="mock-cm-legacy-row"><span style="width:14px;display:inline-flex">✂</span><span data-i18n="cmCut">Ausschneiden</span></button>
+                <button class="mock-cm-legacy-row"><span style="width:14px;display:inline-flex">📋</span><span data-i18n="cmPaste">Einfügen</span></button>
+                <button class="mock-cm-legacy-row" data-i18n="cmRename">Knoten umbenennen</button>
+                <button class="mock-cm-legacy-row danger" data-i18n="cmDelete">Knoten löschen</button>
+              </div>
+              <div class="flex-col gap-2" style="max-width:210px;font-size:13px;">
+                <span class="no">✗ Jagged left edge (red guide)</span>
+                <span class="no">✗ No <code>role="menu"</code> / arrow keys</span>
+                <span class="no">✗ English hardcoded <code>aria-label="Menu"</code></span>
+                <span class="no">✗ No <code>ArrowLeft</code> submenu exit</span>
+              </div>
+            </div>
+            <div class="pane-foot">Files: <code>MindmapContextMenu.tsx</code>, <code>MaterialLinkComponent.tsx</code>, <code>ContextMenu.tsx</code></div>
+          </div>
+          <!-- OPTION A / B -->
+          <div class="pane recommended" id="U2-alt-pane">
+            <div class="pane-head"><span id="U2-alt-label">Option A · Uniform 20px Gutter (Canonical)</span><span class="tag">Try ↑ ↓ → ←</span></div>
+            <div class="pane-body" id="U2-alt-body"></div>
+            <div class="pane-foot" id="U2-alt-foot">Shared <code>ContextMenu.tsx</code> with localized ARIA, 20px icon gutter, and full submenu keyboard nav.</div>
+          </div>
+        </div>
+        <details class="tech-notes">
+          <summary><span>Implementation &amp; Suite Congruency Notes</span><span>▾</span></summary>
+          <div class="notes-body">
+            <div class="notes-box"><strong>Option A (Recommended)</strong>Enforces a permanent <code>18–20px</code> <code>.tp-cm-icon</code> gutter even when <code>item.icon</code> is undefined, migrates <code>MaterialLinkComponent</code> onto <code>ContextMenu.tsx</code>, adds <code>ariaLabel</code> prop using <code>t("common.menu")</code>, and wires <code>ArrowLeft</code>/focus handoff in <code>SubmenuItem</code>.</div>
+            <div class="notes-box"><strong>Option B (All-Icon + Shortcuts)</strong>Assigns a Lucide icon to every Mindmap row (<code>Plus</code>, <code>Copy</code>, <code>Scissors</code>, <code>ClipboardPaste</code>, <code>Pencil</code>, <code>Trash2</code>) and renders shortcut pills (<code>Ctrl+C</code>, <code>Del</code>) — matches Sidebar's existing <code>ContextMenu</code> style.</div>
+            <div class="notes-box"><strong>Suite Parity Check</strong>Matches TeacherPro <code>context-menu.css</code> (<code>#212121</code>, <code>#353535</code>, <code>10px</code> card radius, <code>28px</code> rows, <code>13px</code> font) and Lore's elevated popup surfaces.</div>
+          </div>
+        </details>
+      </article>
+
+      <!-- ==================== U3 ==================== -->
+      <article class="item-card" id="U3" data-cat="ui" data-status="pending" data-search="u3 dialog re-hosting customtabledialog ocrreview mindmapview draftgeneratordialog focustrap escape">
+        <div class="item-head">
+          <span class="item-id">U3</span>
+          <h2 class="item-title">Dialog Re-Hosting onto <code>ui/Dialog</code></h2>
+          <span class="badge b-pending">Pending</span>
+          <span class="badge b-congruent">✓ Suite Congruent</span>
+          <span class="badge b-meta">Effort: M</span>
+        </div>
+        <div class="item-summary">
+          <p><code>CustomTableDialog</code> &amp; Mindmap's node-rename modal hand-roll backdrops without focus trapping or portals (Mindmap rename also lacks Escape!). <strong>Repo fact check:</strong> <code>OcrReview.tsx</code> is actually rendered <em>inline</em> inside <code>SubjectDbManager.tsx:526</code>, not as a modal.</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('U3','A',this)">Option A · Modals→Dialog, OCR Inline Card</button>
+            <button class="seg-btn accent" onclick="pickOpt('U3','B',this)">Option B · Wide Dialog for OCR Too</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="U3">
+          <div class="pane">
+            <div class="pane-head"><span>Current (Live Repo)</span><span class="tag">3 divergent patterns</span></div>
+            <div class="pane-body flex-col gap-2">
+              <div class="flex wrap gap-2">
+                <button class="tp-btn" onclick="openDemoDialog('table-raw')">Open CustomTableDialog (Raw)</button>
+                <button class="tp-btn" onclick="openDemoDialog('rename-raw')">Open Mindmap Rename (Raw)</button>
+              </div>
+              <table class="data-table mt-2">
+                <thead><tr><th>Surface</th><th>Portal</th><th>Esc</th><th>Focus Trap</th></tr></thead>
+                <tbody>
+                  <tr><td><code>CustomTableDialog</code></td><td class="no">✗</td><td class="ok">✓</td><td class="no">✗</td></tr>
+                  <tr><td><code>MindmapView</code> rename</td><td class="no">✗</td><td class="no">✗</td><td class="no">✗</td></tr>
+                  <tr><td><code>DraftGeneratorDialog</code></td><td class="no">✗</td><td class="ok">✓</td><td class="ok">✓</td></tr>
+                  <tr><td><code>OcrReview</code> (inline)</td><td class="soft">n/a</td><td class="no">✗</td><td class="soft">n/a</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pane-foot">Click buttons above to compare raw vs trapped dialog behavior.</div>
+          </div>
+          <div class="pane recommended">
+            <div class="pane-head"><span id="U3-alt-label">Option A · Unified ui/Dialog Primitive</span><span class="tag">14px radius · Esc + Tab trap</span></div>
+            <div class="pane-body flex-col gap-2" id="U3-alt-body"></div>
+            <div class="pane-foot" id="U3-alt-foot">Every modal shares <code>#1a1a1a</code> surface, <code>#353535</code> border, <code>X</code> close button, stacked Esc handling, and focus restoration.</div>
+          </div>
+        </div>
+        <details class="tech-notes">
+          <summary><span>Implementation &amp; Suite Congruency Notes</span><span>▾</span></summary>
+          <div class="notes-body">
+            <div class="notes-box"><strong>Lore Width Tiers Parity</strong>Lore defines canonical tiers in <code>theme.rs</code>: <code>DIALOG_COMPACT = 420px</code>, <code>DIALOG_FORM = 520px</code>, <code>DIALOG_WIDE = 560px</code>. Re-hosting on <code>ui/Dialog</code> lets TeacherPro reuse identical proportions.</div>
+            <div class="notes-box"><strong>OcrReview Correction</strong>The audit assumed <code>OcrReview</code> was a modal, but it returns a plain <code>&lt;section&gt;</code> replacing the database list. Option A keeps it inline with a proper card frame &amp; back button; Option B pops it into a wide <code>Dialog</code> (<code>960px</code>) for side-by-side PDF review.</div>
+          </div>
+        </details>
+      </article>
+
+      <!-- ==================== U4 ==================== -->
+      <article class="item-card" id="U4" data-cat="ui" data-status="pending" data-search="u4 react flow attribution controls watermark mindmapview statusbar zoom">
+        <div class="item-head">
+          <span class="item-id">U4</span>
+          <h2 class="item-title">React Flow Attribution &amp; Controls</h2>
+          <span class="badge b-pending">Pending</span>
+          <span class="badge b-congruent">✓ Suite Congruent</span>
+          <span class="badge b-meta">Effort: S</span>
+        </div>
+        <div class="item-summary">
+          <p><code>MindmapView</code> renders the default React Flow <code>&lt;Controls&gt;</code> flush against the bottom-left seam and leaves a clipped <code>React Flow</code> watermark bottom-right. Meanwhile the lesson editor places zoom (<code>- 130% +</code>) in the bottom-right <code>StatusBar</code>.</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('U4','A',this)">Option A · Inset Pill + Hide Watermark</button>
+            <button class="seg-btn accent" onclick="pickOpt('U4','B',this)">Option B · StatusBar Zoom Parity</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="U4">
+          <div class="pane">
+            <div class="pane-head"><span>Current (Live Repo)</span><span class="tag">Clipped watermark + flush seam</span></div>
+            <div class="pane-body" style="padding:10px;">
+              <div class="mm-canvas" id="mm-raw">
+                <div class="mm-node root" style="left:50%;top:32%;transform:translate(-50%,-50%) scale(1);" data-zoom-node="raw">New Brainstorm</div>
+                <div class="mm-node" style="left:28%;top:68%;transform:translate(-50%,-50%) scale(1);" data-zoom-node="raw">Einstieg</div>
+                <div class="mm-node" style="left:72%;top:68%;transform:translate(-50%,-50%) scale(1);" data-zoom-node="raw">Erarbeitung</div>
+                <div class="mm-ctrl-raw">
+                  <button onclick="mmZoom('raw',0.15)" title="Zoom in">+</button>
+                  <button onclick="mmZoom('raw',-0.15)" title="Zoom out">−</button>
+                  <button onclick="mmZoom('raw',0)" title="Fit">⊡</button>
+                </div>
+                <div class="rf-watermark">React Flow</div>
+              </div>
+              <div class="mock-statusbar" style="border-radius:0 0 6px 6px;">
+                <span>📁 LehrerVault</span><span class="soft">Gespeichert 12:47</span><span style="flex:1"></span><span class="soft">(no zoom here)</span>
+              </div>
+            </div>
+            <div class="pane-foot">Notice flush bottom-left controls and unstyled white watermark clipped right.</div>
+          </div>
+          <div class="pane recommended">
+            <div class="pane-head"><span id="U4-alt-label">Option A · Inset Suite Control Pill</span><span class="tag">hideAttribution: true</span></div>
+            <div class="pane-body" style="padding:10px;" id="U4-alt-body"></div>
+            <div class="pane-foot" id="U4-alt-foot">Keep React Flow MIT credit in <code>THIRD_PARTY_LICENSES.md</code>; inset controls 12px with <code>--tp-r-sm</code>.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- ==================== U5 ==================== -->
+      <article class="item-card" id="U5" data-cat="ui" data-status="partial" data-search="u5 calendar card redesign calendarview grip border empty trash hyphen stunde">
+        <div class="item-head">
+          <span class="item-id">U5</span>
+          <h2 class="item-title">Weekly Calendar Card Redesign</h2>
+          <span class="badge b-partial">Partial (B3 alertT fixed)</span>
+          <span class="badge b-congruent">✓ Suite Congruent</span>
+          <span class="badge b-meta">Effort: M</span>
+        </div>
+        <div class="item-summary">
+          <p><code>CalendarView</code> strips hyphens (<code>Stunde-1 → Stunde 1</code>), gives uncategorized cards the same cyan left border as <code>Geschichte</code>, reserves a dedicated bottom row solely for <code>⋮⋮</code>, and keeps disabled Trash buttons visible on empty days.</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('U5','A',this)">Option A · Inline Grip + Neutral Border</button>
+            <button class="seg-btn accent" onclick="pickOpt('U5','B',this)">Option B · Ultra-Compact + Subject Dot</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="U5">
+          <div class="pane">
+            <div class="pane-head"><span>Current (Live Repo)</span><span class="tag">Hover cards to see actions</span></div>
+            <div class="pane-body" style="padding:10px;" id="U5-curr-body"></div>
+            <div class="pane-foot">Uncategorized card mimics Geschichte cyan; <code>⋮⋮</code> wastes ~30px height per card.</div>
+          </div>
+          <div class="pane recommended">
+            <div class="pane-head"><span id="U5-alt-label">Option A · Inline Grip, Neutral Border &amp; Clean Empty Days</span><span class="tag">Matches Sidebar</span></div>
+            <div class="pane-body" style="padding:10px;" id="U5-alt-body"></div>
+            <div class="pane-foot" id="U5-alt-foot">Saves ~28px vertical height per card; footer Trash hidden when day has 0 lessons.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- ==================== U7 ==================== -->
+      <article class="item-card" id="U7" data-cat="ui" data-status="pending" data-search="u7 metadata colors date error lessonmetadatabar plannedfor subject keins">
+        <div class="item-head">
+          <span class="item-id">U7</span>
+          <h2 class="item-title">Lesson Metadata Colors &amp; Date Validation</h2>
+          <span class="badge b-pending">Pending</span>
+          <span class="badge b-congruent">✓ Suite Congruent</span>
+          <span class="badge b-meta">Effort: S</span>
+        </div>
+        <div class="item-summary">
+          <p>Unset <code>FACH</code> (<code>— Keins —</code>) renders in full dark ink while empty <code>KLASSE</code>/<code>STUNDE</code>/<code>RAUM</code> are muted. Typing <code>28.12.26</code> in <code>GEPLANT FÜR</code> fails silently (<code>dates.ts</code> requires 4-digit year). <em>Note: U6's aria-labels &amp; listbox keys are already fixed!</em></p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('U7','A',this)">Option A · Error Underline + Tooltip</button>
+            <button class="seg-btn accent" onclick="pickOpt('U7','B',this)">Option B · Auto-Expand 2-Digit Year</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="U7">
+          <div class="pane">
+            <div class="pane-head"><span>Current (Live Repo)</span><span class="tag">Try typing 28.12.26</span></div>
+            <div class="pane-body" id="U7-curr-body"></div>
+            <div class="pane-foot"><code>— Keins —</code> looks filled; invalid date silently reverts on reload.</div>
+          </div>
+          <div class="pane recommended">
+            <div class="pane-head"><span id="U7-alt-label">Option A · Muted Empty Subject + Inline Date Error</span><span class="tag">aria-invalid</span></div>
+            <div class="pane-body" id="U7-alt-body"></div>
+            <div class="pane-foot" id="U7-alt-foot">Clear paper-appropriate feedback matching TeacherPro's inline validation tone.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- ==================== U8 ==================== -->
+      <article class="item-card" id="U8" data-cat="ui" data-status="partial" data-search="u8 preview lore dedupe aitab subjectdbmanager ailorbridgesection duplicate">
+        <div class="item-head">
+          <span class="item-id">U8</span>
+          <h2 class="item-title">Preview &amp; Lore Bridge Deduplication</h2>
+          <span class="badge b-partial">Partial (B5 debounce fixed)</span>
+          <span class="badge b-congruent">✓ Suite Congruent</span>
+          <span class="badge b-meta">Effort: M</span>
+        </div>
+        <div class="item-summary">
+          <p><code>AiLoreBridgeSection</code> is mounted in BOTH <code>AiTab.tsx:91</code> AND <code>SubjectDbManager.tsx:542</code>. (B5 keystroke debounce + request-id guard are already patched in the dirty tree!) Previewers also diverge across 3 files (covered interactively in S3.4).</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('U8','A',this)">Option A · Databases Only + Jump Link</button>
+            <button class="seg-btn accent" onclick="pickOpt('U8','B',this)">Option B · Shared Status Card + Drawer</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="U8">
+          <div class="pane">
+            <div class="pane-head"><span>Current (Live Repo)</span><span class="tag">Duplicated form in 2 tabs</span></div>
+            <div class="pane-body flex-col gap-2">
+              <div style="border:1px solid var(--tp-b-2);border-radius:6px;padding:10px;background:var(--tp-bg-1);">
+                <div class="flex justify-between items-center"><strong style="font-size:13px;">Settings → AI</strong><span class="badge b-pending">Full 346-line form</span></div>
+                <div class="muted mt-2" style="font-size:13px;">Vault Path, Binary Path, Hybrid Toggle, Solutions Toggle, Status Check…</div>
+              </div>
+              <div style="border:1px solid var(--tp-b-2);border-radius:6px;padding:10px;background:var(--tp-bg-1);">
+                <div class="flex justify-between items-center"><strong style="font-size:13px;">Settings → Databases</strong><span class="badge b-pending">Identical 346-line form</span></div>
+                <div class="muted mt-2" style="font-size:13px;">Same form mounted a second time — duplicates status probes &amp; scroll length.</div>
+              </div>
+            </div>
+            <div class="pane-foot">Both tabs mount <code>&lt;AiLoreBridgeSection /&gt;</code> independently.</div>
+          </div>
+          <div class="pane recommended">
+            <div class="pane-head"><span id="U8-alt-label">Option A · Single Home in Databases + AI Jump Link</span><span class="tag">No duplication</span></div>
+            <div class="pane-body flex-col gap-2" id="U8-alt-body"></div>
+            <div class="pane-foot" id="U8-alt-foot">Single source of truth for Lore setup; AI tab keeps instant status visibility.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- ==================== U9 ==================== -->
+      <article class="item-card" id="U9" data-cat="ui" data-status="partial" data-search="u9 chevrons rail width menubar sidebarminimal tokens farbe einfügen">
+        <div class="item-head">
+          <span class="item-id">U9</span>
+          <h2 class="item-title">Color Chevrons, Right Rail Width &amp; Sidebar Pills</h2>
+          <span class="badge b-partial">Partial (H chevron exists)</span>
+          <span class="badge b-congruent">✓ Suite Congruent</span>
+          <span class="badge b-meta">Effort: S</span>
+        </div>
+        <div class="item-summary">
+          <p><strong>Repo fact check:</strong> <code>H</code> actually already has a <code>ChevronDown</code> in <code>MenuBar.tsx:652</code>! However all three chevrons (<code>A</code>/<code>U</code>/<code>H</code>) are <code>pointer-events-none</code> decorative (left-click toggles, right-click opens picker). Rail width <code>76px</code> crowds German <code>EINFÜGEN</code>; sidebar pills crowd <code>Mindmap</code>.</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('U9','A',this)">Option A · Split Buttons + 80px Rail</button>
+            <button class="seg-btn accent" onclick="pickOpt('U9','B',this)">Option B · 84px Rail + Compact Icons</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="U9">
+          <div class="pane">
+            <div class="pane-head"><span>Current (Live Repo · 76px Rail)</span><span class="tag">Decorative chevron = misleading</span></div>
+            <div class="pane-body flex gap-3 wrap items-start justify-between">
+              <div class="sidebar-pills-box">
+                <div class="soft" style="font-size:12px;margin-bottom:6px;">Sidebar Quick-Create (248px)</div>
+                <div class="sidebar-pills-row">
+                  <button class="sb-pill" style="padding:0 5px;gap:3px;"><span>📄</span><span data-i18n="sbLesson">Stunde</span></button>
+                  <button class="sb-pill" style="padding:0 5px;gap:3px;"><span>🕸</span><span data-i18n="sbMindmap">Mindmap</span></button>
+                  <button class="sb-pill" style="padding:0 5px;gap:3px;"><span>📁</span><span data-i18n="sbFolder">Ordner</span></button>
+                </div>
+              </div>
+              <div class="rail-demo" style="width:76px;">
+                <div class="rail-section-label" data-i18n="railColor">FARBE</div>
+                <button class="rail-color-chip" style="background:#f8f8f8;color:#111;" onclick="alert('Left-click toggled color. Right-click required for picker!')">A <span style="position:absolute;right:4px;bottom:2px;font-size:9px;opacity:.7;">▾</span></button>
+                <button class="rail-color-chip" style="background:#dc2626;color:#fff;" onclick="alert('Left-click toggled color. Right-click required for picker!')">U <span style="position:absolute;right:4px;bottom:2px;font-size:9px;opacity:.7;">▾</span></button>
+                <button class="rail-color-chip" style="background:#fef08a;color:#111;" onclick="alert('Left-click toggled color. Right-click required for picker!')">H <span style="position:absolute;right:4px;bottom:2px;font-size:9px;opacity:.7;">▾</span></button>
+                <div class="rail-section-label" style="margin-top:6px;letter-spacing:0.06em;" data-i18n="railInsert">EINFÜGEN</div>
+              </div>
+            </div>
+            <div class="pane-foot">Click A/U/H: chevron does nothing on left-click. <code>EINFÜGEN</code> nearly hits rail edges.</div>
+          </div>
+          <div class="pane recommended">
+            <div class="pane-head"><span id="U9-alt-label">Option A · True Split Buttons + 80px Rail</span><span class="tag">Click ▾ to open palette!</span></div>
+            <div class="pane-body flex gap-3 wrap items-start justify-between" id="U9-alt-body"></div>
+            <div class="pane-foot" id="U9-alt-foot">Left side toggles last color; <code>▾</code> opens palette on standard left-click (discoverable!).</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- ==================== U10 ==================== -->
+      <article class="item-card" id="U10" data-cat="ui" data-status="pending" data-search="u10 tokens dead css chatcontextbar tauri conf 121212 141414 font scale gray">
+        <div class="item-head">
+          <span class="item-id">U10</span>
+          <h2 class="item-title">Tokens, Dead CSS, Hardcoded Grays &amp; Startup Flash</h2>
+          <span class="badge b-pending">Pending</span>
+          <span class="badge b-nuance">⚠ Nuance: 14/13 vs 14/13/12/11</span>
+          <span class="badge b-meta">Effort: M</span>
+        </div>
+        <div class="item-summary">
+          <p><code>ChatContextBar</code> hardcodes Tailwind <code>bg-gray-700/600</code>; <code>editor.css</code> holds <strong>116 dead</strong> light-theme/dark-paper rules; <code>tauri.conf.json</code> flashes <code>#121212</code> → <code>#141414</code>. <strong>Suite finding:</strong> Audit asked to codify <code>14/13/12/11px</code>, but TeacherPro v4, Lore, and FolioScan actually share the locked <strong>14px / 13px floor</strong>!</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('U10','A',this)">Option A · Suite 14/13px (Recommended)</button>
+            <button class="seg-btn accent" onclick="pickOpt('U10','B',this)">Option B · Audit 4-Step 14/13/12/11</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="U10">
+          <div class="pane">
+            <div class="pane-head"><span>Current (Live Repo)</span><span class="tag">Hardcoded grays + #121212 flash</span></div>
+            <div class="pane-body flex-col gap-3">
+              <div>
+                <div class="soft" style="font-size:12px;margin-bottom:4px;">ChatContextBar (Tailwind <code>bg-gray-700/600</code>)</div>
+                <div class="bar-track-tailwind">
+                  <div style="width:24%;background:#60a5fa"></div>
+                  <div style="width:14%;background:#fbbf24"></div>
+                  <div style="width:22%;background:#34d399"></div>
+                  <div style="width:12%;background:#a78bfa"></div>
+                  <div style="width:28%;background:#4b5563"></div>
+                </div>
+              </div>
+              <div class="flex gap-2 items-center wrap">
+                <span class="swatch"><span class="swatch-box" style="background:#121212"></span>tauri.conf #121212</span>
+                <span class="soft">→</span>
+                <span class="swatch"><span class="swatch-box" style="background:#141414"></span>index.html #141414</span>
+                <button class="tp-btn" onclick="flashStartup('#121212')">Simulate Flash</button>
+              </div>
+              <div>
+                <div class="flex justify-between" style="font-size:13px;"><span>Unreachable CSS in <code>editor.css</code></span><strong class="no">116 rules</strong></div>
+                <div class="loc-bar mt-2"><div style="width:38%;background:var(--tp-red);"></div></div>
+              </div>
+            </div>
+            <div class="pane-foot"><code>uiSlice.ts</code> hardcodes paper=light, mindmap=dark — overrides can never trigger.</div>
+          </div>
+          <div class="pane recommended" id="U10-alt-pane">
+            <div class="pane-head"><span id="U10-alt-label">Option A · Suite-Canonical 14/13px + Tokenized Bar</span><span class="tag" id="U10-alt-tag">Matches Lore &amp; FolioScan</span></div>
+            <div class="pane-body flex-col gap-3" id="U10-alt-body"></div>
+            <div class="pane-foot" id="U10-alt-foot">Updates stale comment in <code>AiChatPanel.tsx</code>, keeps Lore/FolioScan 14/13px parity, aligns <code>#141414</code>.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- ==================== S3.1 ==================== -->
+      <article class="item-card" id="S31" data-cat="s3" data-status="pending" data-search="s3.1 polling events useaisettings tauri push idle ipc">
+        <div class="item-head">
+          <span class="item-id">S3.1</span>
+          <h2 class="item-title">Replace 1s AI Settings Polling with Tauri Push Events</h2>
+          <span class="badge b-pending">Pending</span>
+          <span class="badge b-congruent">✓ Suite Congruent</span>
+          <span class="badge b-meta">Effort: M · Risk: Low</span>
+        </div>
+        <div class="item-summary">
+          <p><code>useAiSettings.ts:86–125</code> runs a <code>1000ms</code> loop invoking 5 IPC commands (including sync disk walks) even when idle (<code>300 calls/min</code>).</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('S31','A',this)">Option A · Pure Push Events</button>
+            <button class="seg-btn accent" onclick="pickOpt('S31','B',this)">Option B · Push + Active Heartbeat</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="S31">
+          <div class="pane">
+            <div class="pane-head"><span>Current (Live 1s Polling Simulator)</span><span class="tag" id="poll-count">0 IPC calls</span></div>
+            <div class="pane-body flex-col gap-2">
+              <div class="flex gap-2 wrap">
+                <button class="tp-btn" id="sim-toggle" onclick="toggleIpcSim()">Start Idle Simulation</button>
+                <button class="tp-btn" onclick="triggerSimDownload()">Simulate Model Download</button>
+                <button class="tp-btn tp-btn-ghost" onclick="resetIpcSim()">Reset</button>
+              </div>
+              <div class="ipc-log" id="poll-log"><div class="soft">Press "Start Idle Simulation" to watch 5 IPC calls/sec…</div></div>
+            </div>
+            <div class="pane-foot">Sync filesystem walks run continuously while Settings → AI is open.</div>
+          </div>
+          <div class="pane recommended">
+            <div class="pane-head"><span id="S31-alt-label">Option A · Tauri Events (0 idle calls/sec)</span><span class="tag" id="evt-count">0 IPC calls</span></div>
+            <div class="pane-body flex-col gap-2">
+              <div class="flex gap-2 items-center" style="font-size:13px;">
+                <span class="badge b-congruent">Idle: 0 calls/min</span>
+                <span class="badge b-meta">1 snapshot on mount</span>
+              </div>
+              <div class="ipc-log" id="evt-log"><div class="soft">Waiting for event simulation…</div></div>
+            </div>
+            <div class="pane-foot" id="S31-alt-foot">Rust emits <code>ai:engine-status</code>, <code>ai:download-progress</code>, <code>ai:catalog-changed</code>.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- ==================== S3.2 ==================== -->
+      <article class="item-card" id="S32" data-cat="s3" data-status="pending" data-search="s3.2 lore draftgeneratordialog subjectdbpicker textbook">
+        <div class="item-head">
+          <span class="item-id">S3.2</span>
+          <h2 class="item-title">Wire Live Lore Bridge into <code>DraftGeneratorDialog</code></h2>
+          <span class="badge b-pending">Pending</span>
+          <span class="badge b-congruent">✓ Suite Congruent</span>
+          <span class="badge b-meta">Effort: M · Risk: Low</span>
+        </div>
+        <div class="item-summary">
+          <p>AI Chat supports Live Lore textbooks via <code>SubjectDbPicker</code>, but <code>DraftGeneratorDialog</code> only accepts local SQLite props — silently dropping active Lore sources during lesson draft generation.</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('S32','A',this)">Option A · Dual-Source Picker</button>
+            <button class="seg-btn accent" onclick="pickOpt('S32','B',this)">Option B · Inherited Source Chip</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="S32">
+          <div class="pane">
+            <div class="pane-head"><span>Current (Live Repo)</span><span class="tag">Local SQLite only</span></div>
+            <div class="pane-body">
+              <div class="flex-col gap-2" style="background:var(--tp-bg-1);border:1px solid var(--tp-b-2);border-radius:10px;padding:12px;">
+                <div style="font-weight:600;font-size:13px;">Unterrichtsentwurf generieren</div>
+                <div class="soft" style="font-size:12px;">Wissensquelle</div>
+                <div style="padding:7px 10px;border-radius:6px;background:var(--tp-bg-2);border:1px solid var(--tp-b-2);font-size:13px;color:var(--tp-t-3);">Lokale Fachdatenbank: (Keine ausgewählt)</div>
+                <div class="no" style="font-size:12px;">⚠ Active Lore book "English G Access 5" is silently ignored.</div>
+              </div>
+            </div>
+            <div class="pane-foot">Passes only <code>activeDb</code>/<code>activeGrade</code>/<code>activeTopic</code>/<code>activeFile</code>.</div>
+          </div>
+          <div class="pane recommended">
+            <div class="pane-head"><span id="S32-alt-label">Option A · Shared Dual-Tab SubjectDbPicker</span><span class="tag">Exact AI Chat parity</span></div>
+            <div class="pane-body" id="S32-alt-body"></div>
+            <div class="pane-foot" id="S32-alt-foot">Reuses <code>SubjectDbPicker</code>'s <code>Local | Lore Live</code> toggle and <code>loreHitsToScoredChunks</code>.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- ==================== S3.3 ==================== -->
+      <article class="item-card" id="S33" data-cat="s3" data-status="pending" data-search="s3.3 batched emptytrash sidebartrashpanel vaultslice refreshvault">
+        <div class="item-head">
+          <span class="item-id">S3.3</span>
+          <h2 class="item-title">Batched <code>emptyTrash</code> Store Action with Busy State</h2>
+          <span class="badge b-pending">Pending</span>
+          <span class="badge b-congruent">✓ Suite Congruent</span>
+          <span class="badge b-meta">Effort: S · Risk: Low</span>
+        </div>
+        <div class="item-summary">
+          <p><code>SidebarTrashPanel</code> loops sequentially calling <code>onPermanentlyDelete</code> — each triggers manifest I/O and a full <code>refreshVault()</code> rescan (N× scans + double-click race).</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('S33','A',this)">Option A · Single Batch + Spinner</button>
+            <button class="seg-btn accent" onclick="pickOpt('S33','B',this)">Option B · Batch + Failure Summary</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="S33">
+          <div class="pane">
+            <div class="pane-head"><span>Current (Sequential Loop)</span><span class="tag" id="trash-curr-stats">6 items · 0 rescans</span></div>
+            <div class="pane-body flex-col gap-2">
+              <button class="tp-btn tp-btn-danger" onclick="simEmptyTrash('seq')">Empty Trash (Current — 6× refreshVault)</button>
+              <div class="ipc-log" id="trash-seq-log" style="height:86px;"><div class="soft">Click to trace N× vault rescans…</div></div>
+            </div>
+            <div class="pane-foot">Button stays clickable during deletion — can race itself.</div>
+          </div>
+          <div class="pane recommended">
+            <div class="pane-head"><span id="S33-alt-label">Option A · Batched emptyTrash (1× refreshVault)</span><span class="tag" id="trash-new-stats">6 items · 0 rescans</span></div>
+            <div class="pane-body flex-col gap-2">
+              <button class="tp-btn tp-btn-danger" id="trash-batch-btn" onclick="simEmptyTrash('batch')">Empty Trash (Batched — 1× refreshVault)</button>
+              <div class="ipc-log" id="trash-batch-log" style="height:86px;"><div class="soft">Locked button + single manifest write + 1 rescan.</div></div>
+            </div>
+            <div class="pane-foot" id="S33-alt-foot">Adds <code>emptyTrash(): Promise&lt;void&gt;</code> &amp; <code>isEmptyingTrash</code> to <code>vaultSlice.ts</code>.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- ==================== S3.4 ==================== -->
+      <article class="item-card" id="S34" data-cat="s3" data-status="pending" data-search="s3.4 preview hook unification filepreview materialpreviewmodal materiallinkcomponent usemindmapmaterialpreview">
+        <div class="item-head">
+          <span class="item-id">S3.4</span>
+          <h2 class="item-title">Unify Three Material-Preview Implementations</h2>
+          <span class="badge b-pending">Pending</span>
+          <span class="badge b-congruent">✓ Suite Congruent</span>
+          <span class="badge b-meta">Effort: M · Risk: Low</span>
+        </div>
+        <div class="item-summary">
+          <p><code>MaterialPreviewModal</code>, <code>MaterialLinkComponent</code>, and <code>useMindmapMaterialPreview</code> duplicate extension matching, blob URL cleanup, and stale-request guards — and have drifted in format support.</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('S34','A',this)">Option A · Shared Hook + Classifier</button>
+            <button class="seg-btn accent" onclick="pickOpt('S34','B',this)">Option B · Slot-Based Actions</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="S34">
+          <div class="pane">
+            <div class="pane-head"><span>Current Drift Matrix</span><span class="tag">3 copy-pasted loaders</span></div>
+            <div class="pane-body" style="padding:0;">
+              <table class="data-table">
+                <thead><tr><th>Capability</th><th>Sidebar</th><th>Editor Link</th><th>Mindmap</th></tr></thead>
+                <tbody>
+                  <tr><td><code>pdf / png / jpg / md / ts</code></td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">✓</td></tr>
+                  <tr><td><code>bmp / ico / avif</code></td><td class="ok">✓</td><td class="ok">✓</td><td class="no">✗</td></tr>
+                  <tr><td><code>yml / yaml</code></td><td class="ok">✓</td><td class="no">✗</td><td class="no">✗</td></tr>
+                  <tr><td>Loading spinner</td><td class="ok">✓</td><td class="no">✗</td><td class="no">✗</td></tr>
+                  <tr><td>“Open in Default App” fallback</td><td class="ok">✓</td><td class="no">✗</td><td class="no">✗</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pane-foot">Same vault file previews differently depending on where you double-click it.</div>
+          </div>
+          <div class="pane recommended">
+            <div class="pane-head"><span id="S34-alt-label">Option A · Test Unified classifyPreview()</span><span class="tag">Interactive classifier</span></div>
+            <div class="pane-body flex-col gap-2">
+              <div class="flex wrap gap-2" id="ext-pills">
+                <button class="chip active" onclick="testExt('worksheet.pdf',this)">.pdf</button>
+                <button class="chip" onclick="testExt('diagram.avif',this)">.avif</button>
+                <button class="chip" onclick="testExt('icon.bmp',this)">.bmp</button>
+                <button class="chip" onclick="testExt('rubric.yaml',this)">.yaml</button>
+                <button class="chip" onclick="testExt('slides.pptx',this)">.pptx</button>
+                <button class="chip" onclick="testExt('Folder',this)">folder</button>
+              </div>
+              <div id="ext-result" style="padding:12px;border-radius:8px;border:1px solid var(--tp-b-2);background:var(--tp-bg-1);font-size:13px;"></div>
+            </div>
+            <div class="pane-foot" id="S34-alt-foot">Shared <code>src/utils/filePreview.ts</code> + <code>useMaterialPreview()</code> hook eliminates ~260 duplicated lines.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- ==================== S3.5 ==================== -->
+      <article class="item-card" id="S35" data-cat="s3" data-status="pending" data-search="s3.5 cancel button statusbar ai_chat_cancel rewrite translate">
+        <div class="item-head">
+          <span class="item-id">S3.5</span>
+          <h2 class="item-title">Cancel Control for Inline AI Rewrite/Translate in <code>StatusBar</code></h2>
+          <span class="badge b-pending">Pending</span>
+          <span class="badge b-congruent">✓ Suite Congruent</span>
+          <span class="badge b-meta">Effort: S · Risk: Low</span>
+        </div>
+        <div class="item-summary">
+          <p><code>ai_generate_text_v2</code> already supports <code>ai_chat_cancel</code>, but <code>StatusBar.tsx</code> renders only a static cyan message chip — teachers cannot abort a slow local model without switching documents.</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('S35','A',this)">Option A · Spinner + Cancel Button</button>
+            <button class="seg-btn accent" onclick="pickOpt('S35','B',this)">Option B · Compact × + Esc Hint</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="S35">
+          <div class="pane">
+            <div class="pane-head"><span>Current (Live Repo)</span><span class="tag">No abort path</span></div>
+            <div class="pane-body flex-col gap-3 justify-between">
+              <div class="flex gap-2"><button class="tp-btn" onclick="startAiCancelSim()">Simulate Slow Rewrite (8s)</button></div>
+              <div class="mock-statusbar" style="border-radius:6px;border:1px solid var(--tp-b-1);">
+                <span>📁 LehrerVault</span>
+                <span class="soft">Gespeichert 12:47</span>
+                <span id="sb-curr-chip" style="display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:4px;background:var(--tp-bg-3);border:1px solid var(--tp-b-2);color:var(--tp-accent);font-size:12px;">✨ <span data-i18n="aiRewriting">Formuliere Auswahl um…</span></span>
+                <span style="flex:1"></span>
+                <span>130%</span>
+              </div>
+            </div>
+            <div class="pane-foot">Auto-dismisses after 6s — leaves request running in Rust anyway.</div>
+          </div>
+          <div class="pane recommended">
+            <div class="pane-head"><span id="S35-alt-label">Option A · Inline Cancel Pill</span><span class="tag">Calls ai_chat_cancel</span></div>
+            <div class="pane-body flex-col gap-3 justify-between" id="S35-alt-body"></div>
+            <div class="pane-foot" id="S35-alt-foot">Mirrors Draft Generator's existing cancel pattern using shared <code>activeSelectionRequestIdRef</code>.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- ==================== S3.6 ==================== -->
+      <article class="item-card" id="S36" data-cat="s3" data-status="pending" data-search="s3.6 extract uselessonautosave sidebarexplorerpanel editor.tsx sidebarminimal.tsx loc">
+        <div class="item-head">
+          <span class="item-id">S3.6</span>
+          <h2 class="item-title">Extract <code>useLessonAutosave</code> &amp; <code>SidebarExplorerPanel</code></h2>
+          <span class="badge b-pending">Pending</span>
+          <span class="badge b-congruent">✓ Architecture Parity</span>
+          <span class="badge b-meta">Effort: L · Risk: Med</span>
+        </div>
+        <div class="item-summary">
+          <p>Verified live file sizes: <code>Editor.tsx</code> is <strong>1,780 lines (62 KB)</strong> and <code>SidebarMinimal.tsx</code> is <strong>1,239 lines (47 KB)</strong> — combining persistence refs, keyboard shortcuts, and large JSX trees.</p>
+          <div class="option-tabs">
+            <button class="seg-btn accent active" onclick="pickOpt('S36','A',this)">Option A · 2 Targeted Extractions</button>
+            <button class="seg-btn accent" onclick="pickOpt('S36','B',this)">Option B · 4 Modular Slices</button>
+          </div>
+        </div>
+        <div class="stage" data-stage="S36">
+          <div class="pane">
+            <div class="pane-head"><span>Current Orchestrators</span><span class="tag">3,019 combined LOC</span></div>
+            <div class="pane-body flex-col gap-3">
+              <div>
+                <div class="flex justify-between" style="font-size:13px;"><code>Editor.tsx</code><strong>1,780 LOC · 62 KB</strong></div>
+                <div class="loc-bar mt-2">
+                  <div style="width:28%;background:var(--tp-amber);" title="Autosave & close flush"></div>
+                  <div style="width:18%;background:var(--tp-purple);" title="Shortcuts & commands"></div>
+                  <div style="width:54%;background:var(--tp-accent);" title="Orchestration & JSX"></div>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between" style="font-size:13px;"><code>SidebarMinimal.tsx</code><strong>1,239 LOC · 47 KB</strong></div>
+                <div class="loc-bar mt-2">
+                  <div style="width:42%;background:var(--tp-green);" title="Explorer tree & DnD"></div>
+                  <div style="width:20%;background:var(--tp-purple);" title="Tree row rendering"></div>
+                  <div style="width:38%;background:var(--tp-accent);" title="Drawer shell & dialogs"></div>
+                </div>
+              </div>
+              <div class="flex wrap gap-2 soft" style="font-size:12px;">
+                <span><span style="color:var(--tp-amber)">■</span> Autosave</span>
+                <span><span style="color:var(--tp-green)">■</span> Explorer</span>
+                <span><span style="color:var(--tp-purple)">■</span> Shortcuts / Rows</span>
+                <span><span style="color:var(--tp-accent)">■</span> Orchestrator Shell</span>
+              </div>
+            </div>
+            <div class="pane-foot">High regression surface on every editor/sidebar bugfix.</div>
+          </div>
+          <div class="pane recommended">
+            <div class="pane-head"><span id="S36-alt-label">Option A · Minimal Safe Split</span><span class="tag">Low churn</span></div>
+            <div class="pane-body flex-col gap-2" id="S36-alt-body"></div>
+            <div class="pane-foot" id="S36-alt-foot">Zero UI change; dramatically lowers blast radius for future fixes.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- ==================== SUITE CONGRUENCY MATRIX ==================== -->
+      <article class="item-card" id="MATRIX" data-cat="matrix" data-status="all" data-search="matrix congruency lore egui folioscan teacherpro palette tokens typography motion accessibility blur">
+        <div class="item-head">
+          <span class="item-id">SUITE</span>
+          <h2 class="item-title">Cross-Suite Congruency Matrix (Web: TeacherPro &amp; FolioScan vs. egui: Lore)</h2>
+          <span class="badge b-congruent">Verified Against Live Repos</span>
+          <span class="badge b-nuance">egui Limits Noted</span>
+        </div>
+        <div class="item-summary">
+          <p><strong>Important stack distinction:</strong> TeacherPro (Tauri/React/CSS) and FolioScan (HTML/CSS) share the browser rendering engine and can reach near-100% implementation parity. <strong>Lore is native Rust/<code>egui</code> immediate-mode</strong> — it shares the same visual tokens, proportions, and feel, but cannot mirror DOM/CSS features 1:1.</p>
+        </div>
+        <div class="pane-body" style="padding:0;overflow-x:auto;">
+          <table class="data-table">
+            <thead>
+              <tr><th>Design Dimension</th><th>TeacherPro (<code>CSS / React</code>)</th><th>FolioScan (<code>CSS / HTML</code>)</th><th>Lore (<code>Rust / egui</code>)</th><th>Parity Level</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>App Canvas</strong></td><td><code>#141414</code> (<code>tauri.conf: #121212</code>!)</td><td><code>#141414</code> (<code>#101010</code> well)</td><td><code>#141414</code> (<code>#101010</code> well)</td><td class="ok">1:1 Parity (U10 fixes flash)</td></tr>
+              <tr><td><strong>Chrome / Surfaces</strong></td><td><code>#1a1a1a / #212121 / #262626</code></td><td><code>#1a1a1a / #212121 / #262626</code></td><td><code>#1a1a1a / #212121 / #262626</code></td><td class="ok">1:1 Parity</td></tr>
+              <tr><td><strong>Control / Input Border</strong></td><td><code>#282828 / #353535 / #474747</code></td><td><code>#282828 / #353535</code> + <code>#636363</code></td><td><code>#282828 / #353535</code> + <code>#636363</code></td><td class="warn-txt">Partial (TP lacks <code>#636363</code>)</td></tr>
+              <tr><td><strong>Accent / Status</strong></td><td><code>#38aee6 · #34d399 · #fbbf24 · #f87171 · #a78bfa</code></td><td><code>#38aee6 · #34d399 · #fbbf24 · #f87171</code></td><td><code>#38aee6 · #34d399 · #fbbf24 · #f87171 · #a78bfa</code> + <code>ACCENT_ACTIVE #0e74a4</code></td><td class="ok">1:1 Hues (egui darkens active fill)</td></tr>
+              <tr><td><strong>Typography Floor</strong></td><td><strong>14px / 13px</strong> (<code>cv02–04</code>, <code>11px</code> paper meta)</td><td><strong>14px / 13px</strong> (<code>cv02–04</code>)</td><td><strong>14px / 13px</strong> (<code>FONT_MICRO=13</code>; static Medium/SemiBold TTFs)</td><td class="warn-txt">Floor 1:1 · U10 Opt B diverges</td></tr>
+              <tr><td><strong>Heading Scale</strong></td><td><code>22 / 16 / 14 / 13px</code></td><td><code>21 (1.5rem) / 15 / 14 / 13px</code></td><td><code>26 / 20 / 16 / 14 / 13px</code></td><td class="warn-txt">Intentional app density diff</td></tr>
+              <tr><td><strong>Motion Curves &amp; Timing</strong></td><td><code>cubic-bezier(0.22,1,0.36,1)</code> · <code>140/180/220/240ms</code> · <code>0.98</code></td><td><code>cubic-bezier(0.22,1,0.36,1)</code> · <code>140/180/220/240ms</code> · <code>0.98</code></td><td><code>ease_out_css</code> <code>(0,0,.58,1)</code> &amp; <code>ease_out_smooth</code> <code>(.2,0,0,1)</code> · <code>90/100/200ms</code> · <code>0.98</code></td><td class="warn-txt">Feel parity (different curves/ms)</td></tr>
+              <tr><td><strong>Radii &amp; Heights</strong></td><td><code>6 / 10 / 14px</code> · <code>28px</code> btn · <code>24px</code> tag</td><td><code>6 / 10 / 14px</code> · <code>24px</code> tag</td><td><code>6 / 10 / 14px</code> · <code>28px</code> btn · <code>24px</code> tag</td><td class="ok">1:1 Parity</td></tr>
+              <tr><td><strong>Overlays &amp; Blur</strong></td><td><code>backdrop-blur-[2px]</code> + multi-layer CSS shadow</td><td>CSS scrim + blur/shadow</td><td>Flat premultiplied <code>SCRIM rgba(4,5,6,165)</code> (no blur shader)</td><td class="soft">egui platform limit</td></tr>
+              <tr><td><strong>Menus / Modals / ARIA</strong></td><td>DOM portals, <code>role="menu"</code>, <code>aria-modal</code>, Tab trap</td><td>HTML/DOM semantics &amp; focus</td><td>Immediate-mode <code>egui</code> widgets; manual <code>Id</code> focus, no CSS/DOM ARIA</td><td class="soft">egui platform limit (U2/U3 web-only)</td></tr>
+              <tr><td><strong>Scrollbars</strong></td><td><code>10px</code> <code>::-webkit-scrollbar</code></td><td><code>0px</code> gutter custom overlay</td><td><code>8px</code> floating <code>egui</code> overlay</td><td class="warn-txt">Visual parity · diff mechanism</td></tr>
+              <tr><td><strong>Color Math</strong></td><td>Straight sRGB + <code>color-mix()</code></td><td>Straight sRGB + <code>rgba()</code></td><td>Premultiplied <code>Color32</code> + <code>lerp_color()</code></td><td class="soft">egui platform limit</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <!-- Demo Modal Container -->
+  <div id="demo-modal-root"></div>
+  <!-- Startup Flash Overlay -->
+  <div id="flash-overlay" class="hidden" style="position:fixed;inset:0;z-index:999;display:grid;place-items:center;font-size:16px;font-weight:600;color:var(--tp-t-2);transition:background 320ms var(--tp-ease);"></div>
+
+  <script>
+    /* ===== Global State ===== */
+    const state = {
+      lang: "de",
+      layout: "side",
+      cat: "all",
+      status: "all",
+      opts: { U2: "A", U3: "A", U4: "A", U5: "A", U7: "A", U8: "A", U9: "A", U10: "A", S31: "A", S32: "A", S33: "A", S34: "A", S35: "A", S36: "A" },
+      u2SubOpen: false,
+      u7DateCurr: "28.12.26",
+      u7DateOpt: "28.12.26",
+      u7SubjOpt: "",
+      u9PaletteOpen: false,
+      u9Colors: { text: "#f8f8f8", underline: "#dc2626", highlight: "#fef08a" },
+      u9ActiveKind: "text",
+      aiRunning: true,
+      aiElapsed: 2,
+      aiTimer: null,
+      ipcTimer: null,
+      pollCalls: 0,
+      evtCalls: 0,
+      mmZooms: { raw: 1, opt: 1 },
+      s32Source: "lore",
+      s32LocalExpanded: false,
+      s34Ext: "worksheet.pdf"
+    };
+
+    const I18N = {
+      de: {
+        cmAddLinked: "Verknüpften Knoten hinzufügen",
+        cmCopy: "Kopieren",
+        cmCut: "Ausschneiden",
+        cmPaste: "Einfügen",
+        cmRename: "Knoten umbenennen",
+        cmStyle: "Knotenstil",
+        cmDelete: "Knoten löschen",
+        sbLesson: "Stunde",
+        sbMindmap: "Mindmap",
+        sbFolder: "Ordner",
+        railColor: "FARBE",
+        railInsert: "EINFÜGEN",
+        aiRewriting: "Formuliere Auswahl um…",
+        cancel: "Abbrechen",
+        metaClass: "KLASSE",
+        metaPeriod: "STUNDE",
+        metaRoom: "RAUM",
+        metaPlanned: "GEPLANT FÜR",
+        metaSubject: "FACH",
+        metaNone: "— Keins —",
+        dateHint: "Format: TT.MM.JJJJ",
+        mon: "MO.", tue: "DI.", wed: "MI.",
+        noSubject: "Ohne Fach",
+        draftTitle: "Unterrichtsentwurf generieren"
+      },
+      en: {
+        cmAddLinked: "Add linked node",
+        cmCopy: "Copy",
+        cmCut: "Cut",
+        cmPaste: "Paste",
+        cmRename: "Rename node",
+        cmStyle: "Node style",
+        cmDelete: "Delete node",
+        sbLesson: "Lesson",
+        sbMindmap: "Mindmap",
+        sbFolder: "Folder",
+        railColor: "COLOR",
+        railInsert: "INSERT",
+        aiRewriting: "Rewriting selection…",
+        cancel: "Cancel",
+        metaClass: "CLASS",
+        metaPeriod: "PERIOD",
+        metaRoom: "ROOM",
+        metaPlanned: "PLANNED FOR",
+        metaSubject: "SUBJECT",
+        metaNone: "— None —",
+        dateHint: "Format: DD.MM.YYYY",
+        mon: "MON", tue: "TUE", wed: "WED",
+        noSubject: "No subject",
+        draftTitle: "Generate lesson draft"
+      }
+    };
+    const tr = (k) => I18N[state.lang][k] || k;
+
+    function setLang(lang) {
+      state.lang = lang;
+      document.getElementById("lang-de").classList.toggle("active", lang === "de");
+      document.getElementById("lang-en").classList.toggle("active", lang === "en");
+      document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = tr(el.dataset.i18n); });
+      renderAll();
+    }
+
+    function setLayout(mode) {
+      state.layout = mode;
+      document.getElementById("layout-side").classList.toggle("active", mode === "side");
+      document.getElementById("layout-stack").classList.toggle("active", mode === "stack");
+      document.querySelectorAll(".stage").forEach((s) => s.classList.toggle("stacked", mode === "stack"));
+    }
+
+    function setCat(cat) {
+      state.cat = cat;
+      document.querySelectorAll("[data-cat].chip").forEach((b) => b.classList.toggle("active", b.dataset.cat === cat));
+      renderFilter();
+    }
+
+    function setStatusFilter(st) {
+      state.status = st;
+      document.querySelectorAll("[data-st].chip").forEach((b) => b.classList.toggle("active", b.dataset.st === st));
+      renderFilter();
+    }
+
+    function renderFilter() {
+      const q = (document.getElementById("searchInput").value || "").toLowerCase().trim();
+      document.querySelectorAll("article.item-card").forEach((card) => {
+        const catOk = state.cat === "all" || card.dataset.cat === state.cat;
+        const stOk = state.status === "all" || card.dataset.cat === "matrix" || card.dataset.status === state.status;
+        const qOk = !q || (card.dataset.search || "").includes(q) || card.textContent.toLowerCase().includes(q);
+        card.classList.toggle("hidden", !(catOk && stOk && qOk));
+      });
+    }
+
+    function pickOpt(id, opt, btn) {
+      state.opts[id] = opt;
+      btn.parentElement.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderOne(id);
+    }
+
+    /* ===== U2 Render ===== */
+    function renderU2() {
+      const isB = state.opts.U2 === "B";
+      document.getElementById("U2-alt-label").textContent = isB ? "Option B · Explicit Icons on Every Row + Shortcuts" : "Option A · Uniform 20px Gutter (Canonical)";
+      const body = document.getElementById("U2-alt-body");
+      const ic = (sym) => `<span class="mock-cm-gutter">${sym}</span>`;
+      body.innerHTML = `
+        <div class="flex gap-3 wrap items-start">
+          <div class="mock-cm" role="menu" aria-label="${state.lang === "de" ? "Menü" : "Menu"}" onkeydown="cmKeyNav(event)">
+            <button role="menuitem" class="mock-cm-row">${ic(isB ? "+" : "")}<span>${tr("cmAddLinked")}</span></button>
+            <div class="mock-cm-div"></div>
+            <button role="menuitem" class="mock-cm-row">${ic("⧉")}<span>${tr("cmCopy")}</span><span class="mock-cm-kbd">Ctrl+C</span></button>
+            <button role="menuitem" class="mock-cm-row">${ic("✂")}<span>${tr("cmCut")}</span><span class="mock-cm-kbd">Ctrl+X</span></button>
+            <button role="menuitem" class="mock-cm-row">${ic("📋")}<span>${tr("cmPaste")}</span><span class="mock-cm-kbd">Ctrl+V</span></button>
+            <div class="mock-cm-div"></div>
+            <button role="menuitem" class="mock-cm-row">${ic(isB ? "✎" : "")}<span>${tr("cmRename")}</span>${isB ? '<span class="mock-cm-kbd">F2</span>' : ''}</button>
+            <button role="menuitem" class="mock-cm-row" aria-haspopup="menu" onclick="state.u2SubOpen=!state.u2SubOpen;renderU2();">${ic(isB ? "◈" : "")}<span>${tr("cmStyle")}</span><span style="margin-left:auto;opacity:.6">▸</span></button>
+            ${state.u2SubOpen ? `<div class="cm-subpop" role="menu"><button role="menuitem" class="mock-cm-row">${ic("●")}<span>Rounded · Cyan</span></button><button role="menuitem" class="mock-cm-row">${ic("▢")}<span>Square · Charcoal</span></button></div>` : ""}
+            <div class="mock-cm-div"></div>
+            <button role="menuitem" class="mock-cm-row danger">${ic(isB ? "🗑" : "")}<span>${tr("cmDelete")}</span><span class="mock-cm-kbd">Del</span></button>
+          </div>
+          <div class="flex-col gap-2" style="max-width:210px;font-size:13px;">
+            <span class="ok">✓ Perfectly aligned label column</span>
+            <span class="ok">✓ <code>role="menu"</code> + ↑ ↓ Home End</span>
+            <span class="ok">✓ Localized <code>aria-label</code></span>
+            <span class="ok">✓ Click "${tr("cmStyle")}" to test submenu</span>
+          </div>
+        </div>`;
+    }
+    function cmKeyNav(e) {
+      const items = Array.from(e.currentTarget.querySelectorAll('[role="menuitem"]'));
+      const idx = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); items[(idx + 1) % items.length]?.focus(); }
+      if (e.key === "ArrowUp") { e.preventDefault(); items[(idx - 1 + items.length) % items.length]?.focus(); }
+      if (e.key === "ArrowRight") { e.preventDefault(); state.u2SubOpen = true; renderU2(); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); state.u2SubOpen = false; renderU2(); }
+    }
+
+    /* ===== U3 Render + Live Demo Modal ===== */
+    function renderU3() {
+      const isB = state.opts.U3 === "B";
+      document.getElementById("U3-alt-label").textContent = isB ? "Option B · All 4 Surfaces as ui/Dialog (OCR Wide Modal)" : "Option A · Unified ui/Dialog Primitive + OCR Inline Card";
+      document.getElementById("U3-alt-body").innerHTML = `
+        <div class="flex wrap gap-2">
+          <button class="tp-btn tp-btn-primary" onclick="openDemoDialog('table-suite')">CustomTableDialog (ui/Dialog)</button>
+          <button class="tp-btn" onclick="openDemoDialog('rename-suite')">Mindmap Rename (ui/Dialog)</button>
+          ${isB ? `<button class="tp-btn" onclick="openDemoDialog('ocr-wide')">OcrReview (Wide 860px Dialog)</button>` : ""}
+        </div>
+        <table class="data-table mt-2">
+          <thead><tr><th>Surface</th><th>Portal</th><th>Esc</th><th>Focus Trap</th></tr></thead>
+          <tbody>
+            <tr><td><code>CustomTableDialog</code></td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">✓</td></tr>
+            <tr><td><code>MindmapView</code> rename</td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">✓</td></tr>
+            <tr><td><code>DraftGeneratorDialog</code></td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">✓</td></tr>
+            <tr><td><code>OcrReview</code></td><td class="${isB ? "ok" : "soft"}">${isB ? "✓ Wide" : "Inline Card"}</td><td class="ok">✓</td><td class="${isB ? "ok" : "soft"}">${isB ? "✓" : "n/a"}</td></tr>
+          </tbody>
+        </table>`;
+    }
+
+    function openDemoDialog(kind) {
+      const root = document.getElementById("demo-modal-root");
+      const isRaw = kind.endsWith("-raw");
+      const title = kind.startsWith("table") ? "Benutzerdefinierte Tabelle" : kind.startsWith("ocr") ? "OCR-Prüfung · English G Access 5" : "Knoten umbenennen";
+      const width = kind === "ocr-wide" ? "min(760px,100%)" : "min(400px,100%)";
+      root.innerHTML = `
+        <div class="demo-modal-overlay" onclick="${isRaw ? "" : "closeDemoDialog()"}">
+          <div class="demo-modal" role="dialog" aria-modal="true" style="width:${width};" onclick="event.stopPropagation()">
+            <div class="demo-modal-head">
+              <strong style="font-size:15px;">${title} ${isRaw ? '<span class="badge b-pending" style="margin-left:6px;">No trap</span>' : '<span class="badge b-congruent" style="margin-left:6px;">ui/Dialog</span>'}</strong>
+              <button class="tp-btn tp-btn-ghost" style="width:28px;padding:0;" onclick="closeDemoDialog()" aria-label="Close">✕</button>
+            </div>
+            <div class="demo-modal-body">
+              ${kind.startsWith("table") ? `
+                <div class="flex justify-between items-center"><span class="muted">Zeilen</span><input type="number" value="5" style="width:72px;height:28px;background:var(--tp-bg-2);border:1px solid var(--tp-b-2);border-radius:6px;color:var(--tp-t-1);text-align:center;" /></div>
+                <div class="flex justify-between items-center mt-2"><span class="muted">Spalten</span><input type="number" value="5" style="width:72px;height:28px;background:var(--tp-bg-2);border:1px solid var(--tp-b-2);border-radius:6px;color:var(--tp-t-1);text-align:center;" /></div>`
+              : kind === "ocr-wide" ? `
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                  <div style="padding:10px;background:var(--tp-bg-app);border:1px solid var(--tp-b-2);border-radius:6px;font-family:var(--font-mono);font-size:12px;">PDF Layer (old):<br/>Unit 3 — London |i|ights…</div>
+                  <div style="padding:10px;background:var(--tp-bg-app);border:1px solid var(--tp-green);border-radius:6px;font-family:var(--font-mono);font-size:12px;">New OCR:<br/>Unit 3 — London sights…</div>
+                </div>`
+              : `<input type="text" value="Neue Idee" style="width:100%;height:32px;padding:0 10px;background:var(--tp-bg-app);border:1px solid var(--tp-b-2);border-radius:6px;color:var(--tp-t-1);" />`}
+              <div class="soft mt-3" style="font-size:12px;">${isRaw ? "⚠ Raw modal: Escape/backdrop handling is inconsistent; Tab can leak out behind overlay." : "✓ Press Escape or click backdrop to close cleanly. Focus restores to trigger."}</div>
+            </div>
+            <div class="demo-modal-foot">
+              <button class="tp-btn" onclick="closeDemoDialog()">${tr("cancel")}</button>
+              <button class="tp-btn tp-btn-primary" onclick="closeDemoDialog()">OK</button>
+            </div>
+          </div>
+        </div>`;
+    }
+    function closeDemoDialog() { document.getElementById("demo-modal-root").innerHTML = ""; }
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && document.getElementById("demo-modal-root").innerHTML) closeDemoDialog();
+    });
+
+    /* ===== U4 Render ===== */
+    function renderU4() {
+      const isB = state.opts.U4 === "B";
+      const z = state.mmZooms.opt;
+      document.getElementById("U4-alt-label").textContent = isB ? "Option B · StatusBar Zoom Parity (Matches Editor)" : "Option A · Inset Suite Control Pill";
+      document.getElementById("U4-alt-foot").innerHTML = isB ? "Unified bottom-right zoom across Lesson Editor &amp; Mindmap; canvas is 100% uncluttered." : "Keep React Flow MIT credit in <code>THIRD_PARTY_LICENSES.md</code>; inset controls 12px with <code>--tp-r-sm</code>.";
+      document.getElementById("U4-alt-body").innerHTML = `
+        <div class="mm-canvas">
+          <div class="mm-node root" style="left:50%;top:32%;transform:translate(-50%,-50%) scale(${z});" data-zoom-node="opt">${state.lang === "de" ? "Neues Brainstorming" : "New Brainstorm"}</div>
+          <div class="mm-node" style="left:28%;top:68%;transform:translate(-50%,-50%) scale(${z});" data-zoom-node="opt">Einstieg</div>
+          <div class="mm-node" style="left:72%;top:68%;transform:translate(-50%,-50%) scale(${z});" data-zoom-node="opt">Erarbeitung</div>
+          ${!isB ? `
+            <div class="mm-ctrl-suite">
+              <button onclick="mmZoom('opt',0.15)" title="Zoom in">+</button>
+              <button onclick="mmZoom('opt',-0.15)" title="Zoom out">−</button>
+              <button onclick="mmZoom('opt',0)" title="Fit">⊡</button>
+            </div>` : ""}
+        </div>
+        <div class="mock-statusbar" style="border-radius:0 0 6px 6px;">
+          <span>📁 LehrerVault</span><span class="soft">Gespeichert 12:47</span><span style="flex:1"></span>
+          ${isB ? `
+            <button class="tp-btn tp-btn-ghost" style="height:22px;width:22px;padding:0;" onclick="mmZoom('opt',-0.15)">−</button>
+            <span style="min-width:44px;text-align:center;">${Math.round(z * 100)}%</span>
+            <button class="tp-btn tp-btn-ghost" style="height:22px;width:22px;padding:0;" onclick="mmZoom('opt',0.15)">+</button>
+            <button class="tp-btn tp-btn-ghost" style="height:22px;padding:0 6px;font-size:12px;" onclick="mmZoom('opt',0)">Fit</button>
+          ` : `<span class="ok" style="font-size:12px;">No watermark</span>`}
+        </div>`;
+    }
+    function mmZoom(which, delta) {
+      state.mmZooms[which] = delta === 0 ? 1 : Math.max(0.6, Math.min(1.5, +(state.mmZooms[which] + delta).toFixed(2)));
+      if (which === "raw") {
+        document.querySelectorAll('[data-zoom-node="raw"]').forEach((n) => {
+          n.style.transform = `translate(-50%,-50%) scale(${state.mmZooms.raw})`;
+        });
+      } else {
+        renderU4();
+      }
+    }
+
+    /* ===== U5 Render ===== */
+    function renderU5() {
+      const isB = state.opts.U5 === "B";
+      document.getElementById("U5-alt-label").textContent = isB ? "Option B · Ultra-Compact + Subject Dot & Hover Actions" : "Option A · Inline Grip, Neutral Border & Clean Empty Days";
+      document.getElementById("U5-curr-body").innerHTML = `
+        <div class="cal-grid">
+          <div class="cal-col today">
+            <div class="cal-col-head"><span>${tr("mon")} 16</span><span style="width:6px;height:6px;border-radius:50%;background:var(--tp-accent)"></span></div>
+            <div class="cal-col-body">
+              <div class="cal-card" style="border-left:3px solid #38aee6;">
+                <div class="cal-card-main">
+                  <div class="cal-card-title">Stunde 1</div>
+                  <div class="cal-card-subj" style="color:#38aee6;">Geschichte</div>
+                  <div class="cal-meta-row"><span class="cal-pill">9a</span><span class="cal-pill">3. Std</span></div>
+                </div>
+                <div class="cal-card-actions"><span style="padding:2px 4px;">⋮⋮</span><span style="flex:1"></span><div class="cal-card-hover-actions"><span>☐</span><span>✎</span><span>🗑</span></div></div>
+              </div>
+              <div class="cal-card" style="border-left:3px solid #38aee6;">
+                <div class="cal-card-main"><div class="cal-card-title">Stunde 2</div></div>
+                <div class="cal-card-actions"><span style="padding:2px 4px;">⋮⋮</span><span style="flex:1"></span><div class="cal-card-hover-actions"><span>☐</span><span>✎</span><span>🗑</span></div></div>
+              </div>
+            </div>
+            <div class="cal-col-foot"><span class="soft">+</span><span class="soft">🗑</span></div>
+          </div>
+          <div class="cal-col"><div class="cal-col-head"><span>${tr("tue")} 17</span></div><div class="cal-col-body"></div><div class="cal-col-foot"><span class="soft">+</span><span style="opacity:.25">🗑</span></div></div>
+          <div class="cal-col"><div class="cal-col-head"><span>${tr("wed")} 18</span></div><div class="cal-col-body"></div><div class="cal-col-foot"><span class="soft">+</span><span style="opacity:.25">🗑</span></div></div>
+        </div>`;
+
+      document.getElementById("U5-alt-body").innerHTML = `
+        <div class="cal-grid">
+          <div class="cal-col today">
+            <div class="cal-col-head"><span>${tr("mon")} 16</span><span style="width:6px;height:6px;border-radius:50%;background:var(--tp-accent)"></span></div>
+            <div class="cal-col-body">
+              <div class="cal-card" style="border-left:3px solid #38aee6;">
+                <div class="cal-card-main">
+                  <div class="flex items-center gap-1" style="gap:5px;">
+                    <span class="cal-grip-inline" title="Drag">⋮⋮</span>
+                    <span class="cal-card-title" style="flex:1;">Stunde-1</span>
+                    <div class="cal-card-hover-actions" style="font-size:12px;"><span>☐</span><span>✎</span></div>
+                  </div>
+                  <div class="cal-card-subj" style="color:${isB ? "var(--tp-t-2)" : "#38aee6"};display:flex;align-items:center;gap:5px;">${isB ? '<span style="width:7px;height:7px;border-radius:50%;background:#38aee6;"></span>' : ""}Geschichte</div>
+                  <div class="cal-meta-row"><span class="cal-pill">9a</span><span class="cal-pill">3. Std</span></div>
+                </div>
+              </div>
+              <div class="cal-card" style="border-left:3px solid var(--tp-b-3);">
+                <div class="cal-card-main">
+                  <div class="flex items-center" style="gap:5px;">
+                    <span class="cal-grip-inline">⋮⋮</span>
+                    <span class="cal-card-title" style="flex:1;">Stunde-2</span>
+                    <div class="cal-card-hover-actions" style="font-size:12px;"><span>☐</span><span>✎</span></div>
+                  </div>
+                  ${isB ? `<div class="soft" style="font-size:12px;margin-top:2px;">${tr("noSubject")}</div>` : ""}
+                </div>
+              </div>
+            </div>
+            <div class="cal-col-foot"><span class="muted">+</span><span class="muted">🗑</span></div>
+          </div>
+          <div class="cal-col"><div class="cal-col-head"><span>${tr("tue")} 17</span></div><div class="cal-col-body"></div><div class="cal-col-foot"><span class="muted">+</span></div></div>
+          <div class="cal-col"><div class="cal-col-head"><span>${tr("wed")} 18</span></div><div class="cal-col-body"></div><div class="cal-col-foot"><span class="muted">+</span></div></div>
+        </div>`;
+    }
+
+    /* ===== U7 Render ===== */
+    function isValidDateEu(v) {
+      const m = /^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/.exec(v.trim());
+      if (!m) return false;
+      const d = +m[1], mo = +m[2], y = +m[3];
+      const dt = new Date(y, mo - 1, d, 12);
+      return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
+    }
+    function expand2DigitYear(v) {
+      const m = /^(\d{1,2})([/.\-])(\d{1,2})\2(\d{2})$/.exec(v.trim());
+      if (!m) return null;
+      return `${m[1].padStart(2,"0")}${m[2]}${m[3].padStart(2,"0")}${m[2]}20${m[4]}`;
+    }
+    function renderU7() {
+      const isB = state.opts.U7 === "B";
+      document.getElementById("U7-alt-label").textContent = isB ? "Option B · Muted Empty Subject + 1-Click Year Expand" : "Option A · Muted Empty Subject + Inline Date Error";
+      const val = state.u7DateOpt;
+      const invalid = val.trim() && !isValidDateEu(val);
+      const sugg = isB && invalid ? expand2DigitYear(val) : null;
+
+      document.getElementById("U7-curr-body").innerHTML = `
+        <div class="paper-strip">
+          <div class="paper-field"><span class="paper-label">${tr("metaClass")}</span><input class="paper-input" placeholder="z.B. 9a" /></div>
+          <div class="paper-field"><span class="paper-label">${tr("metaPeriod")}</span><input class="paper-input" placeholder="z.B. 3." /></div>
+          <div class="paper-field"><span class="paper-label">${tr("metaRoom")}</span><input class="paper-input" placeholder="R204" /></div>
+          <div class="paper-field"><span class="paper-label">${tr("metaPlanned")}</span><input class="paper-input" value="${state.u7DateCurr}" oninput="state.u7DateCurr=this.value" /></div>
+          <div class="paper-field"><span class="paper-label">${tr("metaSubject")}</span><button class="paper-input" style="color:var(--tp-paper-ink);cursor:pointer;">${tr("metaNone")} ▾</button></div>
+        </div>`;
+
+      document.getElementById("U7-alt-body").innerHTML = `
+        <div class="paper-strip">
+          <div class="paper-field"><span class="paper-label">${tr("metaClass")}</span><input class="paper-input" placeholder="z.B. 9a" /></div>
+          <div class="paper-field"><span class="paper-label">${tr("metaPeriod")}</span><input class="paper-input" placeholder="z.B. 3." /></div>
+          <div class="paper-field"><span class="paper-label">${tr("metaRoom")}</span><input class="paper-input" placeholder="R204" /></div>
+          <div class="paper-field">
+            <span class="paper-label">${tr("metaPlanned")}</span>
+            <input id="u7-opt-date-input" class="paper-input ${invalid ? "invalid" : ""}" aria-invalid="${invalid}" value="${val}" oninput="handleU7DateInput(this)" title="${invalid ? tr("dateHint") : ""}" />
+            <span id="u7-opt-date-err" class="paper-err ${invalid ? "" : "hidden"}">${tr("dateHint")}</span>
+            <button id="u7-opt-date-fix" class="paper-fix-btn ${sugg ? "" : "hidden"}" data-sugg="${sugg || ""}" onclick="applyU7Fix()">${sugg ? `→ ${sugg}` : ""}</button>
+          </div>
+          <div class="paper-field">
+            <span class="paper-label">${tr("metaSubject")}</span>
+            <button class="paper-input" style="color:${state.u7SubjOpt ? "var(--tp-paper-ink)" : "var(--tp-paper-ink-3)"};cursor:pointer;" onclick="state.u7SubjOpt=state.u7SubjOpt?'':'Geschichte';renderU7();">${state.u7SubjOpt ? `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#38aee6;margin-right:4px;"></span>${state.u7SubjOpt}` : tr("metaNone")} ▾</button>
+          </div>
+        </div>`;
+    }
+    function handleU7DateInput(el) {
+      state.u7DateOpt = el.value;
+      const isB = state.opts.U7 === "B";
+      const invalid = el.value.trim() && !isValidDateEu(el.value);
+      const sugg = isB && invalid ? expand2DigitYear(el.value) : null;
+      el.classList.toggle("invalid", !!invalid);
+      el.setAttribute("aria-invalid", String(!!invalid));
+      el.title = invalid ? tr("dateHint") : "";
+      document.getElementById("u7-opt-date-err")?.classList.toggle("hidden", !invalid);
+      const fix = document.getElementById("u7-opt-date-fix");
+      if (fix) {
+        fix.classList.toggle("hidden", !sugg);
+        fix.textContent = sugg ? `→ ${sugg}` : "";
+        fix.dataset.sugg = sugg || "";
+      }
+    }
+    function applyU7Fix() {
+      const fix = document.getElementById("u7-opt-date-fix");
+      const val = fix?.dataset.sugg || expand2DigitYear(state.u7DateOpt);
+      if (val) { state.u7DateOpt = val; renderU7(); }
+    }
+
+    /* ===== U8 Render ===== */
+    function renderU8() {
+      const isB = state.opts.U8 === "B";
+      document.getElementById("U8-alt-label").textContent = isB ? "Option B · Shared Compact Status Bar + Single Dialog" : "Option A · Single Home in Databases + AI Jump Link";
+      document.getElementById("U8-alt-body").innerHTML = isB ? `
+        <div style="border:1px solid var(--tp-b-2);border-radius:6px;padding:10px;background:var(--tp-bg-1);" class="flex justify-between items-center">
+          <span style="font-size:13px;"><span style="color:var(--tp-green);">●</span> <strong>Lore Bridge</strong> · 4 Bücher</span>
+          <button class="tp-btn" onclick="openDemoDialog('lore-mock')">Konfigurieren…</button>
+        </div>
+        <div class="soft" style="font-size:12px;">Both AI &amp; Databases tabs show the exact same 1-line status bar. Full form lives in one place.</div>`
+      : `
+        <div style="border:1px solid var(--tp-b-2);border-radius:6px;padding:10px;background:var(--tp-bg-1);" class="flex justify-between items-center wrap gap-2">
+          <div><strong style="font-size:13px;">Settings → AI</strong><div class="soft" style="font-size:12px;">Lore Live: <span class="ok">Verbunden · 4 Bücher</span></div></div>
+          <button class="tp-btn" onclick="alert('Switches SettingsModal to Databases tab & scrolls to Lore Bridge!')">In Datenbanken verwalten →</button>
+        </div>
+        <div style="border:1px solid rgba(56,174,230,.45);border-radius:6px;padding:10px;background:var(--tp-bg-1);">
+          <div class="flex justify-between items-center"><strong style="font-size:13px;">Settings → Databases</strong><span class="badge b-congruent">Canonical Home</span></div>
+          <div class="muted mt-2" style="font-size:13px;">Hosts the full <code>AiLoreBridgeSection</code> right beside SQLite imports &amp; OCR.</div>
+        </div>`;
+    }
+
+    /* ===== U9 Render ===== */
+    function renderU9() {
+      const isB = state.opts.U9 === "B";
+      const railW = isB ? 84 : 80;
+      document.getElementById("U9-alt-label").textContent = isB ? "Option B · 84px Rail + Compact Icon-First Pills" : "Option A · True Split Buttons + 80px Rail";
+      const ink = (hex) => (hex === "#f8f8f8" || hex === "#fef08a") ? "#111" : "#f5f5f5";
+      const mkSplit = (k, lbl) => `
+        <div class="rail-split" style="background:${state.u9Colors[k]};color:${ink(state.u9Colors[k])};">
+          <button style="background:transparent;color:inherit;" title="Toggle ${k}" onclick="void 0">${lbl}</button>
+          <button class="chev-zone" style="color:inherit;" title="Pick color" onclick="state.u9ActiveKind='${k}';state.u9PaletteOpen=!state.u9PaletteOpen;renderU9();">▾</button>
+        </div>`;
+      const presets = ["#111111","#475569","#dc2626","#ea580c","#f59e0b","#fef08a","#16a34a","#38aee6","#2563eb","#9333ea"];
+      document.getElementById("U9-alt-body").innerHTML = `
+        <div class="sidebar-pills-box">
+          <div class="soft" style="font-size:12px;margin-bottom:6px;">Sidebar Quick-Create (248px)</div>
+          <div class="sidebar-pills-row" style="gap:${isB ? 6 : 5}px;">
+            <button class="sb-pill" style="padding:0 ${isB ? 6 : 8}px;">${isB ? "+" : "📄"} <span>${tr("sbLesson")}</span></button>
+            <button class="sb-pill" style="padding:0 ${isB ? 6 : 8}px;">${isB ? "◈" : "🕸"} <span>${tr("sbMindmap")}</span></button>
+            <button class="sb-pill" style="padding:0 ${isB ? 6 : 8}px;">${isB ? "📁" : "📁"}</button>
+          </div>
+          <div class="soft mt-2" style="font-size:11px;">Icon-only folder button frees ~44px so <strong>Mindmap</strong> breathes cleanly in DE.</div>
+        </div>
+        <div class="rail-demo" style="width:${railW}px;position:relative;">
+          <div class="rail-section-label">${tr("railColor")}</div>
+          ${mkSplit("text","A")}
+          ${mkSplit("underline","U")}
+          ${mkSplit("highlight","H")}
+          <div class="rail-section-label" style="margin-top:6px;letter-spacing:0.03em;">${tr("railInsert")}</div>
+          ${state.u9PaletteOpen ? `
+            <div class="mini-palette">
+              ${presets.map(c => `<button class="mini-swatch" style="background:${c};" onclick="state.u9Colors[state.u9ActiveKind]='${c}';state.u9PaletteOpen=false;renderU9();"></button>`).join("")}
+            </div>` : ""}
+        </div>`;
+    }
+
+    /* ===== U10 Render ===== */
+    function renderU10() {
+      const isB = state.opts.U10 === "B";
+      const pane = document.getElementById("U10-alt-pane");
+      pane.classList.toggle("warn", isB);
+      pane.classList.toggle("recommended", !isB);
+      document.getElementById("U10-alt-label").textContent = isB ? "Option B · Audit 4-Step (14/13/12/11px)" : "Option A · Suite-Canonical 14/13px + Tokenized Bar";
+      document.getElementById("U10-alt-tag").textContent = isB ? "⚠ Diverges from Lore/FolioScan" : "✓ Matches Lore & FolioScan";
+      document.getElementById("U10-alt-body").innerHTML = `
+        <div>
+          <div class="soft" style="font-size:12px;margin-bottom:4px;">ChatContextBar (<code>--tp-*</code> tokens)</div>
+          <div class="bar-track">
+            <div style="width:24%;background:var(--tp-accent)"></div>
+            <div style="width:14%;background:var(--tp-amber)"></div>
+            <div style="width:22%;background:var(--tp-green)"></div>
+            <div style="width:12%;background:var(--tp-purple)"></div>
+            <div style="width:28%;background:var(--tp-bg-5)"></div>
+          </div>
+        </div>
+        <div class="flex gap-2 items-center wrap">
+          <span class="swatch"><span class="swatch-box" style="background:#141414"></span>tauri.conf #141414</span>
+          <span class="ok">==</span>
+          <span class="swatch"><span class="swatch-box" style="background:#141414"></span>index.html #141414</span>
+          <button class="tp-btn" onclick="flashStartup('#141414')">Verify Seamless</button>
+        </div>
+        <div style="border:1px solid var(--tp-b-2);border-radius:6px;padding:10px;background:var(--tp-bg-1);">
+          <div style="font-size:14px;font-weight:600;">Heading · 14px</div>
+          <div style="font-size:13px;color:var(--tp-t-2);">Body / Control · 13px</div>
+          ${isB ? `<div style="font-size:12px;color:var(--tp-t-3);">Control / Row · 12px (⚠ smaller than Lore/FolioScan)</div>
+                   <div style="font-size:11px;color:var(--tp-t-4);">Badge / Caption · 11px (⚠ below suite 13px floor)</div>`
+                : `<div style="font-size:13px;color:var(--tp-t-4);">Caption / Meta · 13px (exact parity with Lore <code>FONT_MICRO=13</code>)</div>`}
+        </div>`;
+    }
+    function flashStartup(hex) {
+      const ov = document.getElementById("flash-overlay");
+      ov.style.background = hex;
+      ov.textContent = hex === "#121212" ? "Step 1: #121212 (tauri.conf) → flashes to #141414…" : "Step 1: #141414 == #141414 (Zero flash!)";
+      ov.classList.remove("hidden");
+      setTimeout(() => { if (hex === "#121212") { ov.style.background = "#141414"; ov.textContent = "Step 2: #141414 (React mounted — visible step!)"; } }, 450);
+      setTimeout(() => ov.classList.add("hidden"), 1150);
+    }
+
+    /* ===== S3.1 IPC Simulator ===== */
+    function logIpc(id, cls, msg) {
+      const el = document.getElementById(id);
+      const t = new Date().toLocaleTimeString([], { hour12: false, minute: "2-digit", second: "2-digit" });
+      el.insertAdjacentHTML("afterbegin", `<div class="ipc-row"><span class="${cls}">${msg}</span><span class="soft">${t}</span></div>`);
+    }
+    function toggleIpcSim() {
+      const btn = document.getElementById("sim-toggle");
+      if (state.ipcTimer) {
+        clearInterval(state.ipcTimer); state.ipcTimer = null; btn.textContent = "Start Idle Simulation"; return;
+      }
+      btn.textContent = "Stop Simulation";
+      if (state.evtCalls === 0) {
+        state.evtCalls = 1;
+        logIpc("evt-log", "ev", "invoke(ai_settings_snapshot) [mount once]");
+        document.getElementById("evt-count").textContent = `${state.evtCalls} IPC call`;
+      }
+      state.ipcTimer = setInterval(() => {
+        state.pollCalls += 5;
+        document.getElementById("poll-count").textContent = `${state.pollCalls} IPC calls`;
+        logIpc("poll-log", "poll", "5× invoke(status, catalog, pack, rerank, embed)");
+      }, 1000);
+    }
+    function triggerSimDownload() {
+      state.evtCalls += 1;
+      document.getElementById("evt-count").textContent = `${state.evtCalls} IPC call + push`;
+      logIpc("evt-log", "ev", "event ← ai:download-progress (42%, 1.8 GB)");
+    }
+    function resetIpcSim() {
+      if (state.ipcTimer) toggleIpcSim();
+      state.pollCalls = 0; state.evtCalls = 0;
+      document.getElementById("poll-count").textContent = "0 IPC calls";
+      document.getElementById("evt-count").textContent = "0 IPC calls";
+      document.getElementById("poll-log").innerHTML = '<div class="soft">Press "Start Idle Simulation"…</div>';
+      document.getElementById("evt-log").innerHTML = '<div class="soft">Waiting for event simulation…</div>';
+    }
+
+    /* ===== S3.2 Render ===== */
+    function renderS32() {
+      const isB = state.opts.S32 === "B";
+      document.getElementById("S32-alt-label").textContent = isB ? "Option B · Inherited Source Chip Bar" : "Option A · Shared Dual-Tab SubjectDbPicker";
+      document.getElementById("S32-alt-body").innerHTML = isB ? `
+        <div class="flex-col gap-2" style="background:var(--tp-bg-1);border:1px solid var(--tp-b-2);border-radius:10px;padding:12px;">
+          <div style="font-weight:600;font-size:13px;">${tr("draftTitle")}</div>
+          <div class="flex items-center gap-2 wrap">
+            <span class="badge b-congruent">📚 Lore Live · English G Access 5</span>
+            <button class="tp-btn" style="height:24px;font-size:12px;" onclick="state.s32LocalExpanded=!state.s32LocalExpanded;renderS32();">${state.s32LocalExpanded ? "Fertig" : "Ändern"}</button>
+          </div>
+          ${state.s32LocalExpanded ? `<div class="soft" style="font-size:12px;">Inline switcher expanded: Lokale Fachdatenbank | Lore Live | Keine</div>` : ""}
+        </div>`
+      : `
+        <div class="flex-col gap-2" style="background:var(--tp-bg-1);border:1px solid var(--tp-b-2);border-radius:10px;padding:12px;">
+          <div style="font-weight:600;font-size:13px;">${tr("draftTitle")}</div>
+          <div class="toolbar-group" style="width:fit-content;">
+            <button class="seg-btn accent ${state.s32Source==='local'?'active':''}" onclick="state.s32Source='local';renderS32();">Lokale DB</button>
+            <button class="seg-btn accent ${state.s32Source==='lore'?'active':''}" onclick="state.s32Source='lore';renderS32();">Lore Live</button>
+          </div>
+          <div style="padding:7px 10px;border-radius:6px;background:var(--tp-bg-2);border:1px solid var(--tp-b-2);font-size:13px;">
+            ${state.s32Source === "lore" ? "📚 English G Access 5 · Hybrid Search · Solutions ON" : "🗄 Geschichte (SQLite) · Klasse 9 · Alle Themen"}
+          </div>
+        </div>`;
+    }
+
+    /* ===== S3.3 Trash Sim ===== */
+    function simEmptyTrash(mode) {
+      if (mode === "seq") {
+        const log = document.getElementById("trash-seq-log"); log.innerHTML = "";
+        let i = 0;
+        const iv = setInterval(() => {
+          i++;
+          logIpc("trash-seq-log", "poll", `delete item ${i}/6 → manifest write + refreshVault() #${i}`);
+          document.getElementById("trash-curr-stats").textContent = `6 items · ${i} rescans`;
+          if (i >= 6) clearInterval(iv);
+        }, 160);
+      } else {
+        const btn = document.getElementById("trash-batch-btn");
+        btn.disabled = true; btn.innerHTML = '<svg class="spin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.22"/><path d="M21 12a9 9 0 0 0-9-9"/></svg> Emptying 6 items…';
+        document.getElementById("trash-batch-log").innerHTML = "";
+        logIpc("trash-batch-log", "ev", "invoke(emptyTrash batch[6]) [isEmptyingTrash=true]");
+        setTimeout(() => {
+          logIpc("trash-batch-log", "ev", state.opts.S33 === "B" ? "Done: 5 deleted, 1 locked (retryable summary)" : "Done: 6 deleted → 1× refreshVault()");
+          document.getElementById("trash-new-stats").textContent = "0 items · 1 rescan";
+          btn.disabled = false; btn.textContent = "Empty Trash (Batched — 1× refreshVault)";
+        }, 650);
+      }
+    }
+
+    /* ===== S3.4 Classifier ===== */
+    function testExt(name, btn) {
+      state.s34Ext = name;
+      document.querySelectorAll("#ext-pills button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+      const isFolder = !name.includes(".");
+      const kind = isFolder ? "folder" : ext === "pdf" ? "pdf" : ["png","jpg","jpeg","gif","webp","svg","bmp","ico","avif"].includes(ext) ? "image" : ["txt","md","json","csv","log","js","ts","tsx","html","css","yml","yaml"].includes(ext) ? "text" : "unsupported";
+      document.getElementById("ext-result").innerHTML = `
+        <div class="flex justify-between items-center wrap gap-2">
+          <span><strong>${name}</strong> → <code>classifyPreview()</code></span>
+          <span class="badge ${kind==='unsupported'||kind==='folder'?'b-pending':'b-congruent'}">${kind}</span>
+        </div>
+        <div class="muted mt-2">
+          ${kind === "unsupported" ? 'Shows graceful fallback + <strong>"Open in Default App"</strong> button across ALL 3 surfaces (Sidebar, Editor, Mindmap).' :
+            kind === "folder" ? 'Folders show consistent info state + <strong>"Reveal in File Manager"</strong> action.' :
+            `Unified loader handles blob URL creation, cancellation guard, loading spinner, and cleanup on all 3 surfaces.`}
+        </div>`;
+    }
+
+    /* ===== S3.5 Render ===== */
+    function renderS35() {
+      const isB = state.opts.S35 === "B";
+      document.getElementById("S35-alt-label").textContent = isB ? "Option B · Compact × + Esc Hint" : "Option A · Inline Spinner + Cancel Button";
+      document.getElementById("S35-alt-body").innerHTML = `
+        <div class="flex gap-2">
+          <button class="tp-btn" onclick="startAiCancelSim()">${state.aiRunning ? "Reset Timer" : "Restart Rewrite Demo"}</button>
+        </div>
+        <div class="mock-statusbar" style="border-radius:6px;border:1px solid var(--tp-b-1);">
+          <span>📁 LehrerVault</span>
+          ${state.aiRunning ? `
+              <span style="display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:6px;background:var(--tp-bg-3);border:1px solid rgba(56,174,230,.38);color:var(--tp-accent);font-size:13px;">
+                <svg class="spin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.22"/><path d="M21 12a9 9 0 0 0-9-9"/></svg>
+                <span>${tr("aiRewriting")} (${state.aiElapsed}s)</span>
+                <button style="height:20px;padding:0 7px;border-radius:4px;border:1px solid var(--tp-b-3);background:var(--tp-bg-2);color:var(--tp-t-1);font-size:12px;font-weight:500;" onclick="cancelAiSim()">${isB ? "× Esc" : tr("cancel")}</button>
+              </span>`
+          : `<span class="ok" style="font-size:12px;">✓ Cancelled via ai_chat_cancel</span>`}
+          <span style="flex:1"></span>
+          <span>130%</span>
+        </div>`;
+    }
+    function startAiCancelSim() {
+      state.aiRunning = true; state.aiElapsed = 0; renderS35();
+      clearInterval(state.aiTimer);
+      state.aiTimer = setInterval(() => { state.aiElapsed++; if (state.aiRunning) renderS35(); }, 1000);
+    }
+    function cancelAiSim() { state.aiRunning = false; clearInterval(state.aiTimer); renderS35(); }
+
+    /* ===== S3.6 Render ===== */
+    function renderS36() {
+      const isB = state.opts.S36 === "B";
+      document.getElementById("S36-alt-label").textContent = isB ? "Option B · 4 Modular Feature Slices" : "Option A · 2 Targeted Extractions";
+      document.getElementById("S36-alt-body").innerHTML = isB ? `
+        <div class="notes-box"><strong>Editor.tsx → ~780 LOC</strong>+ <code>useLessonAutosave.ts</code> (~380 LOC)<br/>+ <code>useLessonShortcuts.ts</code> (~210 LOC)<br/>+ <code>LessonPaperShell.tsx</code> (~410 LOC)</div>
+        <div class="notes-box"><strong>SidebarMinimal.tsx → ~480 LOC</strong>+ <code>SidebarExplorerPanel.tsx</code> (~490 LOC)<br/>+ <code>SidebarTreeRow.tsx</code> (~270 LOC)</div>`
+      : `
+        <div class="notes-box"><strong>Editor.tsx → ~1,320 LOC (−460)</strong>+ <code>src/components/editor/useLessonAutosave.ts</code><br/>Isolates dirty refs, flush registry &amp; timer lifecycle.</div>
+        <div class="notes-box"><strong>SidebarMinimal.tsx → ~790 LOC (−450)</strong>+ <code>src/components/sidebar/SidebarExplorerPanel.tsx</code><br/>Isolates unified folder tree, quick-create pills &amp; drag targets.</div>`;
+    }
+
+    function renderS31() {
+      const isB = state.opts.S31 === "B";
+      document.getElementById("S31-alt-label").textContent = isB
+        ? "Option B · Push Events + 5s Active Heartbeat"
+        : "Option A · Tauri Events (0 idle calls/sec)";
+      document.getElementById("S31-alt-foot").innerHTML = isB
+        ? "Push events primary; slow 5s heartbeat runs <em>only</em> while a download or engine start is active."
+        : "Rust emits <code>ai:engine-status</code>, <code>ai:download-progress</code>, <code>ai:catalog-changed</code>.";
+    }
+    function renderS33() {
+      const isB = state.opts.S33 === "B";
+      document.getElementById("S33-alt-label").textContent = isB
+        ? "Option B · Batched emptyTrash + Per-Item Failure Summary"
+        : "Option A · Batched emptyTrash (1× refreshVault)";
+      document.getElementById("S33-alt-foot").innerHTML = isB
+        ? "Single batch IPC returns <code>{ deleted, failed[] }</code> so Windows-locked files show a retryable summary."
+        : "Adds <code>emptyTrash(): Promise&lt;void&gt;</code> &amp; <code>isEmptyingTrash</code> to <code>vaultSlice.ts</code>.";
+    }
+    function renderS34() {
+      const isB = state.opts.S34 === "B";
+      document.getElementById("S34-alt-label").textContent = isB
+        ? "Option B · Unified Hook + Contextual Action Slots"
+        : "Option A · Test Unified classifyPreview()";
+      document.getElementById("S34-alt-foot").innerHTML = isB
+        ? "All 3 surfaces share <code>useMaterialPreview()</code> plus slot buttons (Open, Reveal, Copy Path, Insert Link)."
+        : "Shared <code>src/utils/filePreview.ts</code> + <code>useMaterialPreview()</code> hook eliminates ~260 duplicated lines.";
+    }
+    function renderOne(id) {
+      ({ U2: renderU2, U3: renderU3, U4: renderU4, U5: renderU5, U7: renderU7, U8: renderU8, U9: renderU9, U10: renderU10, S31: renderS31, S32: renderS32, S33: renderS33, S34: renderS34, S35: renderS35, S36: renderS36 }[id] || (() => {}))();
+    }
+    function renderAll() {
+      ["U2","U3","U4","U5","U7","U8","U9","U10","S31","S32","S33","S34","S35","S36"].forEach(renderOne);
+      testExt(state.s34Ext, document.querySelector("#ext-pills button"));
+    }
+
+    /* Highlight active TOC item while scrolling */
+    const obs = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          document.querySelectorAll(".toc-link").forEach((l) => l.classList.toggle("active", l.dataset.toc === entry.target.id));
+        }
+      });
+    }, { rootMargin: "-25% 0px -65% 0px" });
+    document.querySelectorAll("article.item-card").forEach((a) => obs.observe(a));
+
+    renderAll();
+  </script>
+</body>
+</html>

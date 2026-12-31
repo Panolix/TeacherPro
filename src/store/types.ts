@@ -262,6 +262,8 @@ export interface AiSlice {
   activeLoreKind: string | null;
   chatContextBudget: ChatContextBudget | null;
   aiStatusMessage: string | null;
+  activeSelectionAiRequestId: string | null;
+  aiSelectionStartedAt: number | null;
 
   setSubjectDatabases: (dbs: SubjectDbInfo[]) => void;
   setActiveChatSource: (source: "off" | "local" | "lore") => void;
@@ -274,6 +276,7 @@ export interface AiSlice {
   setActiveLoreKind: (kind: string | null) => void;
   setChatContextBudget: (budget: ChatContextBudget | null) => void;
   setAiStatusMessage: (message: string | null) => void;
+  setActiveSelectionAiRequest: (requestId: string | null) => void;
   setAiEnabled: (enabled: boolean) => void;
   setAiV3ChatModelId: (modelId: string | null) => void;
   setAiV3RewriteModelId: (modelId: string | null) => void;
@@ -327,7 +330,9 @@ export interface VaultSlice {
   deleteVaultPath: (root: VaultRoot, relativePath: string, isDirectory: boolean) => Promise<void>;
   duplicateVaultPath: (root: VaultRoot, relativePath: string) => Promise<void>;
   restoreTrashEntry: (relativePath: string, isDirectory: boolean) => Promise<void>;
+  isEmptyingTrash: boolean;
   permanentlyDeleteTrashEntry: (relativePath: string, isDirectory: boolean) => Promise<void>;
+  emptyTrash: (items: Array<{ relativePath: string; isDirectory: boolean }>) => Promise<void>;
 }
 
 export interface CalendarSlice {

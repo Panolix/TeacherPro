@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronRight, Trash2 } from "lucide-react";
+import { ChevronRight, Loader2, Trash2 } from "lucide-react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import type { MaterialEntry } from "../../store";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -10,16 +10,20 @@ interface SidebarTrashPanelProps {
   expandedTrashSections: Record<string, boolean>;
   onToggleTrashSection: (sectionKey: string) => void;
   onPermanentlyDelete: (relativePath: string, isDirectory: boolean) => Promise<void>;
+  onEmptyTrash?: (items: Array<{ relativePath: string; isDirectory: boolean }>) => Promise<void>;
+  isEmptyingTrash?: boolean;
   renderTrashNode: (entry: MaterialEntry, depth: number, sectionPrefix: string) => ReactNode;
 }
 
-/** Trash panel inside the left sidebar drawer with section grouping and Empty All confirmation. */
+/** Trash panel inside the left sidebar drawer with section grouping and batched Empty All confirmation. */
 export function SidebarTrashPanel({
   trashEntries,
   trashTotalCount,
   expandedTrashSections,
   onToggleTrashSection,
   onPermanentlyDelete,
+  onEmptyTrash,
+  isEmptyingTrash = false,
   renderTrashNode,
 }: SidebarTrashPanelProps) {
   const { t } = useTranslation();
@@ -32,19 +36,34 @@ export function SidebarTrashPanel({
         </span>
         {trashEntries.length > 0 && (
           <button
+            type="button"
+            disabled={isEmptyingTrash}
+            aria-label={isEmptyingTrash ? t("sidebar.trash.emptying") : t("sidebar.trash.emptyAll")}
             onClick={async () => {
+              if (isEmptyingTrash) return;
               if (!(await ask(t("sidebar.trash.emptyConfirm"), { kind: "warning" }))) return;
-              // Each section's children already carry section name in relativePath
-              for (const sec of trashEntries) {
-                for (const child of sec.children) {
-                  await onPermanentlyDelete(child.relativePath, child.isDirectory);
+              const items = trashEntries.flatMap((sec) =>
+                sec.children.map((child) => ({
+                  relativePath: child.relativePath,
+                  isDirectory: child.isDirectory,
+                })),
+              );
+              if (onEmptyTrash) {
+                await onEmptyTrash(items);
+              } else {
+                for (const item of items) {
+                  await onPermanentlyDelete(item.relativePath, item.isDirectory);
                 }
               }
             }}
-            title={t("sidebar.trash.emptyAll")}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20"
+            title={isEmptyingTrash ? t("sidebar.trash.emptying") : t("sidebar.trash.emptyAll")}
+            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[var(--tp-t-3)] hover:text-red-400 hover:bg-red-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Trash2 className="w-4 h-4" />
+            {isEmptyingTrash ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Trash2 className="w-4 h-4" />
+            )}
           </button>
         )}
       </div>
@@ -59,9 +78,9 @@ export function SidebarTrashPanel({
             const open = expandedTrashSections[sectionKey] ?? true;
             return (
               <li key={sectionKey} className="mb-2">
-                <div
-                  role="button"
-                  tabIndex={0}
+                <button
+                  type="button"
+                  aria-expanded={open}
                   onClick={() => onToggleTrashSection(sectionKey)}
                   className="w-full flex items-center gap-1.5 px-2 py-1.5 text-[13px] rounded-md text-[var(--tp-t-4)] hover:text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] cursor-pointer uppercase tracking-wider"
                 >
@@ -70,7 +89,7 @@ export function SidebarTrashPanel({
                   />
                   <span className="font-semibold">{section.name}</span>
                   <span className="ml-auto text-[13px]">{section.children.length}</span>
-                </div>
+                </button>
                 {open && (
                   <ul className="space-y-0.5">
                     {section.children.map((child) => renderTrashNode(child, 1, section.name))}

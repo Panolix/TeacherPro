@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { join } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
-import { exists, readFile, readTextFile } from "@tauri-apps/plugin-fs";
 import { useAppStore } from "../store";
 import { useTranslation } from "../i18n/useTranslation";
-import { createImageBlobUrl } from "../utils/filePreview";
+import {
+  classifyPreviewKind,
+  loadVaultFilePreview,
+  type PreviewKind,
+} from "../utils/filePreview";
 import { parseVaultRelativeSegments } from "../utils/vaultMaterialPath";
 import { FilePreviewBody, PreviewDialog } from "./ui/PreviewDialog";
-
-type PreviewKind = "pdf" | "image" | "text" | null;
 
 interface Props {
   open: boolean;
@@ -39,16 +40,10 @@ export function MaterialPreviewModal({
     return relativePath.split("/").pop() || relativePath;
   }, [displayName, relativePath, t]);
 
-  const extension = useMemo(() => {
-    return (fileName.split(".").pop() || "").toLowerCase();
-  }, [fileName]);
-
-  const previewKind = useMemo<PreviewKind>(() => {
-    if (extension === "pdf") return "pdf";
-    if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif"].includes(extension)) return "image";
-    if (["txt", "md", "json", "csv", "log", "js", "jsx", "ts", "tsx", "html", "css", "yml", "yaml"].includes(extension)) return "text";
-    return null;
-  }, [extension]);
+  const previewKind = useMemo<PreviewKind>(
+    () => classifyPreviewKind(fileName, "file"),
+    [fileName],
+  );
 
   // Release the preview blob on unmount and when the modal closes.
   useEffect(() => {
@@ -101,36 +96,22 @@ export function MaterialPreviewModal({
       const fullPath = await join(vaultPath, rootFolder, ...segs);
 
       try {
-        const present = await exists(fullPath);
-        if (!present) {
-          if (!cancelled) setError(t("materialPreview.fileNotFound"));
+        const result = await loadVaultFilePreview(fullPath, previewKind);
+        if (cancelled) {
+          if (result.status === "ok" && "blobUrl" in result) {
+            URL.revokeObjectURL(result.blobUrl);
+          }
           return;
         }
-
-        if (previewKind === "pdf") {
-          const bytes = await readFile(fullPath);
-          if (cancelled) return;
-          const blob = new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
-          const url = URL.createObjectURL(blob);
-          if (!cancelled) {
-            blobUrlRef.current = url;
-            setSrc(url);
-          } else {
-            URL.revokeObjectURL(url);
-          }
-        } else if (previewKind === "image") {
-          const url = await createImageBlobUrl(fullPath);
-          if (!cancelled) {
-            blobUrlRef.current = url;
-            setSrc(url);
-          } else {
-            URL.revokeObjectURL(url);
-          }
-        } else if (previewKind === "text") {
-          const content = await readTextFile(fullPath);
-          if (!cancelled) setText(content);
+        if (result.status === "missing") {
+          setError(t("materialPreview.fileNotFound"));
+        } else if (result.status === "unsupported") {
+          setError(t("materialPreview.cantPreview"));
+        } else if (result.kind === "text") {
+          setText(result.text);
         } else {
-          if (!cancelled) setError(t("materialPreview.cantPreview"));
+          blobUrlRef.current = result.blobUrl;
+          setSrc(result.src);
         }
       } catch (err) {
         console.error("Failed to load preview", err);

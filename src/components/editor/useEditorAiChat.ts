@@ -3,7 +3,7 @@ import type { Editor as TipTapEditor } from "@tiptap/react";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import { doesV3ModelSupportThinking } from "../../ai/modelCatalog";
-import type { ChatContextBudget, ChatMessage, LessonData, ScoredChunk, SubjectDbInfo } from "../../store";
+import { useAppStore, type ChatContextBudget, type ChatMessage, type LessonData, type ScoredChunk, type SubjectDbInfo } from "../../store";
 import { useTranslation } from "../../i18n/useTranslation";
 import { normalizeAiFragmentOutput } from "../../utils/aiText";
 import { lessonDocumentKey } from "../../utils/lessonIdentity";
@@ -198,6 +198,7 @@ export function useEditorAiChat({
       void stopAiStreaming();
       const selectionRequestId = activeSelectionRequestIdRef.current;
       activeSelectionRequestIdRef.current = null;
+      useAppStore.getState().setActiveSelectionAiRequest(null);
       if (selectionRequestId) {
         void tauriInvoke("ai_chat_cancel", { requestId: selectionRequestId }).catch((e) => {
           console.error("selection cancel failed:", e);
@@ -394,6 +395,7 @@ export function useEditorAiChat({
       logDebug("ai", "rewrite-translate-invoke", `${mode} | v3 engine auto-model | temp=0.35`);
       const requestId = `rewrite-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       activeSelectionRequestIdRef.current = requestId;
+      useAppStore.getState().setActiveSelectionAiRequest(requestId);
 
       try {
         const result = await tauriInvoke<{
@@ -456,6 +458,7 @@ export function useEditorAiChat({
       } finally {
         if (activeSelectionRequestIdRef.current === requestId) {
           activeSelectionRequestIdRef.current = null;
+          useAppStore.getState().setActiveSelectionAiRequest(null);
         }
         aiBusyRef.current = false;
         if (chatMountedRef.current && !editor.isDestroyed) {

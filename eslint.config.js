@@ -37,6 +37,21 @@ export default [
       "no-empty": "warn",
       "no-constant-condition": "warn",
       "no-debugger": "error",
+      "no-restricted-globals": [
+        "error",
+        {
+          name: "alert",
+          message: "Use alertT() from store/helpers so messages are localized native dialogs.",
+        },
+        {
+          name: "confirm",
+          message: "Use the app's dialog helpers (ask/message) instead of window.confirm.",
+        },
+        {
+          name: "prompt",
+          message: "Browser prompt is not available in the Tauri webview; use a proper dialog.",
+        },
+      ],
     },
   },
   {

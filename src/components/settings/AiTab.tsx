@@ -1,5 +1,4 @@
 import { AiEmbeddersSection } from "./AiEmbeddersSection";
-import { AiLoreBridgeSection } from "./AiLoreBridgeSection";
 import { AiModelsSection } from "./AiModelsSection";
 import { AiRuntimeSection } from "./AiRuntimeSection";
 import { AiSystemSection } from "./AiSystemSection";
@@ -8,6 +7,7 @@ import { sortCatalogModels } from "../../ai/modelCatalog";
 import { useTranslation } from "../../i18n/useTranslation";
 import { TRANSLATE_LANGUAGES } from "../../utils/translateLanguages";
 import type { AiSettingsController } from "./useAiSettings";
+import { ArrowRight, BookOpen } from "lucide-react";
 
 interface AiTabProps {
   ai: AiSettingsController;
@@ -34,15 +34,8 @@ interface AiTabProps {
   aiRagEmbedderId: string | null;
   setAiRagEmbedderId: (id: string | null) => void;
   loreBridgeEnabled: boolean;
-  setLoreBridgeEnabled: (value: boolean) => void;
   loreBridgeVaultDir: string | null;
-  setLoreBridgeVaultDir: (dir: string | null) => void;
-  loreBridgeBinaryPath: string | null;
-  setLoreBridgeBinaryPath: (path: string | null) => void;
-  loreBridgeHybrid: boolean;
-  setLoreBridgeHybrid: (value: boolean) => void;
-  loreBridgeIncludeSolutions: boolean;
-  setLoreBridgeIncludeSolutions: (value: boolean) => void;
+  onOpenDatabasesTab?: () => void;
   aiTranslateTargetLanguage: string;
   setAiTranslateTargetLanguage: (language: string) => void;
 }
@@ -72,15 +65,8 @@ export function AiTab({
   aiRagEmbedderId,
   setAiRagEmbedderId,
   loreBridgeEnabled,
-  setLoreBridgeEnabled,
   loreBridgeVaultDir,
-  setLoreBridgeVaultDir,
-  loreBridgeBinaryPath,
-  setLoreBridgeBinaryPath,
-  loreBridgeHybrid,
-  setLoreBridgeHybrid,
-  loreBridgeIncludeSolutions,
-  setLoreBridgeIncludeSolutions,
+  onOpenDatabasesTab,
   aiTranslateTargetLanguage,
   setAiTranslateTargetLanguage,
 }: AiTabProps) {
@@ -88,18 +74,31 @@ export function AiTab({
 
   return (
     <>
-      <AiLoreBridgeSection
-        loreBridgeEnabled={loreBridgeEnabled}
-        setLoreBridgeEnabled={setLoreBridgeEnabled}
-        loreBridgeVaultDir={loreBridgeVaultDir}
-        setLoreBridgeVaultDir={setLoreBridgeVaultDir}
-        loreBridgeBinaryPath={loreBridgeBinaryPath}
-        setLoreBridgeBinaryPath={setLoreBridgeBinaryPath}
-        loreBridgeHybrid={loreBridgeHybrid}
-        setLoreBridgeHybrid={setLoreBridgeHybrid}
-        loreBridgeIncludeSolutions={loreBridgeIncludeSolutions}
-        setLoreBridgeIncludeSolutions={setLoreBridgeIncludeSolutions}
-      />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--tp-radius-card)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-1)] px-3.5 py-2.5 text-[13px]">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <BookOpen className="h-4 w-4 shrink-0 text-[var(--tp-accent)]" />
+          <div className="min-w-0">
+            <div className="font-medium text-[var(--tp-t-1)]">
+              {t("settings.ai.loreBridgeSummaryTitle")}
+            </div>
+            <div className="truncate text-[var(--tp-t-3)]">
+              {loreBridgeEnabled
+                ? (loreBridgeVaultDir || t("settings.ai.loreBridgeEnabledNoVault"))
+                : t("settings.ai.loreBridgeDisabled")}
+            </div>
+          </div>
+        </div>
+        {onOpenDatabasesTab && (
+          <button
+            type="button"
+            onClick={onOpenDatabasesTab}
+            className="tp-btn inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <span>{t("settings.ai.manageInDatabases")}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
 
       <AiModelsSection
         catalog={ai.catalog}

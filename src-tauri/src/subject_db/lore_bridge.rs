@@ -915,7 +915,7 @@ pub fn resolve_citation_target(
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub fn open_citation_source(
+pub async fn open_citation_source(
     vault_path: Option<String>,
     lore_vault_dir: Option<String>,
     lore_book_slug: Option<String>,
@@ -926,20 +926,23 @@ pub fn open_citation_source(
     page: Option<u32>,
     prefer_page_image: Option<bool>,
 ) -> Result<OpenCitationResult, String> {
-    let target = resolve_citation_target(
-        vault_path.as_deref(),
-        lore_vault_dir.as_deref(),
-        lore_book_slug.as_deref(),
-        subject.as_deref(),
-        grade.as_deref(),
-        topic.as_deref(),
-        source_file.as_deref(),
-        page,
-        prefer_page_image.unwrap_or(true),
-    )?;
-    tauri_plugin_opener::open_path(&target.path, None::<&str>)
-        .map_err(|e| format!("Failed to open source file: {e}"))?;
-    Ok(target)
+    crate::ai::client::run_blocking(move || -> Result<OpenCitationResult, String> {
+        let target = resolve_citation_target(
+            vault_path.as_deref(),
+            lore_vault_dir.as_deref(),
+            lore_book_slug.as_deref(),
+            subject.as_deref(),
+            grade.as_deref(),
+            topic.as_deref(),
+            source_file.as_deref(),
+            page,
+            prefer_page_image.unwrap_or(true),
+        )?;
+        tauri_plugin_opener::open_path(&target.path, None::<&str>)
+            .map_err(|e| format!("Failed to open source file: {e}"))?;
+        Ok(target)
+    })
+    .await
 }
 
 const MAX_PREVIEW_BYTES: u64 = 40 * 1024 * 1024;
@@ -976,7 +979,7 @@ fn classify_preview_file(path: &Path) -> (String, Option<String>) {
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub fn resolve_citation_preview_meta(
+pub async fn resolve_citation_preview_meta(
     vault_path: Option<String>,
     lore_vault_dir: Option<String>,
     lore_book_slug: Option<String>,
@@ -987,40 +990,43 @@ pub fn resolve_citation_preview_meta(
     page: Option<u32>,
     prefer_page_image: Option<bool>,
 ) -> Result<CitationPreviewMeta, String> {
-    let target = resolve_citation_target(
-        vault_path.as_deref(),
-        lore_vault_dir.as_deref(),
-        lore_book_slug.as_deref(),
-        subject.as_deref(),
-        grade.as_deref(),
-        topic.as_deref(),
-        source_file.as_deref(),
-        page,
-        prefer_page_image.unwrap_or(true),
-    )?;
-    let path = Path::new(&target.path);
-    let size_bytes = std::fs::metadata(path)
-        .map_err(|e| format!("Failed reading file metadata: {e}"))?
-        .len();
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("source")
-        .to_string();
-    let (mime, preview_type) = classify_preview_file(path);
-    Ok(CitationPreviewMeta {
-        path: target.path,
-        kind: target.kind,
-        file_name,
-        mime,
-        preview_type,
-        size_bytes,
+    crate::ai::client::run_blocking(move || -> Result<CitationPreviewMeta, String> {
+        let target = resolve_citation_target(
+            vault_path.as_deref(),
+            lore_vault_dir.as_deref(),
+            lore_book_slug.as_deref(),
+            subject.as_deref(),
+            grade.as_deref(),
+            topic.as_deref(),
+            source_file.as_deref(),
+            page,
+            prefer_page_image.unwrap_or(true),
+        )?;
+        let path = Path::new(&target.path);
+        let size_bytes = std::fs::metadata(path)
+            .map_err(|e| format!("Failed reading file metadata: {e}"))?
+            .len();
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("source")
+            .to_string();
+        let (mime, preview_type) = classify_preview_file(path);
+        Ok(CitationPreviewMeta {
+            path: target.path,
+            kind: target.kind,
+            file_name,
+            mime,
+            preview_type,
+            size_bytes,
+        })
     })
+    .await
 }
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub fn read_citation_preview_bytes(
+pub async fn read_citation_preview_bytes(
     vault_path: Option<String>,
     lore_vault_dir: Option<String>,
     lore_book_slug: Option<String>,
@@ -1031,26 +1037,29 @@ pub fn read_citation_preview_bytes(
     page: Option<u32>,
     prefer_page_image: Option<bool>,
 ) -> Result<tauri::ipc::Response, String> {
-    let target = resolve_citation_target(
-        vault_path.as_deref(),
-        lore_vault_dir.as_deref(),
-        lore_book_slug.as_deref(),
-        subject.as_deref(),
-        grade.as_deref(),
-        topic.as_deref(),
-        source_file.as_deref(),
-        page,
-        prefer_page_image.unwrap_or(true),
-    )?;
-    let path = Path::new(&target.path);
-    let size_bytes = std::fs::metadata(path)
-        .map_err(|e| format!("Failed reading file metadata: {e}"))?
-        .len();
-    if size_bytes > MAX_PREVIEW_BYTES {
-        return Err("File is too large for in-app preview (over 40 MB). Use Open externally.".to_string());
-    }
-    let bytes = std::fs::read(path).map_err(|e| format!("Failed reading source file: {e}"))?;
-    Ok(tauri::ipc::Response::new(bytes))
+    crate::ai::client::run_blocking(move || -> Result<tauri::ipc::Response, String> {
+        let target = resolve_citation_target(
+            vault_path.as_deref(),
+            lore_vault_dir.as_deref(),
+            lore_book_slug.as_deref(),
+            subject.as_deref(),
+            grade.as_deref(),
+            topic.as_deref(),
+            source_file.as_deref(),
+            page,
+            prefer_page_image.unwrap_or(true),
+        )?;
+        let path = Path::new(&target.path);
+        let size_bytes = std::fs::metadata(path)
+            .map_err(|e| format!("Failed reading file metadata: {e}"))?
+            .len();
+        if size_bytes > MAX_PREVIEW_BYTES {
+            return Err("File is too large for in-app preview (over 40 MB). Use Open externally.".to_string());
+        }
+        let bytes = std::fs::read(path).map_err(|e| format!("Failed reading source file: {e}"))?;
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+    .await
 }
 
 #[cfg(test)]

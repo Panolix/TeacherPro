@@ -22,7 +22,7 @@ import { TextStyle, FontFamily } from "@tiptap/extension-text-style";
 import { FontSize } from "./extensions/FontSize";
 import { UnderlineColor } from "./extensions/UnderlineColor";
 import { formatIsoToEuropeanDate, parseEuropeanDateToIso } from "../utils/dates";
-import { lessonIdentityRegistry } from "../store/helpers";
+import { alertT, lessonIdentityRegistry } from "../store/helpers";
 import { normalizeColorForPicker } from "../utils/colors";
 import { snapSelectionInsideTextblock } from "../utils/editorSelection";
 import { registerCloseFlusher } from "../utils/closeFlush";
@@ -41,6 +41,10 @@ import { parseGradeFromClassName } from "./editor/ragQueryHints";
 import type { RagCitation } from "./editor/aiChatHelpers";
 import { DraftGeneratorDialog } from "./editor/DraftGeneratorDialog";
 import { CustomTableDialog, type CustomTableDialogState } from "./editor/CustomTableDialog";
+import {
+  buildCustomTableContent,
+  resolveAfterTableInsertPos,
+} from "./editor/tableInsertHelpers";
 import { SlashMethodMenu } from "./editor/SlashMethodMenu";
 import { LessonMetadataBar } from "./editor/LessonMetadataBar";
 import { useEditorAiChat } from "./editor/useEditorAiChat";
@@ -1106,26 +1110,32 @@ export function Editor() {
       })),
     }));
 
-    editor
-      .chain()
-      .focus()
-      .insertContent({
-        type: "table",
-        content: [
-          {
-            type: "tableRow",
-            content: [
-              { type: "tableHeader", attrs: { colwidth: [colWidths[0]] }, content: [{ type: "paragraph", content: [{ type: "text", text: t("editor.table.time") }] }] },
-              { type: "tableHeader", attrs: { colwidth: [colWidths[1]] }, content: [{ type: "paragraph", content: [{ type: "text", text: t("editor.table.phase") }] }] },
-              { type: "tableHeader", attrs: { colwidth: [colWidths[2]] }, content: [{ type: "paragraph", content: [{ type: "text", text: t("editor.table.lta") }] }] },
-              { type: "tableHeader", attrs: { colwidth: [colWidths[3]] }, content: [{ type: "paragraph", content: [{ type: "text", text: t("editor.table.socialForm") }] }] },
-              { type: "tableHeader", attrs: { colwidth: [colWidths[4]] }, content: [{ type: "paragraph", content: [{ type: "text", text: t("editor.table.media") }] }] },
-            ],
-          },
-          ...bodyRows,
-        ],
-      })
-      .run();
+    const tableContent: JSONContent = {
+      type: "table",
+      content: [
+        {
+          type: "tableRow",
+          content: [
+            { type: "tableHeader", attrs: { colwidth: [colWidths[0]] }, content: [{ type: "paragraph", content: [{ type: "text", text: t("editor.table.time") }] }] },
+            { type: "tableHeader", attrs: { colwidth: [colWidths[1]] }, content: [{ type: "paragraph", content: [{ type: "text", text: t("editor.table.phase") }] }] },
+            { type: "tableHeader", attrs: { colwidth: [colWidths[2]] }, content: [{ type: "paragraph", content: [{ type: "text", text: t("editor.table.lta") }] }] },
+            { type: "tableHeader", attrs: { colwidth: [colWidths[3]] }, content: [{ type: "paragraph", content: [{ type: "text", text: t("editor.table.socialForm") }] }] },
+            { type: "tableHeader", attrs: { colwidth: [colWidths[4]] }, content: [{ type: "paragraph", content: [{ type: "text", text: t("editor.table.media") }] }] },
+          ],
+        },
+        ...bodyRows,
+      ],
+    };
+
+    // Inserting a table while the cursor is inside a table cell would nest it
+    // in that cell and blow up the sheet layout, so append it after the table.
+    const afterTablePos = resolveAfterTableInsertPos(editor.state);
+    if (afterTablePos !== null) {
+      editor.chain().focus().insertContentAt(afterTablePos, tableContent).run();
+      return;
+    }
+
+    editor.chain().focus().insertContent(tableContent).run();
   };
 
   const insertCustomTable = () => {
@@ -1136,11 +1146,24 @@ export function Editor() {
   const confirmInsertCustomTable = () => {
     if (!editor || !customTableDialog) return;
     const { rows, cols, withHeaderRow } = customTableDialog;
-    editor
-      .chain()
-      .focus()
-      .insertTable({ rows, cols, withHeaderRow })
-      .run();
+    const afterTablePos = resolveAfterTableInsertPos(editor.state);
+    if (afterTablePos !== null) {
+      // Append a sibling table rather than nesting inside the active cell.
+      editor
+        .chain()
+        .focus()
+        .insertContentAt(
+          afterTablePos,
+          buildCustomTableContent(rows, cols, withHeaderRow),
+        )
+        .run();
+    } else {
+      editor
+        .chain()
+        .focus()
+        .insertTable({ rows, cols, withHeaderRow })
+        .run();
+    }
     setCustomTableDialog(null);
   };
 
@@ -1208,7 +1231,7 @@ export function Editor() {
 
     const parsedPlannedFor = parseEuropeanDateToIso(plannedForInput);
     if (parsedPlannedFor === undefined) {
-      alert(t("editor.errors.invalidDate"));
+      alertT("editor.errors.invalidDate");
       return;
     }
 
@@ -1268,7 +1291,6 @@ export function Editor() {
     subject,
     lessonNotes,
     setDocumentSaveState,
-    t,
   ]);
 
   useEffect(() => {
@@ -1642,6 +1664,29 @@ export function Editor() {
         methodBankItems={methodBankItems}
         modelId={aiV3ChatModelId}
         numCtx={aiV3ContextSize}
+        loreEnabled={loreBridgeEnabled}
+        loreVaultDir={loreBridgeVaultDir}
+        loreBinaryPath={loreBridgeBinaryPath}
+        loreHybrid={loreBridgeHybrid}
+        loreIncludeSolutions={loreBridgeIncludeSolutions}
+        activeSource={activeChatSource}
+        loreBooks={loreBooks}
+        loreStatus={loreStatus}
+        activeLoreBook={activeLoreBook}
+        activeLoreSubject={activeLoreSubject}
+        activeLoreKind={activeLoreKind}
+        autoScopeLabel={(() => {
+          const gradeNum = parseGradeFromClassName(className);
+          const gradeLabel =
+            gradeNum !== null
+              ? language === "de"
+                ? `Kl. ${gradeNum}`
+                : `Grade ${gradeNum}`
+              : null;
+          return [subject.trim() || null, gradeLabel]
+            .filter(Boolean)
+            .join(" · ");
+        })()}
       />
 
       {/* Notes Panel - Left Side */}

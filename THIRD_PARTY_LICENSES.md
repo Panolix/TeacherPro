@@ -111,6 +111,11 @@ and native dependencies are not distributed in the installers.
   `src/assets/fonts/LICENSE.txt` (also bundled as
   `resources/licenses/fonts-LICENSE.txt`).
 
+### React Flow (`@xyflow/react`)
+- License: MIT — <https://github.com/xyflow/xyflow/blob/main/LICENSE>
+- Attribution is kept here rather than rendered as an inline canvas watermark in
+  the offline desktop mindmap view.
+
 ### Rust / JavaScript dependencies
 All Rust crates and npm packages are pinned in `src-tauri/Cargo.lock` and
 `package-lock.json`. Their license metadata and license texts are collected by

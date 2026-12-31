@@ -19,6 +19,7 @@ import { join } from "@tauri-apps/api/path";
 import { exists } from "@tauri-apps/plugin-fs";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useAppStore, type MaterialEntry, type VaultRoot } from "../store";
+import { alertT } from "../store/helpers";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
 import { MiniCalendar } from "./MiniCalendar";
@@ -68,6 +69,8 @@ export function SidebarMinimal() {
     trashEntries,
     restoreTrashEntry,
     permanentlyDeleteTrashEntry,
+    emptyTrash,
+    isEmptyingTrash,
     materials,
     addMaterialFiles,
     addMaterialDirectory,
@@ -105,6 +108,8 @@ export function SidebarMinimal() {
       trashEntries: s.trashEntries,
       restoreTrashEntry: s.restoreTrashEntry,
       permanentlyDeleteTrashEntry: s.permanentlyDeleteTrashEntry,
+      emptyTrash: s.emptyTrash,
+      isEmptyingTrash: s.isEmptyingTrash,
       materials: s.materials,
       addMaterialFiles: s.addMaterialFiles,
       addMaterialDirectory: s.addMaterialDirectory,
@@ -205,7 +210,7 @@ export function SidebarMinimal() {
       await renameMaterialEntry(renameModal.relativePath, newName);
     } else {
       if (!isValidVaultEntryName(newName)) {
-        alert(t("alerts.nameEmptyOrSeparators"));
+        alertT("alerts.nameEmptyOrSeparators");
         return;
       }
 
@@ -231,12 +236,10 @@ export function SidebarMinimal() {
         }
         const newPath = await join(vaultPath, r, ...parentSegs, finalName);
         if (await exists(newPath)) {
-          alert(
-            t("alerts.itemNameExistsInRoot", {
-              name: finalName,
-              root: r,
-            }),
-          );
+          alertT("alerts.itemNameExistsInRoot", {
+            name: finalName,
+            root: r,
+          });
           return;
         }
         rootsToRename.push(r);
@@ -254,7 +257,6 @@ export function SidebarMinimal() {
     renameMaterialEntry,
     renameVaultPath,
     vaultPath,
-    t,
   ]);
 
   // Build context menu entries for a file
@@ -563,7 +565,10 @@ export function SidebarMinimal() {
       rootMarkerIndex >= 0
         ? normalizedActivePath.slice(rootMarkerIndex + rootSegment.length)
         : "";
-    const isActive = fileSelectionActive && activeRelativePath === node.relativePath;
+    const isActive =
+      currentView !== "calendar" &&
+      fileSelectionActive &&
+      activeRelativePath === node.relativePath;
     return (
       <li
         key={key}
@@ -699,16 +704,16 @@ export function SidebarMinimal() {
       try {
         const present = await exists(fullPath);
         if (!present) {
-          alert(t('sidebar.material.notFound', { path: relativePath }));
+          alertT('sidebar.material.notFound', { path: relativePath });
           return;
         }
         await invoke("open_file_in_default_app", { path: fullPath });
       } catch (err) {
         console.error("Failed to open material", err);
-        alert(t('sidebar.material.couldNotOpen'));
+        alertT('sidebar.material.couldNotOpen');
       }
     },
-    [resolveMaterialAbsPath, t],
+    [resolveMaterialAbsPath],
   );
 
   const revealMaterial = useCallback(
@@ -718,16 +723,16 @@ export function SidebarMinimal() {
       try {
         const present = await exists(fullPath);
         if (!present) {
-          alert(t('sidebar.material.notFound', { path: relativePath }));
+          alertT('sidebar.material.notFound', { path: relativePath });
           return;
         }
         await invoke("reveal_item_in_file_manager", { path: fullPath });
       } catch (err) {
         console.error("Failed to reveal material", err);
-        alert(t('sidebar.material.couldNotReveal'));
+        alertT('sidebar.material.couldNotReveal');
       }
     },
-    [resolveMaterialAbsPath, t],
+    [resolveMaterialAbsPath],
   );
 
   const handleImportMaterialFiles = useCallback(async () => {
@@ -1039,10 +1044,10 @@ export function SidebarMinimal() {
                   <button
                     onClick={handleCreateFolder}
                     title={selectedFolder ? t('sidebar.tooltips.newFolderIn', { section: selectedFolder }) : t('sidebar.tooltips.newFolderIn', { section: t('sidebar.sections.lessonPlans') })}
-                    className="tp-action-btn flex-auto min-w-0 h-[28px] px-1.5 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-[var(--tp-radius-control)] text-[13px] font-medium"
+                    aria-label={t('sidebar.actions.newFolder')}
+                    className="tp-action-btn shrink-0 h-[28px] w-[28px] inline-flex items-center justify-center rounded-[var(--tp-radius-control)]"
                   >
                     <FolderPlus className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{t('sidebar.actions.newFolder')}</span>
                   </button>
                 </div>
               </div>
@@ -1156,6 +1161,8 @@ export function SidebarMinimal() {
                 setExpandedTrashSections((prev) => ({ ...prev, [sectionKey]: !(prev[sectionKey] ?? true) }))
               }
               onPermanentlyDelete={permanentlyDeleteTrashEntry}
+              onEmptyTrash={emptyTrash}
+              isEmptyingTrash={isEmptyingTrash}
               renderTrashNode={renderTrashNode}
             />
           )}

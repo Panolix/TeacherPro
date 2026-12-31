@@ -3,12 +3,12 @@ import { useAppStore } from "../store";
 import { useTranslation } from "../i18n/useTranslation";
 
 const BAR_COLORS: Record<string, string> = {
-  lesson: "bg-blue-400",
-  history: "bg-amber-400",
-  rag: "bg-emerald-400",
-  system: "bg-violet-400",
-  user: "bg-sky-400",
-  free: "bg-gray-600",
+  lesson: "var(--tp-accent)",
+  history: "var(--tp-amber)",
+  rag: "var(--tp-green)",
+  system: "var(--tp-purple)",
+  user: "var(--tp-accent-hover)",
+  free: "var(--tp-bg-5)",
 };
 
 function formatTokens(n: number): string {
@@ -40,19 +40,19 @@ export function ChatContextBar() {
       {/* Bar */}
       <div className="flex items-center gap-2 text-[13px] text-[var(--tp-t-3)]">
         <BarChart3 className="w-3 h-3 shrink-0 text-[var(--tp-t-3)]" />
-        <div className="flex-1 h-2 rounded-full bg-gray-700 overflow-hidden flex">
+        <div className="flex-1 h-2 rounded-full bg-[var(--tp-bg-4)] overflow-hidden flex">
           {segments.map((seg) => (
             <div
               key={seg.key}
-              className={`h-full ${seg.color} transition-all duration-300`}
-              style={{ width: `${(seg.value / totalWidth) * 100}%` }}
+              className="h-full transition-all duration-300"
+              style={{ width: `${(seg.value / totalWidth) * 100}%`, backgroundColor: seg.color }}
               title={`${seg.label}: ${formatTokens(seg.value)}`}
             />
           ))}
           {freeTokens > 0 && (
             <div
-              className="h-full bg-gray-600"
-              style={{ width: `${(freeTokens / totalWidth) * 100}%` }}
+              className="h-full"
+              style={{ width: `${(freeTokens / totalWidth) * 100}%`, backgroundColor: BAR_COLORS.free }}
               title={`${t("editor.chat.contextFree")}: ${formatTokens(freeTokens)}`}
             />
           )}
@@ -72,13 +72,13 @@ export function ChatContextBar() {
       <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1">
         {segments.map((seg) => (
           <span key={seg.key} className="flex items-center gap-1 text-[13px] text-[var(--tp-t-3)]">
-            <span className={`inline-block w-1.5 h-1.5 rounded-full ${seg.color}`} />
+            <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ backgroundColor: seg.color }} />
             <span>{seg.label}</span>
           </span>
         ))}
         {freeTokens > 0 && (
           <span className="flex items-center gap-1 text-[13px] text-[var(--tp-t-3)]">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-gray-600" />
+            <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ backgroundColor: BAR_COLORS.free }} />
             <span>{t("editor.chat.contextFree")}</span>
           </span>
         )}

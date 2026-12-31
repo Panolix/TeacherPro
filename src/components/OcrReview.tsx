@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { X } from "lucide-react";
 import { useTranslation } from "../i18n/useTranslation";
 import { OcrEngineSelect, type OcrMode, type OcrStatus } from "./OcrEngineSelect";
+import { IconButton } from "./ui/IconButton";
 
 export interface PdfSource {
   subject: string;
@@ -68,11 +70,39 @@ export function OcrReview({ vaultPath, source, progress, onClose, status, initia
       setBusy(null);
     }
   };
-  const input = "rounded border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] px-2 py-1";
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) {
+        event.stopPropagation();
+        onClose(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [busy, onClose]);
+
+  const input = "rounded border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] px-2 py-1 text-[var(--tp-t-1)]";
   return (
-    <section className="space-y-3 text-[13px]">
-      <h3 className="font-semibold break-words">{t("subjectDb.reviewOcr")} · {[source.subject, source.grade, source.topic, source.filename].filter(Boolean).join(" / ")}</h3>
-      <p>{t("subjectDb.reviewHint")}</p>
+    <section
+      aria-label={t("subjectDb.reviewOcr")}
+      className="space-y-3 rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-4 text-[13px]"
+    >
+      <div className="flex items-start justify-between gap-3 border-b border-[var(--tp-b-1)] pb-3">
+        <div className="min-w-0">
+          <h3 className="font-semibold break-words text-[var(--tp-t-1)]">
+            {t("subjectDb.reviewOcr")} · {[source.subject, source.grade, source.topic, source.filename].filter(Boolean).join(" / ")}
+          </h3>
+          <p className="mt-1 text-[var(--tp-t-3)]">{t("subjectDb.reviewHint")}</p>
+        </div>
+        {!busy && (
+          <IconButton
+            label={t("common.close")}
+            size="sm"
+            onClick={() => onClose(false)}
+            icon={<X className="h-4 w-4" />}
+          />
+        )}
+      </div>
       <OcrEngineSelect status={status} value={ocrMode} disabled={!!busy} onChange={mode => {
         setOcrMode(mode);
         setPreview(null);

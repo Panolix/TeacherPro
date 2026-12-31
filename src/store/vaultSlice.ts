@@ -770,6 +770,7 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
     }
   },
 
+  isEmptyingTrash: false,
   permanentlyDeleteTrashEntry: async (relativePath: string, isDirectory: boolean) => {
     const { vaultPath } = get();
     if (!vaultPath) return;
@@ -805,6 +806,63 @@ export const createVaultSlice: AppSlice<VaultSlice> = (set, get) => ({
     } catch (error) {
       console.error("Failed to permanently delete trash entry:", error);
       alertT("alerts.deleteTrashError", { error: String(error) });
+    }
+  },
+
+  emptyTrash: async (items) => {
+    const { vaultPath, isEmptyingTrash } = get();
+    if (!vaultPath || isEmptyingTrash || items.length === 0) return;
+
+    set({ isEmptyingTrash: true });
+    const manifestRemovals: Array<{ section: TrashSection; name: string }> = [];
+    const errors: string[] = [];
+
+    try {
+      for (const item of items) {
+        if (!isValidTrashRelativePath(item.relativePath)) {
+          errors.push(item.relativePath);
+          continue;
+        }
+        try {
+          const pathSegments = item.relativePath.split("/").filter(Boolean);
+          const trashTargetPath = await join(vaultPath, "Trash", ...pathSegments);
+          await remove(trashTargetPath, item.isDirectory ? { recursive: true } : undefined);
+
+          const sectionName = pathSegments[0];
+          if (
+            pathSegments.length >= 2 &&
+            (TRASH_SECTIONS as readonly string[]).includes(sectionName)
+          ) {
+            const trashName =
+              pathSegments.length > 2 ? pathSegments[1] : pathSegments[pathSegments.length - 1];
+            manifestRemovals.push({ section: sectionName as TrashSection, name: trashName });
+          }
+        } catch (error) {
+          console.error("Failed to permanently delete trash entry:", item.relativePath, error);
+          errors.push(`${item.relativePath}: ${String(error)}`);
+        }
+      }
+
+      if (manifestRemovals.length > 0) {
+        try {
+          await updateTrashManifest(vaultPath, (manifest) => {
+            let next = manifest;
+            for (const entry of manifestRemovals) {
+              next = removeTrashManifestEntry(next, entry.section, entry.name);
+            }
+            return next;
+          });
+        } catch (error) {
+          console.warn("Could not update trash manifest after emptying trash", error);
+        }
+      }
+
+      await get().refreshVault();
+      if (errors.length > 0) {
+        alertT("alerts.deleteTrashError", { error: errors.join("; ") });
+      }
+    } finally {
+      set({ isEmptyingTrash: false });
     }
   },
 

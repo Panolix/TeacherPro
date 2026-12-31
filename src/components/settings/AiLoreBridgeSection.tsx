@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { CheckCircle2, FolderOpen, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -33,17 +33,38 @@ export function AiLoreBridgeSection({
   const { t } = useTranslation();
   const [status, setStatus] = useState<LoreBridgeStatus | null>(null);
   const [checking, setChecking] = useState(false);
+  const [vaultDraft, setVaultDraft] = useState(loreBridgeVaultDir ?? "");
+  const [binaryDraft, setBinaryDraft] = useState(loreBridgeBinaryPath ?? "");
+  const statusRequestIdRef = useRef(0);
+
+  // Reflect external setting changes (Browse, Clear, other settings surfaces).
+  useEffect(() => {
+    setVaultDraft(loreBridgeVaultDir ?? "");
+  }, [loreBridgeVaultDir]);
+  useEffect(() => {
+    setBinaryDraft(loreBridgeBinaryPath ?? "");
+  }, [loreBridgeBinaryPath]);
+
+  useEffect(() => {
+    return () => {
+      // Invalidate any in-flight status probe when the section unmounts.
+      statusRequestIdRef.current += 1;
+    };
+  }, []);
 
   const checkStatus = useCallback(
     async (opts?: { loreBin?: string | null; vaultDir?: string | null }) => {
+      const requestId = ++statusRequestIdRef.current;
       setChecking(true);
       try {
         const result = await getLoreBridgeStatus({
           loreBin: opts?.loreBin !== undefined ? opts.loreBin : loreBridgeBinaryPath,
           vaultDir: opts?.vaultDir !== undefined ? opts.vaultDir : loreBridgeVaultDir,
         });
+        if (requestId !== statusRequestIdRef.current) return;
         setStatus(result);
       } catch (error) {
+        if (requestId !== statusRequestIdRef.current) return;
         setStatus({
           available: false,
           binaryPath: null,
@@ -54,16 +75,40 @@ export function AiLoreBridgeSection({
           error: String(error),
         });
       } finally {
-        setChecking(false);
+        if (requestId === statusRequestIdRef.current) {
+          setChecking(false);
+        }
       }
     },
     [loreBridgeBinaryPath, loreBridgeVaultDir],
   );
 
+  // Debounce probes so committing a path does not spawn a CLI process per keystroke.
   useEffect(() => {
     if (!loreBridgeEnabled) return;
-    void checkStatus();
+    const timer = window.setTimeout(() => {
+      void checkStatus();
+    }, 400);
+    return () => window.clearTimeout(timer);
   }, [loreBridgeEnabled, loreBridgeBinaryPath, loreBridgeVaultDir, checkStatus]);
+
+  const commitVaultDraft = () => {
+    const next = vaultDraft.trim() || null;
+    if (next !== (loreBridgeVaultDir ?? null)) {
+      setLoreBridgeVaultDir(next);
+    } else if (vaultDraft !== (loreBridgeVaultDir ?? "")) {
+      setVaultDraft(loreBridgeVaultDir ?? "");
+    }
+  };
+
+  const commitBinaryDraft = () => {
+    const next = binaryDraft.trim() || null;
+    if (next !== (loreBridgeBinaryPath ?? null)) {
+      setLoreBridgeBinaryPath(next);
+    } else if (binaryDraft !== (loreBridgeBinaryPath ?? "")) {
+      setBinaryDraft(loreBridgeBinaryPath ?? "");
+    }
+  };
 
   const pickVaultFolder = async () => {
     try {
@@ -73,6 +118,7 @@ export function AiLoreBridgeSection({
         title: t("settings.ai.lore.pickVaultTitle"),
       });
       if (typeof selected === "string" && selected.trim()) {
+        setVaultDraft(selected);
         setLoreBridgeVaultDir(selected);
       }
     } catch (error) {
@@ -88,6 +134,7 @@ export function AiLoreBridgeSection({
         title: t("settings.ai.lore.pickBinaryTitle"),
       });
       if (typeof selected === "string" && selected.trim()) {
+        setBinaryDraft(selected);
         setLoreBridgeBinaryPath(selected);
       }
     } catch (error) {
@@ -174,7 +221,14 @@ export function AiLoreBridgeSection({
             <button
               type="button"
               disabled={checking}
-              onClick={() => void checkStatus()}
+              onClick={() => {
+                commitVaultDraft();
+                commitBinaryDraft();
+                void checkStatus({
+                  loreBin: binaryDraft.trim() || null,
+                  vaultDir: vaultDraft.trim() || null,
+                });
+              }}
               className="tp-btn shrink-0 inline-flex items-center gap-1.5"
               title={t("settings.ai.lore.testConnection")}
             >
@@ -191,14 +245,24 @@ export function AiLoreBridgeSection({
               <input
                 type="text"
                 className="tp-input flex-1 min-w-0 font-mono text-[13px]"
-                value={loreBridgeVaultDir ?? ""}
+                value={vaultDraft}
                 placeholder={t("settings.ai.lore.vaultDirPlaceholder")}
-                onChange={(e) => setLoreBridgeVaultDir(e.target.value || null)}
+                onChange={(e) => setVaultDraft(e.target.value)}
+                onBlur={commitVaultDraft}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    commitVaultDraft();
+                  }
+                }}
               />
-              {loreBridgeVaultDir && (
+              {vaultDraft && (
                 <button
                   type="button"
-                  onClick={() => setLoreBridgeVaultDir(null)}
+                  onClick={() => {
+                    setVaultDraft("");
+                    setLoreBridgeVaultDir(null);
+                  }}
                   className="tp-btn px-2"
                   title={t("common.clear")}
                   aria-label={t("common.clear")}
@@ -225,16 +289,26 @@ export function AiLoreBridgeSection({
               <input
                 type="text"
                 className="tp-input flex-1 min-w-0 font-mono text-[13px]"
-                value={loreBridgeBinaryPath ?? ""}
+                value={binaryDraft}
                 placeholder={
                   status?.binaryPath ?? t("settings.ai.lore.binaryPathPlaceholder")
                 }
-                onChange={(e) => setLoreBridgeBinaryPath(e.target.value || null)}
+                onChange={(e) => setBinaryDraft(e.target.value)}
+                onBlur={commitBinaryDraft}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    commitBinaryDraft();
+                  }
+                }}
               />
-              {loreBridgeBinaryPath && (
+              {binaryDraft && (
                 <button
                   type="button"
-                  onClick={() => setLoreBridgeBinaryPath(null)}
+                  onClick={() => {
+                    setBinaryDraft("");
+                    setLoreBridgeBinaryPath(null);
+                  }}
                   className="tp-btn px-2"
                   title={t("common.clear")}
                   aria-label={t("common.clear")}

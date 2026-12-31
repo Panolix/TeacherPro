@@ -18,6 +18,7 @@ function App() {
   const aiV3ChatModelId = useAppStore((state) => state.aiV3ChatModelId);
   const aiRagEmbedderId = useAppStore((state) => state.aiRagEmbedderId);
   const activeFilePath = useAppStore((state) => state.activeFilePath);
+  const currentView = useAppStore((state) => state.currentView);
   const documentSaveState = useAppStore((state) => state.documentSaveState);
 
   useEffect(() => {
@@ -77,7 +78,10 @@ function App() {
       : null;
     const dirty =
       documentSaveState === "dirty" || documentSaveState === "saving";
-    const title = stem ? `${dirty ? "● " : ""}${stem} — TeacherPro` : "TeacherPro";
+    const title =
+      currentView === "calendar"
+        ? `${translate(language, "topbar.weeklyPlanner")} — TeacherPro`
+        : stem ? `${dirty ? "● " : ""}${stem} — TeacherPro` : "TeacherPro";
     try {
       void getCurrentWindow()
         .setTitle(title)
@@ -87,7 +91,7 @@ function App() {
     } catch {
       /* window API unavailable outside Tauri */
     }
-  }, [activeFilePath, documentSaveState]);
+  }, [activeFilePath, documentSaveState, currentView, language]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {

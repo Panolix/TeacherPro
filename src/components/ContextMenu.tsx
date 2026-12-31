@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 export interface ContextMenuItem {
   type?: "item";
@@ -39,16 +40,21 @@ interface Props {
   y: number;
   items: ContextMenuEntry[];
   onClose: () => void;
+  /** Localized accessible label for the menu container. */
+  ariaLabel?: string;
+  /** Reserve a uniform icon gutter on every row so text labels stay aligned. */
+  alignIcons?: boolean;
 }
 
 const VIEWPORT_PAD = 8;
 
-export function ContextMenu({ x, y, items, onClose }: Props) {
+export function ContextMenu({ x, y, items, onClose, ariaLabel, alignIcons = false }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   const [openSubmenuIdx, setOpenSubmenuIdx] = useState<number | null>(null);
   const submenuOpenTimer = useRef<number | null>(null);
   const submenuCloseTimer = useRef<number | null>(null);
+  const hasAnyIcon = alignIcons || items.some((entry) => Boolean((entry as ContextMenuItem).icon));
 
   const cancelOpenTimer = () => {
     if (submenuOpenTimer.current) {
@@ -66,7 +72,11 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
   // Close on outside click / Escape
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+      const target = e.target as Element | null;
+      if (ref.current && ref.current.contains(target as Node)) return;
+      // Submenus are portaled to document.body so ancestor transforms can never displace them.
+      if (target?.closest?.(".tp-cm-submenu-pop")) return;
+      onClose();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -128,6 +138,21 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
       if (items[activeIndex].classList.contains("has-submenu")) {
         event.preventDefault();
         items[activeIndex].click();
+        requestAnimationFrame(() => {
+          const firstSub = items[activeIndex].querySelector<HTMLElement>(
+            '.tp-cm-submenu-pop .tp-cm-item:not(.disabled)',
+          );
+          firstSub?.focus();
+        });
+      }
+    } else if (event.key === "ArrowLeft" && openSubmenuIdx !== null) {
+      const target = event.target as HTMLElement | null;
+      const submenuEl = target?.closest<HTMLElement>(".tp-cm-submenu-pop");
+      if (submenuEl) {
+        event.preventDefault();
+        const trigger = submenuEl.parentElement;
+        setOpenSubmenuIdx(null);
+        trigger?.focus();
       }
     }
   };
@@ -197,6 +222,7 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
         item={it}
         hasSubmenu={hasSubmenu}
         isOpen={isSubmenuOpen}
+        reserveIconGutter={hasAnyIcon}
         onClose={onClose}
         onMouseEnterItem={() => {
           cancelCloseTimer();
@@ -243,7 +269,7 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
       ref={ref}
       role="menu"
       tabIndex={-1}
-      aria-label="Menu"
+      aria-label={ariaLabel ?? "Menu"}
       className="tp-context-menu"
       style={{
         position: "fixed",
@@ -264,6 +290,7 @@ function SubmenuItem({
   item,
   hasSubmenu,
   isOpen,
+  reserveIconGutter,
   onClose,
   onMouseEnterItem,
   onMouseLeaveItem,
@@ -274,6 +301,7 @@ function SubmenuItem({
   item: ContextMenuItem;
   hasSubmenu: boolean;
   isOpen: boolean;
+  reserveIconGutter: boolean;
   onClose: () => void;
   onMouseEnterItem: () => void;
   onMouseLeaveItem: () => void;
@@ -348,12 +376,16 @@ function SubmenuItem({
       onMouseLeave={onMouseLeaveItem}
       onClick={onClickItem}
     >
-      {item.icon && <span className="tp-cm-icon">{item.icon}</span>}
+      {(item.icon || reserveIconGutter) && (
+        <span className="tp-cm-icon" aria-hidden={!item.icon || undefined}>
+          {item.icon ?? null}
+        </span>
+      )}
       <span className="tp-cm-label">{item.label}</span>
       {item.shortcut && <span className="tp-cm-kbd">{item.shortcut}</span>}
       {hasSubmenu && <span className="tp-cm-arrow" />}
 
-      {hasSubmenu && isOpen && (
+      {hasSubmenu && isOpen && createPortal(
         <div
           ref={submenuRef}
           role="menu"
@@ -361,9 +393,35 @@ function SubmenuItem({
           style={{ ...submenuStyle, zIndex: "var(--tp-z-dialog)" }}
           onMouseEnter={onSubmenuMouseEnter}
           onMouseLeave={onSubmenuMouseLeave}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") {
+              e.preventDefault();
+              e.stopPropagation();
+              itemRef.current?.focus();
+              return;
+            }
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return;
+            const subItems = Array.from(
+              e.currentTarget.querySelectorAll<HTMLElement>(":scope > .tp-cm-item:not(.disabled)"),
+            );
+            if (!subItems.length) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const cur = subItems.indexOf(document.activeElement as HTMLElement);
+            const next =
+              e.key === "Home"
+                ? 0
+                : e.key === "End"
+                  ? subItems.length - 1
+                  : cur < 0
+                    ? e.key === "ArrowDown" ? 0 : subItems.length - 1
+                    : (cur + (e.key === "ArrowDown" ? 1 : -1) + subItems.length) % subItems.length;
+            subItems[next]?.focus();
+          }}
         >
           {item.submenu!.map((sub, sIdx) => renderSubItem(sub, sIdx, onClose))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

@@ -23,231 +23,12 @@
   background: var(--tp-bg-6);
 }
 
-.tp-rail-color-btn {
+.tp-rail-color-split button {
   cursor: pointer;
-  will-change: transform;
-  transition: background-color 100ms ease-out, color 100ms ease-out, border-color 100ms ease-out, transform 90ms ease-out;
+  transition: background-color 80ms ease-out, filter 80ms ease-out, transform 80ms ease-out;
 }
-.tp-rail-color-btn:hover {
-  background: var(--tp-bg-4);
-  color: var(--tp-t-1);
-}
-.tp-rail-color-btn:active {
-  transform: translateY(0) scale(var(--tp-press));
-}
-
-html[data-tp-theme="light"] body {
-  background-color: #f8fafc !important;
-  color: #0f172a !important;
-}
-
-html[data-tp-theme="light"] .tp-app-shell {
-  background-color: #f8fafc !important;
-}
-
-html[data-tp-theme="light"] .tp-sidebar,
-html[data-tp-theme="light"] .tp-main-header,
-html[data-tp-theme="light"] .tp-editor-toolbar,
-html[data-tp-theme="light"] .tp-editor-surface,
-html[data-tp-theme="light"] .tp-main,
-html[data-tp-theme="light"] .tp-mindmap {
-  background-color: #ffffff !important;
-  color: #0f172a !important;
-}
-
-html[data-tp-theme="light"] .tp-sidebar,
-html[data-tp-theme="light"] .tp-main-header,
-html[data-tp-theme="light"] .tp-editor-surface {
-  border-color: #e2e8f0 !important;
-}
-
-html[data-tp-theme="light"] .tp-sidebar .text-gray-500 {
-  color: #64748b !important;
-}
-
-html[data-tp-theme="light"] .tp-sidebar .text-gray-400,
-html[data-tp-theme="light"] .tp-main .text-gray-400,
-html[data-tp-theme="light"] .tp-mindmap .text-gray-400 {
-  color: #475569 !important;
-}
-
-html[data-tp-theme="light"] .tp-sidebar .text-gray-300,
-html[data-tp-theme="light"] .tp-sidebar .text-gray-200,
-html[data-tp-theme="light"] .tp-main .text-gray-300,
-html[data-tp-theme="light"] .tp-main .text-gray-200,
-html[data-tp-theme="light"] .tp-main .text-gray-100,
-html[data-tp-theme="light"] .tp-mindmap .text-gray-300,
-html[data-tp-theme="light"] .tp-mindmap .text-gray-200,
-html[data-tp-theme="light"] .tp-mindmap .text-gray-100 {
-  color: #0f172a !important;
-}
-
-html[data-tp-theme="light"] .tp-sidebar .bg-\[\#2d2d2d\],
-html[data-tp-theme="light"] .tp-main .bg-\[\#2d2d2d\],
-html[data-tp-theme="light"] .tp-mindmap .bg-\[\#2d2d2d\],
-html[data-tp-theme="light"] .tp-main .bg-\[\#333\],
-html[data-tp-theme="light"] .tp-editor-page .bg-\[\#222\],
-html[data-tp-theme="light"] .tp-editor-page .bg-\[\#1e1e1e\],
-html[data-tp-theme="light"] .tp-editor-page .bg-\[\#181818\],
-html[data-tp-theme="light"] .tp-editor-page .bg-\[\#121212\] {
-  background-color: #f1f5f9 !important;
-  color: #0f172a !important;
-}
-
-html[data-tp-theme="light"] .tp-main .border-\[\#333333\],
-html[data-tp-theme="light"] .tp-main .border-\[\#2a2a2a\],
-html[data-tp-theme="light"] .tp-sidebar .border-\[\#333333\],
-html[data-tp-theme="light"] .tp-editor-page .border-\[\#333\],
-html[data-tp-theme="light"] .tp-editor-page .border-\[\#2a2a2a\],
-html[data-tp-theme="light"] .tp-mindmap .border-\[\#333\],
-html[data-tp-theme="light"] .tp-mindmap .border-\[\#444\] {
-  border-color: #e2e8f0 !important;
-}
-
-html[data-tp-theme="light"] .ProseMirror {
-  color: #0f172a;
-}
-
-html[data-tp-theme="light"] .ProseMirror h1,
-html[data-tp-theme="light"] .ProseMirror h2,
-html[data-tp-theme="light"] .ProseMirror h3,
-html[data-tp-theme="light"] .ProseMirror p,
-html[data-tp-theme="light"] .ProseMirror li {
-  color: #0f172a;
-}
-
-html[data-tp-theme="light"] .ProseMirror table {
-  border-color: #cbd5e1;
-  background-color: #ffffff;
-}
-
-html[data-tp-theme="light"] .ProseMirror th,
-html[data-tp-theme="light"] .ProseMirror td {
-  border-color: #cbd5e1;
-}
-
-html[data-tp-theme="light"] .ProseMirror th {
-  background-color: #f1f5f9;
-  color: #0f172a;
-}
-
-/* Light mode overhaul for consistency across settings/menus/overlays */
-html[data-tp-theme="light"] .tp-app-shell {
-  background-color: var(--tp-app-bg) !important;
-}
-
-html[data-tp-theme="light"] .tp-main,
-html[data-tp-theme="light"] .tp-main-header,
-html[data-tp-theme="light"] .tp-sidebar,
-html[data-tp-theme="light"] .tp-editor-toolbar,
-html[data-tp-theme="light"] .tp-editor-surface,
-html[data-tp-theme="light"] .tp-mindmap,
-html[data-tp-theme="light"] .tp-calendar-page {
-  background-color: var(--tp-panel-bg) !important;
-  border-color: var(--tp-border-strong) !important;
-  color: var(--tp-text-primary) !important;
-}
-
-html[data-tp-theme="light"] .tp-main .text-gray-100,
-html[data-tp-theme="light"] .tp-main .text-gray-200,
-html[data-tp-theme="light"] .tp-main .text-gray-300,
-html[data-tp-theme="light"] .tp-sidebar .text-gray-100,
-html[data-tp-theme="light"] .tp-sidebar .text-gray-200,
-html[data-tp-theme="light"] .tp-sidebar .text-gray-300,
-html[data-tp-theme="light"] .tp-mindmap .text-gray-100,
-html[data-tp-theme="light"] .tp-mindmap .text-gray-200,
-html[data-tp-theme="light"] .tp-mindmap .text-gray-300 {
-  color: var(--tp-text-primary) !important;
-}
-
-html[data-tp-theme="light"] .tp-main .text-gray-400,
-html[data-tp-theme="light"] .tp-sidebar .text-gray-400,
-html[data-tp-theme="light"] .tp-mindmap .text-gray-400 {
-  color: var(--tp-text-muted) !important;
-}
-
-html[data-tp-theme="light"] .tp-main .text-gray-500,
-html[data-tp-theme="light"] .tp-sidebar .text-gray-500,
-html[data-tp-theme="light"] .tp-mindmap .text-gray-500 {
-  color: var(--tp-text-soft) !important;
-}
-
-html[data-tp-theme="light"] .tp-settings-panel,
-html[data-tp-theme="light"] .tp-debug-console,
-html[data-tp-theme="light"] .tp-menu-surface,
-html[data-tp-theme="light"] .tp-preview-surface {
-  background-color: var(--tp-panel-elevated) !important;
-  border-color: var(--tp-border-strong) !important;
-  color: var(--tp-text-primary) !important;
-}
-
-html[data-tp-theme="light"] .tp-settings-panel .bg-\[\#232323\],
-html[data-tp-theme="light"] .tp-settings-panel .bg-\[\#222\],
-html[data-tp-theme="light"] .tp-settings-panel .bg-\[\#202020\],
-html[data-tp-theme="light"] .tp-debug-console .bg-\[\#222\] {
-  background-color: var(--tp-panel-muted) !important;
-  border-color: var(--tp-border-soft) !important;
-  color: var(--tp-text-primary) !important;
-}
-
-html[data-tp-theme="light"] .tp-settings-panel input,
-html[data-tp-theme="light"] .tp-settings-panel button,
-html[data-tp-theme="light"] .tp-debug-console button,
-html[data-tp-theme="light"] .tp-menu-surface button {
-  color: inherit;
-}
-
-html[data-tp-theme="light"] .tp-menu-surface .hover\:bg-\[\#2d2d2d\]:hover,
-html[data-tp-theme="light"] .tp-menu-surface .hover\:bg-\[\#232323\]:hover,
-html[data-tp-theme="light"] .tp-menu-surface .hover\:bg-\[\#303030\]:hover {
-  background-color: #eaf0f7 !important;
-}
-
-html[data-tp-theme="light"] .tp-preview-surface .text-gray-200,
-html[data-tp-theme="light"] .tp-preview-surface .text-gray-300,
-html[data-tp-theme="light"] .tp-preview-surface .text-gray-400 {
-  color: #1f2c42 !important;
-}
-
-html[data-tp-theme="light"] .tp-preview-surface .bg-\[\#101010\],
-html[data-tp-theme="light"] .tp-preview-surface .bg-\[\#121212\] {
-  background-color: #f2f6fb !important;
-  border-color: #d3deea !important;
-}
-
-html[data-tp-theme="light"] .tp-editor-toolbar {
-  background-color: #f4f7fb !important;
-  border-color: var(--tp-border-strong) !important;
-}
-
-html[data-tp-theme="light"] .tp-editor-toolbar .bg-\[\#242424\],
-html[data-tp-theme="light"] .tp-editor-toolbar .bg-\[\#2d2d2d\],
-html[data-tp-theme="light"] .tp-editor-toolbar .bg-\[\#333\],
-html[data-tp-theme="light"] .tp-editor-toolbar .bg-\[\#2f2f2f\] {
-  background-color: #e9eef5 !important;
-  color: #1f2a3d !important;
-  border-color: #cbd5e1 !important;
-}
-
-html[data-tp-theme="light"] .tp-editor-toolbar .hover\:bg-\[\#2d2d2d\]:hover,
-html[data-tp-theme="light"] .tp-editor-toolbar .hover\:bg-\[\#303030\]:hover,
-html[data-tp-theme="light"] .tp-editor-toolbar .hover\:bg-\[\#3a3a3a\]:hover,
-html[data-tp-theme="light"] .tp-editor-toolbar .hover\:bg-\[\#444\]:hover {
-  background-color: #dce5f0 !important;
-}
-
-html[data-tp-theme="light"] .tp-calendar-page .tp-calendar-nav,
-html[data-tp-theme="light"] .tp-calendar-page .tp-calendar-day-card,
-html[data-tp-theme="light"] .tp-mini-calendar {
-  background-color: var(--tp-panel-elevated) !important;
-  border-color: var(--tp-border-strong) !important;
-}
-
-html[data-tp-theme="light"] .tp-calendar-page .bg-\[\#222\],
-html[data-tp-theme="light"] .tp-calendar-page .bg-\[\#2d2d2d\],
-html[data-tp-theme="light"] .tp-mini-calendar .bg-\[\#2d2d2d\] {
-  background-color: var(--tp-panel-muted) !important;
-  border-color: var(--tp-border-soft) !important;
+.tp-rail-color-split button:active {
+  transform: scale(0.95);
 }
 
 /* Independent lesson paper tone */
@@ -649,6 +430,12 @@ html[data-tp-lesson-paper="light"] .ProseMirror blockquote,
   border-bottom-color: var(--tp-accent);
   outline: none;
 }
+.tp-meta-input.is-invalid,
+.tp-meta-input.is-invalid:hover,
+.tp-meta-input.is-invalid:focus {
+  border-bottom-color: #dc2626 !important;
+  color: #991b1b;
+}
 
 /* Lesson topic: a plain heading-like line that replaces the old static
    "New Lesson Plan" heading. No box, no placeholder, no extra chrome. */
@@ -690,24 +477,13 @@ html[data-tp-lesson-paper="light"] .tp-editor-surface input:-webkit-autofill:foc
   caret-color: #0f172a;
 }
 
-html[data-tp-lesson-paper="dark"] .tp-editor-surface input:-webkit-autofill,
-html[data-tp-lesson-paper="dark"] .tp-editor-surface input:-webkit-autofill:hover,
-html[data-tp-lesson-paper="dark"] .tp-editor-surface input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px var(--tp-bg-1) inset !important;
-  box-shadow: 0 0 0 1000px var(--tp-bg-1) inset !important;
-  -webkit-text-fill-color: var(--tp-t-1) !important;
-  caret-color: var(--tp-t-1);
-}
-
 /* Native <select> popups inherit the document color-scheme (:root = dark).
    Match the paper/theme so options never turn dark-on-black or washed out. */
-html[data-tp-theme="dark"] select option,
-html[data-tp-lesson-paper="dark"] .tp-editor-surface select option {
+html[data-tp-theme="dark"] select option {
   background-color: var(--tp-bg-1);
   color: var(--tp-t-1);
 }
 
-html[data-tp-theme="light"] select option,
 html[data-tp-lesson-paper="light"] .tp-editor-surface select option {
   background-color: #ffffff;
   color: #0f172a;
@@ -717,24 +493,9 @@ html[data-tp-lesson-paper="light"] .tp-editor-surface select {
   color-scheme: light;
 }
 
-html[data-tp-lesson-paper="dark"] .tp-editor-surface select {
-  color-scheme: dark;
-}
-html[data-tp-lesson-paper="dark"] .tp-editor-surface .tp-topic-input,
-html[data-tp-lesson-paper="dark"] .tp-editor-surface .tp-topic-label {
-  color: #f3f4f6 !important;
-}
 html[data-tp-lesson-paper="light"] .tp-editor-surface .tp-topic-input,
 html[data-tp-lesson-paper="light"] .tp-editor-surface .tp-topic-label {
   color: #0f172a !important;
-}
-
-/* Dark paper: restore readable text for transparent meta inputs */
-html[data-tp-lesson-paper="dark"] .tp-editor-surface .tp-meta-input {
-  color: #f3f4f6 !important;
-}
-html[data-tp-lesson-paper="dark"] .tp-editor-surface .lesson-export-label {
-  color: #9ca3af !important;
 }
 
 /* Light paper: ensure proper ink colors */

@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Plus, Trash2, CheckSquare, Square, GripVerti
 import { useTranslation } from "../i18n/useTranslation";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useAppStore, type MaterialEntry } from "../store";
+import { alertT } from "../store/helpers";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "./ui/Button";
 import { IconButton } from "./ui/IconButton";
@@ -826,7 +827,7 @@ export function CalendarView() {
                     const rawStem = (lesson.name || "").replace(/\.json$/i, "");
                     const uniqueStemMatch = rawStem.match(/^(Lesson|Stunde|Mindmap)-(\d+)$/i);
                     const uniqueTitle = uniqueStemMatch
-                      ? `${uniqueStemMatch[1]} ${uniqueStemMatch[2]}`
+                      ? `${uniqueStemMatch[1]}-${uniqueStemMatch[2]}`
                       : "";
                     const withoutDate = rawStem.replace(/\d{4}-\d{2}-\d{2}-?/, "");
                     const withoutLesson = withoutDate.replace(/^Lesson-?/i, "");
@@ -870,62 +871,138 @@ export function CalendarView() {
                               ? "var(--tp-accent-tint-soft)"
                               : "var(--tp-bg-2)",
                             border: `1px solid ${isSelected ? "var(--tp-accent)" : "var(--tp-b-2)"}`,
-                            borderLeft: `3px solid ${subjectColor || "var(--tp-accent)"}`,
+                            borderLeft: `3px solid ${subjectColor || "var(--tp-b-3)"}`,
                             opacity: draggingLesson === lessonName ? 0.4 : 1,
                             transition: "opacity 120ms var(--tp-ease)",
                           }}
                         >
-                        {/* Title row � clickable to open */}
-                        <button
-                          onClick={() => lessonName && openLesson(lessonName)}
-                          className="w-full px-3 pt-2.5 pb-2 text-left hover:bg-[var(--tp-bg-4)]"
-                        >
+                        {/* Compact title row with inline drag grip and hover actions */}
+                        <div className="flex items-start gap-1 px-2 pt-2 pb-1.5 hover:bg-[var(--tp-bg-4)]/60 transition-colors">
                           <div
-                            className="text-[13px] font-semibold leading-snug line-clamp-2"
-                            style={{ color: "var(--tp-t-1)", wordBreak: "break-word" }}
-                            title={cardTitle}
+                            onMouseDown={(e) => startMouseDrag(e, lessonName, cardTitle)}
+                            className="tp-grab mt-0.5 h-5 w-5 shrink-0 inline-flex items-center justify-center rounded select-none opacity-45 group-hover:opacity-100 transition-opacity"
+                            style={{ color: "var(--tp-t-3)" }}
+                            title={t('calendar.tooltips.dragToReschedule')}
                           >
-                            {cardTitle}
+                            <GripVertical className="h-3.5 w-3.5" />
                           </div>
-                          {subjectName && (
-                            <div
-                              className="mt-1 truncate text-[13px] font-medium"
-                              style={{ color: subjectColor || "var(--tp-accent)" }}
-                              title={subjectName}
-                            >
-                              {subjectName}
-                            </div>
-                          )}
-                          {(className || period || room) && (
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5 min-w-0">
-                              {className && (
-                                <LessonMetaTag
-                                  icon={<Users className="w-3 h-3" />}
-                                  label={t("editor.meta.className")}
-                                  value={className}
-                                />
-                              )}
-                              {period && (
-                                <LessonMetaTag
-                                  icon={<Clock className="w-3 h-3" />}
-                                  label={t("editor.meta.period")}
-                                  value={period}
-                                />
-                              )}
-                              {room && (
-                                <LessonMetaTag
-                                  icon={<MapPin className="w-3 h-3" />}
-                                  label={t("editor.meta.room")}
-                                  value={room}
-                                />
-                              )}
-                            </div>
-                          )}
-                        </button>
 
-                        {/* Inline rename */}
+                          <button
+                            type="button"
+                            onClick={() => lessonName && openLesson(lessonName)}
+                            className="min-w-0 flex-1 pb-0.5 text-left"
+                          >
+                            <div
+                              className="text-[13px] font-semibold leading-snug line-clamp-2"
+                              style={{ color: "var(--tp-t-1)", wordBreak: "break-word" }}
+                              title={cardTitle}
+                            >
+                              {cardTitle}
+                            </div>
+                            {subjectName && (
+                              <div
+                                className="mt-0.5 truncate text-[13px] font-medium"
+                                style={{ color: subjectColor || "var(--tp-accent)" }}
+                                title={subjectName}
+                              >
+                                {subjectName}
+                              </div>
+                            )}
+                            {(className || period || room) && (
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5 min-w-0">
+                                {className && (
+                                  <LessonMetaTag
+                                    icon={<Users className="w-3 h-3" />}
+                                    label={t("editor.meta.className")}
+                                    value={className}
+                                  />
+                                )}
+                                {period && (
+                                  <LessonMetaTag
+                                    icon={<Clock className="w-3 h-3" />}
+                                    label={t("editor.meta.period")}
+                                    value={period}
+                                  />
+                                )}
+                                {room && (
+                                  <LessonMetaTag
+                                    icon={<MapPin className="w-3 h-3" />}
+                                    label={t("editor.meta.room")}
+                                    value={room}
+                                  />
+                                )}
+                              </div>
+                            )}
+                          </button>
+
+                          <div className="flex shrink-0 items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                if (lessonName) toggleSelectedLesson(lessonName);
+                              }}
+                              className={`h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] transition-opacity hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] ${
+                                isSelected
+                                  ? "opacity-100"
+                                  : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                              }`}
+                              style={isSelected ? { color: "var(--tp-accent)" } : undefined}
+                              title={isSelected ? t('calendar.tooltips.deselect') : t('calendar.tooltips.select')}
+                              aria-label={isSelected ? t('calendar.tooltips.deselect') : t('calendar.tooltips.select')}
+                              aria-pressed={isSelected}
+                            >
+                              {isSelected ? <CheckSquare className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
+                            </button>
+
+                            {lessonName && (
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  beginRenameLesson(event, lessonName, renameSeed);
+                                }}
+                                className="h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] opacity-0 transition-opacity hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] group-hover:opacity-100 group-focus-within:opacity-100"
+                                title={t('sidebar.contextMenu.rename')}
+                                aria-label={t('sidebar.contextMenu.rename')}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+
+                            {lessonName && (
+                              <button
+                                type="button"
+                                onClick={async (event) => {
+                                  event.stopPropagation();
+                                  setIsDeletingLessons(true);
+                                  try {
+                                    await deleteLesson(lessonName);
+                                    setSelectedLessons((previous) => {
+                                      const next = new Set(previous);
+                                      next.delete(lessonName);
+                                      return next;
+                                    });
+                                  } catch (err) {
+                                    console.error("Failed to delete lesson:", err);
+                                    alertT("common.deleteError", { detail: String(err) });
+                                  } finally {
+                                    setIsDeletingLessons(false);
+                                  }
+                                }}
+                                disabled={isDeletingLessons}
+                                className="h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] opacity-0 transition-opacity hover:bg-red-400/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-30 group-hover:opacity-100 group-focus-within:opacity-100"
+                                title={t('calendar.tooltips.moveToTrash')}
+                                aria-label={t('calendar.tooltips.moveToTrash')}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
                         {renamingLesson === lessonName && (
-                          <div className="px-2 pb-1">
+                          <div className="px-2 pb-2">
                             <input
                               autoFocus
                               value={renameValue}
@@ -959,88 +1036,6 @@ export function CalendarView() {
                             />
                           </div>
                         )}
-
-                        {/* Action row - revealed on hover/focus */}
-                        <div
-                          className="flex items-center px-1.5 pb-1.5"
-                          style={{ borderTop: "1px solid var(--tp-b-1)" }}
-                        >
-                          {/* Drag grip � onMouseDown starts mouse-based drag (reliable in WKWebView) */}
-                          <div
-                            onMouseDown={(e) => startMouseDrag(e, lessonName, cardTitle)}
-                            className="tp-grab h-6 w-6 inline-flex items-center justify-center rounded select-none"
-                            style={{ color: "var(--tp-t-3)" }}
-                            title={t('calendar.tooltips.dragToReschedule')}
-                          >
-                            <GripVertical className="h-3.5 w-3.5" />
-                          </div>
-
-                          <div className="flex-1" />
-
-                          {/* Select */}
-                          <button
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              if (lessonName) toggleSelectedLesson(lessonName);
-                            }}
-                            className={`h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] transition-opacity hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] ${
-                              isSelected
-                                ? "opacity-100"
-                                : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-                            }`}
-                            style={isSelected ? { color: "var(--tp-accent)" } : undefined}
-                            title={isSelected ? t('calendar.tooltips.deselect') : t('calendar.tooltips.select')}
-                            aria-label={isSelected ? t('calendar.tooltips.deselect') : t('calendar.tooltips.select')}
-                            aria-pressed={isSelected}
-                          >
-                            {isSelected ? <CheckSquare className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
-                          </button>
-
-                          {/* Rename */}
-                          {lessonName && (
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                beginRenameLesson(event, lessonName, renameSeed);
-                              }}
-                              className="h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] opacity-0 transition-opacity hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)] group-hover:opacity-100 group-focus-within:opacity-100"
-                              title={t('sidebar.contextMenu.rename')}
-                              aria-label={t('sidebar.contextMenu.rename')}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-
-                          {/* Delete */}
-                          {lessonName && (
-                            <button
-                              onClick={async (event) => {
-                                event.stopPropagation();
-                                setIsDeletingLessons(true);
-                                try {
-                                  await deleteLesson(lessonName);
-                                  setSelectedLessons((previous) => {
-                                    const next = new Set(previous);
-                                    next.delete(lessonName);
-                                    return next;
-                                  });
-                                } catch (err) {
-                                  console.error("Failed to delete lesson:", err);
-                                  alert(t("common.deleteError", { detail: String(err) }));
-                                } finally {
-                                  setIsDeletingLessons(false);
-                                }
-                              }}
-                              disabled={isDeletingLessons}
-                              className="h-6 w-6 inline-flex items-center justify-center rounded text-[var(--tp-t-3)] opacity-0 transition-opacity hover:bg-red-400/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-30 group-hover:opacity-100 group-focus-within:opacity-100"
-                              title={t('calendar.tooltips.moveToTrash')}
-                              aria-label={t('calendar.tooltips.moveToTrash')}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
                         </div>
                         {lIdx === lessons.length - 1 &&
                           renderLessonDropLine(dayKey, lessons.length, "bottom")}
@@ -1064,9 +1059,10 @@ export function CalendarView() {
                 >
                   <Plus className="w-4 h-4" />
                 </button>
+                {lessons.length > 0 && (
                 <button
                   onClick={() => void handleDeleteAllForDate(day)}
-                  disabled={isDeletingLessons || lessons.length === 0}
+                  disabled={isDeletingLessons}
                   className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--tp-t-3)] hover:bg-[rgba(239,68,68,0.12)] hover:text-[#f87171] disabled:cursor-not-allowed disabled:opacity-30"
                   title={isDeletingLessons ? t('calendar.actions.deleting') : t('calendar.tooltips.moveAllForDate', { count: lessons.length })}
                   aria-label={isDeletingLessons ? t('calendar.actions.deleting') : t('calendar.tooltips.moveAllForDate', { count: lessons.length })}
@@ -1078,6 +1074,7 @@ export function CalendarView() {
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
+                )}
               </div>
             </div>
           );

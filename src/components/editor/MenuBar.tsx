@@ -153,10 +153,12 @@ export const MenuBar = ({
   useEffect(() => {
     if (!palette) return;
     const onDown = (e: MouseEvent) => {
+      const target = e.target as Element | null;
       const el = document.getElementById("tp-rail-color-palette");
-      if (el && !el.contains(e.target as Node)) {
-        setPalette(null);
-      }
+      if (el && el.contains(target as Node)) return;
+      // Let the split button's own click/contextmenu handler toggle closed instead of close-then-reopen.
+      if (target?.closest?.(`[data-color-split="${palette.kind}"]`)) return;
+      setPalette(null);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setPalette(null);
@@ -279,15 +281,13 @@ export const MenuBar = ({
             : currentTextColor,
       )
     : null;
-  // Each color tool shows its own active state: the feature is applied to the
-  // selection, or its palette is currently open.
-  const textColorToolActive =
-    palette?.kind === "text" || Boolean(editor.getAttributes("textStyle").color);
-  const underlineColorToolActive =
-    palette?.kind === "underline" ||
-    Boolean(editor.getAttributes("textStyle").underlineColor);
-  const highlightToolActive =
-    palette?.kind === "highlight" || editor.isActive("highlight");
+  // Each color tool shows active only when the attribute is actually applied to the selection;
+  // opening the chevron palette highlights only the chevron half, not the whole button.
+  const textColorToolActive = Boolean(editor.getAttributes("textStyle").color);
+  const underlineColorToolActive = Boolean(
+    editor.getAttributes("textStyle").underlineColor,
+  );
+  const highlightToolActive = editor.isActive("highlight");
 
   // Clicking a color button toggles that colour attribute on the selection;
   // right-click opens the picker. The chip fill keeps the last-used colour.
@@ -346,7 +346,14 @@ export const MenuBar = ({
     event: React.MouseEvent<HTMLButtonElement>,
   ) => {
     event.preventDefault();
-    const rect = event.currentTarget.getBoundingClientRect();
+    event.stopPropagation();
+    if (event.type === "click" && palette?.kind === kind) {
+      setPalette(null);
+      return;
+    }
+    // Anchor to the outer split-button container so the popover clears both halves of the chip.
+    const anchor = event.currentTarget.closest("[data-color-split]") ?? event.currentTarget;
+    const rect = anchor.getBoundingClientRect();
     setPalette({
       kind,
       top: Math.min(
@@ -581,77 +588,82 @@ export const MenuBar = ({
 
       {railLabel(t("editor.toolbar.groups.color"))}
 
-      {/* Colors A / U / H — uniform w-[60px] outlined chips */}
+      {/* Colors A / U / H — uniform w-[64px] true split buttons (left toggles, chevron opens palette) */}
       <div className="flex flex-col gap-1">
-        <div className="relative">
-          <button
-            type="button"
-            onClick={toggleTextColor}
-            onContextMenu={(event) => openPalette("text", event)}
-            aria-pressed={textColorToolActive}
-            className={`tp-rail-color-btn inline-flex h-[28px] w-[64px] items-center justify-center rounded-[var(--tp-radius-control)] border text-[13px] font-semibold ${
-              textColorToolActive
-                ? "border-[var(--tp-accent)] ring-1 ring-[var(--tp-accent)]"
-                : "border-[var(--tp-b-3)]"
-            }`}
-            title={t("editor.toolbar.textColorToggle")}
-            style={{
-              background: currentTextColor,
-              color: readableInk(currentTextColor),
-            }}
-          >
-            A
-          </button>
-          <ChevronDown className="pointer-events-none absolute bottom-1 right-1 h-2.5 w-2.5 opacity-80" />
-        </div>
-        <div className="relative">
-          <button
-            type="button"
-            onClick={toggleUnderlineColor}
-            onContextMenu={(event) => openPalette("underline", event)}
-            aria-pressed={underlineColorToolActive}
-            className={`tp-rail-color-btn inline-flex h-[28px] w-[64px] items-center justify-center rounded-[var(--tp-radius-control)] border text-[13px] font-semibold ${
-              underlineColorToolActive
-                ? "border-[var(--tp-accent)] ring-1 ring-[var(--tp-accent)]"
-                : "border-[var(--tp-b-3)]"
-            }`}
-            title={t("editor.toolbar.underlineColorToggle")}
-            style={{
-              background: currentUnderlineColor,
-              color: readableInk(currentUnderlineColor),
-            }}
-          >
-            U
-          </button>
-          <ChevronDown className="pointer-events-none absolute bottom-1 right-1 h-2.5 w-2.5 opacity-80" />
-        </div>
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              if (editor.isActive("highlight")) {
-                editor.chain().focus().unsetHighlight().run();
-              } else {
-                editor.chain().focus().setHighlight({ color: lastHighlightColor }).run();
-              }
-            }}
-            onContextMenu={(event) => openPalette("highlight", event)}
-            aria-pressed={highlightToolActive}
-            className={`tp-rail-color-btn inline-flex h-[28px] w-[64px] items-center justify-center rounded-[var(--tp-radius-control)] border text-[13px] font-semibold hover:brightness-125 ${
-              highlightToolActive
-                ? "border-[var(--tp-accent)] ring-1 ring-[var(--tp-accent)]"
-                : "border-[var(--tp-b-3)]"
-            }`}
-            title={t("editor.toolbar.highlightToggle")}
-            style={{
-              background: currentHighlightColor,
-              color: readableInk(currentHighlightColor),
-            }}
-          >
-            H
-          </button>
-          <ChevronDown className="pointer-events-none absolute bottom-1 right-1 h-2.5 w-2.5 opacity-80" />
-        </div>
+        {(
+          [
+            {
+              kind: "text" as const,
+              label: "A",
+              color: currentTextColor,
+              active: textColorToolActive,
+              title: t("editor.toolbar.textColorToggle"),
+              onToggle: toggleTextColor,
+            },
+            {
+              kind: "underline" as const,
+              label: "U",
+              color: currentUnderlineColor,
+              active: underlineColorToolActive,
+              title: t("editor.toolbar.underlineColorToggle"),
+              onToggle: toggleUnderlineColor,
+            },
+            {
+              kind: "highlight" as const,
+              label: "H",
+              color: currentHighlightColor,
+              active: highlightToolActive,
+              title: t("editor.toolbar.highlightToggle"),
+              onToggle: () => {
+                if (editor.isActive("highlight")) {
+                  editor.chain().focus().unsetHighlight().run();
+                } else {
+                  editor.chain().focus().setHighlight({ color: lastHighlightColor }).run();
+                }
+              },
+            },
+          ] as const
+        ).map((chip) => {
+          const ink = readableInk(chip.color);
+          const isPaletteOpen = palette?.kind === chip.kind;
+          return (
+            <div
+              key={chip.kind}
+              data-color-split={chip.kind}
+              className={`tp-rail-color-split inline-flex h-[28px] w-[64px] overflow-hidden rounded-[var(--tp-radius-control)] border ${
+                chip.active
+                  ? "border-[var(--tp-accent)] ring-1 ring-[var(--tp-accent)]"
+                  : "border-[var(--tp-b-3)]"
+              }`}
+              style={{ background: chip.color, color: ink }}
+            >
+              <button
+                type="button"
+                onClick={chip.onToggle}
+                onContextMenu={(event) => openPalette(chip.kind, event)}
+                aria-pressed={chip.active}
+                title={chip.title}
+                className="inline-flex flex-1 items-center justify-center text-[13px] font-semibold hover:brightness-110"
+                style={{ color: ink }}
+              >
+                {chip.label}
+              </button>
+              <button
+                type="button"
+                onClick={(event) => openPalette(chip.kind, event)}
+                aria-expanded={isPaletteOpen}
+                aria-label={`${chip.title} — ${t("editor.toolbar.pickColor")}`}
+                title={t("editor.toolbar.pickColor")}
+                className={`inline-flex w-[18px] shrink-0 items-center justify-center border-l border-black/25 ${
+                  isPaletteOpen ? "bg-black/35" : "bg-black/15 hover:bg-black/25"
+                }`}
+                style={{ color: ink }}
+              >
+                <ChevronDown className="h-2.5 w-2.5 opacity-90" />
+              </button>
+            </div>
+          );
+        })}
       </div>
 
       {palette && (

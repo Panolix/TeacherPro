@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { useEffect, useRef, useState } from "react";
-import { FolderOpen, Loader2, Minus, Plus, Sparkles } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { FolderOpen, Loader2, Minus, Plus, Sparkles, X } from "lucide-react";
 import { useAppStore } from "../store";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
@@ -25,6 +26,9 @@ export function StatusBar() {
     documentSaveState,
     aiStatusMessage,
     setAiStatusMessage,
+    activeSelectionAiRequestId,
+    aiSelectionStartedAt,
+    setActiveSelectionAiRequest,
   } = useAppStore(
     useShallow((s) => ({
       vaultPath: s.vaultPath,
@@ -39,16 +43,41 @@ export function StatusBar() {
       documentSaveState: s.documentSaveState,
       aiStatusMessage: s.aiStatusMessage,
       setAiStatusMessage: s.setAiStatusMessage,
+      activeSelectionAiRequestId: s.activeSelectionAiRequestId,
+      aiSelectionStartedAt: s.aiSelectionStartedAt,
+      setActiveSelectionAiRequest: s.setActiveSelectionAiRequest,
     })),
   );
 
   const { t } = useTranslation();
+  const [aiElapsedSec, setAiElapsedSec] = useState(0);
 
   useEffect(() => {
-    if (!aiStatusMessage) return;
+    if (!activeSelectionAiRequestId || !aiSelectionStartedAt) {
+      setAiElapsedSec(0);
+      return;
+    }
+    const tick = () => setAiElapsedSec(Math.max(0, Math.floor((Date.now() - aiSelectionStartedAt) / 1000)));
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeSelectionAiRequestId, aiSelectionStartedAt]);
+
+  useEffect(() => {
+    if (!aiStatusMessage || activeSelectionAiRequestId) return;
     const timer = window.setTimeout(() => setAiStatusMessage(null), 6000);
     return () => window.clearTimeout(timer);
-  }, [aiStatusMessage, setAiStatusMessage]);
+  }, [aiStatusMessage, activeSelectionAiRequestId, setAiStatusMessage]);
+
+  const handleCancelInlineAi = () => {
+    if (!activeSelectionAiRequestId) return;
+    const requestId = activeSelectionAiRequestId;
+    setActiveSelectionAiRequest(null);
+    setAiStatusMessage(null);
+    void invoke("ai_chat_cancel", { requestId }).catch((err) => {
+      console.error("Inline AI cancel failed:", err);
+    });
+  };
 
   const zoomControlsVisible = currentView === "editor" && !!activeFilePath;
 
@@ -128,6 +157,7 @@ export function StatusBar() {
           {t("statusBar.saveFailed")}
         </span>
       ) : documentSaveState !== "dirty" ? (
+        currentView !== "calendar" &&
         lastSavedAt && (
           <span
             title={t("statusBar.saved", {
@@ -141,20 +171,44 @@ export function StatusBar() {
         )
       ) : null}
 
-      {aiStatusMessage && (
+      {(aiStatusMessage || activeSelectionAiRequestId) && (
         <span
           role="status"
           aria-live="polite"
-          className="inline-flex items-center gap-1.5 rounded px-2 py-0.5"
+          className="inline-flex h-[22px] items-center gap-1.5 rounded-[var(--tp-radius-control)] px-2"
           style={{
             background: "var(--tp-bg-3)",
-            border: "1px solid var(--tp-b-2)",
+            border: activeSelectionAiRequestId
+              ? "1px solid color-mix(in srgb, var(--tp-accent) 42%, transparent)"
+              : "1px solid var(--tp-b-2)",
             color: "var(--tp-accent)",
           }}
-          title={aiStatusMessage}
+          title={aiStatusMessage ?? undefined}
         >
-          <Sparkles className="w-3 h-3 shrink-0" />
-          <span className="truncate max-w-[420px]">{aiStatusMessage}</span>
+          {activeSelectionAiRequestId ? (
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+          ) : (
+            <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+          )}
+          <span className="max-w-[340px] truncate">{aiStatusMessage}</span>
+          {activeSelectionAiRequestId && (
+            <>
+              <span className="tabular-nums opacity-75">({aiElapsedSec}s)</span>
+              <button
+                type="button"
+                onClick={handleCancelInlineAi}
+                className="ml-0.5 inline-flex h-[18px] items-center gap-1 rounded-[4px] border px-1.5 text-[12px] font-medium leading-none hover:bg-[var(--tp-bg-4)]"
+                style={{
+                  background: "var(--tp-bg-2)",
+                  borderColor: "var(--tp-b-3)",
+                  color: "var(--tp-t-1)",
+                }}
+              >
+                <X className="h-2.5 w-2.5" aria-hidden="true" />
+                {t("common.cancel")}
+              </button>
+            </>
+          )}
         </span>
       )}
 

@@ -117,7 +117,7 @@ body {
   /* App layout dimensions */
   --tp-topbar-h:    3rem;    /* 48px */
   --tp-statusbar-h: 1.75rem; /* 28px */
-  --tp-rail-w:      4.75rem; /* 76px — 6px margin around 64px boxes (28x28 icons unchanged) */
+  --tp-rail-w:      5rem;    /* 80px — comfortable margin for German section labels like EINFÜGEN */
 
   /* ========== Unified 2-Size UI Scale (14px Main / 13px Inside) ========== */
   --tp-font-main:    14px;
@@ -283,19 +283,6 @@ body::-webkit-scrollbar-thumb,
   border-radius: 9999px;
   border: 1px solid transparent;
   background-clip: content-box;
-}
-
-html[data-tp-theme="light"] {
-  color-scheme: light;
-  --tp-app-bg: #eef2f7;
-  --tp-panel-bg: #f8fafd;
-  --tp-panel-elevated: #ffffff;
-  --tp-panel-muted: #edf2f8;
-  --tp-border-strong: #d3dde9;
-  --tp-border-soft: #d9e3ee;
-  --tp-text-primary: #172033;
-  --tp-text-muted: #4d5d73;
-  --tp-text-soft: #6d7d93;
 }
 
 @layer base {

@@ -309,10 +309,14 @@ export function useEditorMethodAndDrop({
         return false;
       }
 
-      const rowTargetPos = resolveCurrentRowColumnInsertPos(
-        editor.state,
-        () => TARGET_COLUMN_BY_METHOD_TYPE[payload.type],
-      );
+      const hasPointerCoords =
+        typeof clientX === "number" && typeof clientY === "number";
+      const rowTargetPos = hasPointerCoords
+        ? null
+        : resolveCurrentRowColumnInsertPos(
+            editor.state,
+            () => TARGET_COLUMN_BY_METHOD_TYPE[payload.type],
+          );
       const { targetPos, isInsideTableCell } = resolveEditorDropTarget(
         editor,
         rowTargetPos,
@@ -404,10 +408,14 @@ export function useEditorMethodAndDrop({
       }
 
       const fileName = payload.relativePath.split("/").pop() || payload.relativePath;
-      const materialRowTargetPos = resolveCurrentRowColumnInsertPos(
-        editor.state,
-        (cellCount) => cellCount - 1,
-      );
+      const hasPointerCoords =
+        typeof clientX === "number" && typeof clientY === "number";
+      const materialRowTargetPos = hasPointerCoords
+        ? null
+        : resolveCurrentRowColumnInsertPos(
+            editor.state,
+            (cellCount) => cellCount - 1,
+          );
       const { targetPos, isInsideTableCell } = resolveEditorDropTarget(
         editor,
         materialRowTargetPos,

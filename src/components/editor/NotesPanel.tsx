@@ -186,8 +186,8 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
       aria-hidden={!open}
       role="dialog"
       aria-label={t("editor.panels.notes")}
-      className={`fixed left-0 top-0 bottom-0 z-[var(--tp-z-drawer)] w-[336px] max-w-[336px] print:hidden flex flex-col transition-transform duration-300 ease-in-out ${
-        open ? "translate-x-0" : "-translate-x-full"
+      className={`fixed top-0 bottom-0 z-[var(--tp-z-drawer)] w-[336px] max-w-[336px] print:hidden flex flex-col transition-[left,opacity] duration-200 ease-out ${
+        open ? "left-0 opacity-100" : "-left-[340px] opacity-0 pointer-events-none"
       }`}
     >
       <div className="flex flex-col h-full border-r border-[var(--tp-b-1)] bg-[var(--tp-bg-1)] shadow-2xl">

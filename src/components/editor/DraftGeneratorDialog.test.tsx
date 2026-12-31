@@ -77,7 +77,7 @@ function renderDialog() {
 }
 
 async function clickGenerate() {
-  const button = Array.from(container.querySelectorAll("button")).find((item) =>
+  const button = Array.from(document.body.querySelectorAll("button")).find((item) =>
     item.textContent?.includes("Generate draft"),
   );
   if (!button) throw new Error("Generate button not found");
@@ -160,7 +160,7 @@ describe("DraftGeneratorDialog knowledge retrieval failures", () => {
     expect(structuredArgs.messages[1]?.content).toContain(
       "Retrieved passage about Rome",
     );
-    expect(container.textContent).toContain("Draft title");
+    expect(document.body.textContent).toContain("Draft title");
   });
 
   it("continues without knowledge sources when the user declines retry", async () => {
@@ -184,6 +184,6 @@ describe("DraftGeneratorDialog knowledge retrieval failures", () => {
     expect(structuredArgs.messages[1]?.content).not.toContain(
       "Knowledge-base material from the teacher's database",
     );
-    expect(container.textContent).toContain("Draft title");
+    expect(document.body.textContent).toContain("Draft title");
   });
 });

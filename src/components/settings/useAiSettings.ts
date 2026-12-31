@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
+import { alertT } from "../../store/helpers";
 import { AI_CONTEXT_SIZES } from "../../store";
 import { useTranslation } from "../../i18n/useTranslation";
 import {
@@ -79,14 +80,25 @@ export function useAiSettings({
     };
   }, [active]);
 
+  const hasActiveWorkRef = useRef(false);
+  hasActiveWorkRef.current =
+    Boolean(activeDownloadKey) ||
+    packDownloadActive ||
+    isActiveDownloadState(rerankerStatus?.state) ||
+    embedderStatuses.some((item) => isActiveDownloadState(item.state)) ||
+    engineStatus?.state === "starting" ||
+    engineStatus?.state === "stopping";
+
   useEffect(() => {
     if (!active) return;
     let alive = true;
     let timeout: number | null = null;
     const tick = async () => {
+      let activeNow = hasActiveWorkRef.current;
       try {
         const s = await invoke<EngineStatusDto>("ai_engine_status");
         if (alive) setEngineStatus(s);
+        if (s?.state === "starting" || s?.state === "stopping") activeNow = true;
       } catch {
         /* backend not running the v3 engine commands */
       }
@@ -100,27 +112,33 @@ export function useAiSettings({
         try {
           const p = await invoke<DownloadProgressDto>("ai_engine_pack_status");
           if (alive) setPackProgress(p);
+          if (isActiveDownloadState(p?.state)) activeNow = true;
         } catch {
           /* pack commands unavailable */
         }
+      } else {
+        activeNow = true;
       }
       try {
         const r = await invoke<RerankerStatusDto>("ai_reranker_status");
         if (alive) setRerankerStatus(r);
+        if (isActiveDownloadState(r?.state)) activeNow = true;
       } catch {
         /* reranker commands unavailable */
       }
       try {
         const models = await invoke<EmbedderModelStatusDto[]>("ai_embedder_models_status");
         if (alive) setEmbedderStatuses(models);
+        if (models.some((item) => isActiveDownloadState(item.state))) activeNow = true;
       } catch {
         /* embedder model commands unavailable */
       }
-      if (alive) {
+      // Idle tabs do zero polling (eliminating 5 sync FS walks/sec); only reschedule while work is active.
+      if (alive && activeNow) {
         timeout = window.setTimeout(() => {
           timeout = null;
           void tick();
-        }, 1000);
+        }, 1250);
       }
     };
     void tick();
@@ -131,7 +149,7 @@ export function useAiSettings({
         timeout = null;
       }
     };
-  }, [active]);
+  }, [active, activeDownloadKey, packDownloadActive, rerankerStatus?.state]);
 
   const startDownload = async (modelId: string) => {
     try {
@@ -151,6 +169,7 @@ export function useAiSettings({
       setV3Downloads((prev) => ({ ...prev, [modelId]: d }));
     } catch (e) {
       console.error("cancel failed:", e);
+      alertT("alerts.aiActionFailed", { error: String(e) });
     }
   };
 
@@ -175,6 +194,7 @@ export function useAiSettings({
       setCatalog(await invoke<CatalogInfoDto>("ai_catalog_info"));
     } catch (e) {
       console.error("delete model failed:", e);
+      alertT("alerts.aiActionFailed", { error: String(e) });
     } finally {
       setDeletingModelId(null);
     }
@@ -211,6 +231,7 @@ export function useAiSettings({
       setCatalog(await invoke<CatalogInfoDto>("ai_catalog_info"));
     } catch (e) {
       console.error("remove legacy model files failed:", e);
+      alertT("alerts.aiActionFailed", { error: String(e) });
     }
   };
 
@@ -221,6 +242,7 @@ export function useAiSettings({
       setAiV3RewriteModelId(modelId);
     } catch (e) {
       console.error("select model failed:", e);
+      alertT("alerts.aiActionFailed", { error: String(e) });
     }
   };
 
@@ -255,6 +277,7 @@ export function useAiSettings({
       setPackProgress(p);
     } catch (e) {
       console.error("cancel pack install failed:", e);
+      alertT("alerts.aiActionFailed", { error: String(e) });
     }
   };
 
@@ -270,6 +293,7 @@ export function useAiSettings({
       await refreshAfterPackChange();
     } catch (e) {
       console.error("remove pack failed:", e);
+      alertT("alerts.aiActionFailed", { error: String(e) });
     }
   };
 
@@ -375,6 +399,7 @@ export function useAiSettings({
       setRerankerStatus(await invoke<RerankerStatusDto>("ai_reranker_status"));
     } catch (e) {
       console.error("cancel reranker download failed:", e);
+      alertT("alerts.aiActionFailed", { error: String(e) });
     }
   };
 
@@ -384,6 +409,7 @@ export function useAiSettings({
       setRerankerStatus(await invoke<RerankerStatusDto>("ai_reranker_status"));
     } catch (e) {
       console.error("remove reranker failed:", e);
+      alertT("alerts.aiActionFailed", { error: String(e) });
     }
   };
 

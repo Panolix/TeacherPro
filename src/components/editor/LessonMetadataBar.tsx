@@ -1,4 +1,10 @@
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import {
+  useEffect,
+  useRef,
+  type Dispatch,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type SetStateAction,
+} from "react";
 import {
   addMonths,
   eachDayOfInterval,
@@ -18,6 +24,29 @@ import type { SubjectConfig } from "../../store";
 import { useTranslation } from "../../i18n/useTranslation";
 import { normalizeColorForPicker } from "../../utils/colors";
 import { parseEuropeanDateToDate } from "../../utils/dates";
+
+function handleOptionListKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  const options = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+  );
+  if (options.length === 0) return;
+  event.preventDefault();
+  const currentIndex = options.findIndex((option) => option === document.activeElement);
+  let nextIndex: number;
+  if (event.key === "Home") {
+    nextIndex = 0;
+  } else if (event.key === "End") {
+    nextIndex = options.length - 1;
+  } else if (currentIndex === -1) {
+    nextIndex = event.key === "ArrowDown" ? 0 : options.length - 1;
+  } else if (event.key === "ArrowDown") {
+    nextIndex = (currentIndex + 1) % options.length;
+  } else {
+    nextIndex = (currentIndex - 1 + options.length) % options.length;
+  }
+  options[nextIndex]?.focus();
+}
 
 interface LessonMetadataBarProps {
   language: "en" | "de";
@@ -105,6 +134,7 @@ export function LessonMetadataBar({
   }, [plannedCalendarOpen, subjectDropdownOpen, setPlannedCalendarOpen, setSubjectDropdownOpen]);
 
   const selectedPlannedDate = parseEuropeanDateToDate(plannedForInput);
+  const plannedDateInvalid = Boolean(plannedForInput.trim()) && !selectedPlannedDate;
   const monthStart = startOfMonth(plannedCalendarMonth);
   const monthEnd = endOfMonth(monthStart);
   const calendarStart = startOfWeek(monthStart, { weekStartsOn: 1 });
@@ -191,18 +221,23 @@ export function LessonMetadataBar({
             >
               {t("editor.meta.plannedFor")}
             </span>
-            <div className="flex items-center justify-center gap-1.5 w-full">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={plannedForInput}
-                onChange={(event) => setPlannedForInput(event.target.value)}
-                placeholder={t("editor.meta.dateFormat")}
-                aria-label={t("editor.meta.plannedFor")}
-                autoComplete="off"
-                className="tp-meta-input lesson-export-input lesson-export-planned-input flex-1 min-w-0 text-center"
-              />
-              <div className="relative lesson-export-calendar-trigger print:hidden" ref={plannedCalendarRef}>
+            <div className="flex flex-col items-center gap-0.5 w-full">
+              <div className="flex items-center justify-center gap-1.5 w-full">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={plannedForInput}
+                  onChange={(event) => setPlannedForInput(event.target.value)}
+                  placeholder={t("editor.meta.dateFormat")}
+                  aria-label={t("editor.meta.plannedFor")}
+                  aria-invalid={plannedDateInvalid || undefined}
+                  title={plannedDateInvalid ? t("editor.meta.invalidDate", { format: t("editor.meta.dateFormat") }) : undefined}
+                  autoComplete="off"
+                  className={`tp-meta-input lesson-export-input lesson-export-planned-input flex-1 min-w-0 text-center ${
+                    plannedDateInvalid ? "is-invalid" : ""
+                  }`}
+                />
+                <div className="relative lesson-export-calendar-trigger print:hidden" ref={plannedCalendarRef}>
                 <button
                   type="button"
                   onClick={() => {
@@ -234,6 +269,8 @@ export function LessonMetadataBar({
                         <button
                           type="button"
                           onClick={() => setPlannedCalendarMonth((prev) => subMonths(prev, 1))}
+                          aria-label={t("calendar.navigation.previousMonth")}
+                          title={t("calendar.navigation.previousMonth")}
                           className="tp-mini-cal-nav h-7 w-7 inline-flex items-center justify-center rounded"
                         >
                           <ChevronLeft className="h-4 w-4" />
@@ -241,6 +278,8 @@ export function LessonMetadataBar({
                         <button
                           type="button"
                           onClick={() => setPlannedCalendarMonth((prev) => addMonths(prev, 1))}
+                          aria-label={t("calendar.navigation.nextMonth")}
+                          title={t("calendar.navigation.nextMonth")}
                           className="tp-mini-cal-nav h-7 w-7 inline-flex items-center justify-center rounded"
                         >
                           <ChevronRight className="h-4 w-4" />
@@ -304,6 +343,15 @@ export function LessonMetadataBar({
               <span className="hidden lesson-export-value lesson-export-planned-text">
                 {plannedForInput.trim() || t("editor.meta.notSet")}
               </span>
+              </div>
+              {plannedDateInvalid && (
+                <span
+                  role="alert"
+                  className="text-[11px] font-medium leading-tight text-[#dc2626] print:hidden"
+                >
+                  {t("editor.meta.invalidDate", { format: t("editor.meta.dateFormat") })}
+                </span>
+              )}
             </div>
           </div>
 
@@ -331,6 +379,7 @@ export function LessonMetadataBar({
                   className={`tp-meta-input lesson-export-input flex items-center justify-center gap-1.5 w-full min-w-0 cursor-pointer ${
                     subjectDropdownOpen ? "!border-b-[var(--tp-accent)]" : ""
                   }`}
+                  style={!subject.trim() ? { color: "var(--tp-paper-ink-3)" } : undefined}
                 >
                   <span className="inline-flex items-center justify-center gap-1.5 min-w-0">
                     {selectedSubjectColor && (
@@ -356,6 +405,7 @@ export function LessonMetadataBar({
                   <div
                     role="listbox"
                     aria-label={t("editor.meta.subject")}
+                    onKeyDown={handleOptionListKeyDown}
                     className="tp-menu-surface absolute top-full mt-2 left-1/2 -translate-x-1/2 z-[var(--tp-z-popover)] min-w-[180px] max-w-[240px] max-h-[240px] overflow-y-auto rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-1 shadow-2xl print:hidden text-left text-[var(--tp-t-1)]"
                   >
                     <button

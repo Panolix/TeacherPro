@@ -194,6 +194,10 @@ export function resolveCurrentRowColumnInsertPos(
 
   const tableNode = $from.node(tableDepth);
   const rowIndex = $from.index(tableDepth);
+  // Row 0 is the header row (<th>); only body rows are valid drop targets.
+  if (rowIndex === 0) {
+    return null;
+  }
   const rowNode = tableNode.child(rowIndex);
   if (!rowNode || rowNode.childCount === 0) {
     return null;

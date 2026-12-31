@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { exists, readFile, readTextFile } from "@tauri-apps/plugin-fs";
+import { exists } from "@tauri-apps/plugin-fs";
 import { useTranslation } from "../../i18n/useTranslation";
-import { createImageBlobUrl } from "../../utils/filePreview";
+import { classifyPreviewKind, loadVaultFilePreview } from "../../utils/filePreview";
+import { alertT } from "../../store/helpers";
 import { resolveVaultMaterialPath } from "../../utils/vaultMaterialPath";
 import type { MaterialPreviewState } from "./mindmapUtils";
 
@@ -57,13 +58,13 @@ export function useMindmapMaterialPreview(vaultPath: string | null) {
 
       const isPresent = await exists(absolutePath);
       if (!isPresent) {
-        alert(t("mindmap.alerts.materialPathNotFound", { path: relativePath }));
+        alertT("mindmap.alerts.materialPathNotFound", { path: relativePath });
         return;
       }
 
       await invoke("open_file_in_default_app", { path: absolutePath });
     },
-    [resolveMaterialAbsolutePath, t],
+    [resolveMaterialAbsolutePath],
   );
 
   const revealMaterialItem = useCallback(
@@ -75,13 +76,13 @@ export function useMindmapMaterialPreview(vaultPath: string | null) {
 
       const isPresent = await exists(absolutePath);
       if (!isPresent) {
-        alert(t("mindmap.alerts.materialPathNotFound", { path: relativePath }));
+        alertT("mindmap.alerts.materialPathNotFound", { path: relativePath });
         return;
       }
 
       await invoke("reveal_item_in_file_manager", { path: absolutePath });
     },
-    [resolveMaterialAbsolutePath, t],
+    [resolveMaterialAbsolutePath],
   );
 
   const previewMaterialItem = useCallback(
@@ -98,7 +99,7 @@ export function useMindmapMaterialPreview(vaultPath: string | null) {
 
       const requestId = ++previewRequestRef.current;
       const isStale = () => requestId !== previewRequestRef.current || !mountedRef.current;
-      const extension = (fileName.split(".").pop() || "").toLowerCase();
+      const kind = classifyPreviewKind(fileName, itemType);
       try {
         const absolutePath = await resolveMaterialAbsolutePath(relativePath);
         if (isStale()) return;
@@ -113,9 +114,14 @@ export function useMindmapMaterialPreview(vaultPath: string | null) {
           return;
         }
 
-        const isPresent = await exists(absolutePath);
-        if (isStale()) return;
-        if (!isPresent) {
+        const result = await loadVaultFilePreview(absolutePath, kind);
+        if (isStale()) {
+          if (result.status === "ok" && "blobUrl" in result) {
+            URL.revokeObjectURL(result.blobUrl);
+          }
+          return;
+        }
+        if (result.status === "missing") {
           setMaterialPreviewState({
             title: fileName,
             kind: "error",
@@ -123,58 +129,27 @@ export function useMindmapMaterialPreview(vaultPath: string | null) {
           });
           return;
         }
-
-        if (extension === "pdf") {
-          const bytes = await readFile(absolutePath);
-          if (isStale()) return;
-          const blobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-          if (isStale()) {
-            URL.revokeObjectURL(blobUrl);
-            return;
-          }
+        if (result.status === "unsupported") {
           setMaterialPreviewState({
             title: fileName,
-            kind: "pdf",
-            src: blobUrl,
-            blobUrl,
+            kind: "error",
+            message: t("mindmap.alerts.previewNotAvailable"),
           });
           return;
         }
-
-        if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(extension)) {
-          const blobUrl = await createImageBlobUrl(absolutePath);
-          if (isStale()) {
-            URL.revokeObjectURL(blobUrl);
-            return;
-          }
-          setMaterialPreviewState({
-            title: fileName,
-            kind: "image",
-            src: blobUrl,
-            blobUrl,
-          });
-          return;
-        }
-
-        if (
-          ["txt", "md", "json", "csv", "log", "js", "jsx", "ts", "tsx", "html", "css"].includes(
-            extension,
-          )
-        ) {
-          const text = await readTextFile(absolutePath);
-          if (isStale()) return;
+        if (result.kind === "text") {
           setMaterialPreviewState({
             title: fileName,
             kind: "text",
-            text,
+            text: result.text,
           });
           return;
         }
-
         setMaterialPreviewState({
           title: fileName,
-          kind: "error",
-          message: t("mindmap.alerts.previewNotAvailable"),
+          kind: result.kind,
+          src: result.src,
+          blobUrl: result.blobUrl,
         });
       } catch (error) {
         if (isStale()) return;

@@ -13,6 +13,7 @@ import {
   savePdfToVault,
 } from "../../utils/pdfExport";
 import { sanitizeLessonFileStem } from "../../utils/lessonFileName";
+import { alertT } from "../../store/helpers";
 
 interface UseLessonPdfOptions {
   vaultPath: string | null;
@@ -171,7 +172,7 @@ export function useLessonPdf({
 
   const handleExportPDF = async () => {
     if (!vaultPath) {
-      alert(t("editor.pdf.pleaseOpenVault"));
+      alertT("editor.pdf.pleaseOpenVault");
       return;
     }
 
@@ -188,11 +189,11 @@ export function useLessonPdf({
       });
 
       if (savedPath) {
-        alert(t("editor.pdf.exportedSuccessfully"));
+        alertT("editor.pdf.exportedSuccessfully", undefined, "info");
       }
     } catch (error) {
       console.error("Lesson PDF export failed:", error);
-      alert(t("editor.pdf.exportFailed", { error: error instanceof PdfExportError ? t(error.messageKey) : describePdfRenderError(error) }));
+      alertT("editor.pdf.exportFailed", { error: error instanceof PdfExportError ? t(error.messageKey) : describePdfRenderError(error) });
     } finally {
       setIsPdfBusy(false);
     }
@@ -210,7 +211,7 @@ export function useLessonPdf({
       });
     } catch (error) {
       console.error("Lesson PDF preview failed:", error);
-      alert(t("editor.pdf.previewFailed", { error: describePdfRenderError(error) }));
+      alertT("editor.pdf.previewFailed", { error: describePdfRenderError(error) });
     } finally {
       setIsPdfBusy(false);
     }
@@ -218,7 +219,7 @@ export function useLessonPdf({
 
   const handlePrintPDF = async () => {
     if (!vaultPath) {
-      alert(t("editor.pdf.pleaseOpenVault"));
+      alertT("editor.pdf.pleaseOpenVault");
       return;
     }
 
@@ -262,7 +263,7 @@ export function useLessonPdf({
       }
     } catch (error) {
       console.error("Lesson PDF print failed:", error);
-      alert(t("editor.pdf.printFailed", { error: error instanceof PdfExportError ? t(error.messageKey) : describePdfRenderError(error) }));
+      alertT("editor.pdf.printFailed", { error: error instanceof PdfExportError ? t(error.messageKey) : describePdfRenderError(error) });
     } finally {
       setIsPdfBusy(false);
     }

@@ -24,31 +24,30 @@ button, a, input, select, textarea {
   transition-timing-function: var(--tp-ease);
 }
 
-/* GPU-locked Silk Press: uniform scale(0.98), 100ms color / 90ms ease-out transform across all apps */
+/* Silk Press: uniform scale(0.98) on press without permanently promoting every resting button
+   onto a blurry non-ClearType compositor layer (avoid global will-change: transform). */
 button:not(:disabled) {
-  will-change: transform;
   transition:
-    background-color 100ms ease-out,
-    color 100ms ease-out,
-    border-color 100ms ease-out,
-    box-shadow 100ms ease-out,
-    transform 90ms ease-out;
+    background-color 80ms ease-out,
+    color 80ms ease-out,
+    border-color 80ms ease-out,
+    box-shadow 80ms ease-out,
+    transform 80ms ease-out;
 }
 
 button:where(:active):not(:disabled) {
-  transform: scale(0.98) translateZ(0);
-  transition-duration: 90ms;
+  transform: scale(0.98);
+  transition-duration: 75ms;
 }
 
 .tp-rail-btn,
 .tp-chrome-btn,
 .tp-rail-btn-active {
-  will-change: transform;
   transition:
-    background-color 100ms ease-out,
-    color 100ms ease-out,
-    border-color 100ms ease-out,
-    transform 90ms ease-out;
+    background-color 80ms ease-out,
+    color 80ms ease-out,
+    border-color 80ms ease-out,
+    transform 80ms ease-out;
 }
 
 [role="tablist"] button {
@@ -95,13 +94,12 @@ button:where(:active):not(:disabled) {
 }
 
 .tp-accent-btn {
-  will-change: transform;
   transition:
-    background-color 100ms ease-out,
-    color 100ms ease-out,
-    border-color 100ms ease-out,
-    box-shadow 100ms ease-out,
-    transform 90ms ease-out;
+    background-color 80ms ease-out,
+    color 80ms ease-out,
+    border-color 80ms ease-out,
+    box-shadow 80ms ease-out,
+    transform 80ms ease-out;
 }
 
 .tp-action-btn {
@@ -121,12 +119,11 @@ button:where(:active):not(:disabled) {
   border: 1px solid var(--tp-b-2);
   color: var(--tp-t-1);
   cursor: pointer;
-  will-change: transform;
   transition:
-    background-color 100ms ease-out,
-    color 100ms ease-out,
-    border-color 100ms ease-out,
-    transform 90ms ease-out;
+    background-color 80ms ease-out,
+    color 80ms ease-out,
+    border-color 80ms ease-out,
+    transform 80ms ease-out;
 }
 .tp-mini-cal-create:hover {
   background: var(--tp-bg-4);
@@ -138,11 +135,10 @@ button:where(:active):not(:disabled) {
   background: transparent;
   border: none;
   cursor: pointer;
-  will-change: transform;
   transition:
-    background-color 100ms ease-out,
-    color 100ms ease-out,
-    transform 90ms ease-out;
+    background-color 80ms ease-out,
+    color 80ms ease-out,
+    transform 80ms ease-out;
 }
 .tp-mini-cal-nav:hover {
   background: var(--tp-bg-4);
@@ -152,12 +148,11 @@ button:where(:active):not(:disabled) {
 .tp-chrome-btn,
 .tp-topact {
   cursor: pointer;
-  will-change: transform;
   transition:
-    background-color 100ms ease-out,
-    color 100ms ease-out,
-    border-color 100ms ease-out,
-    transform 90ms ease-out;
+    background-color 80ms ease-out,
+    color 80ms ease-out,
+    border-color 80ms ease-out,
+    transform 80ms ease-out;
 }
 
 .tp-topbar-tab {

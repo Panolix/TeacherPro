@@ -15,9 +15,11 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useAppStore } from "../store";
+import { alertT } from "../store/helpers";
 import { useShallow } from "zustand/react/shallow";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "./ui/Button";
+import { Dialog } from "./ui/Dialog";
 import { FilePreviewBody, PreviewDialog } from "./ui/PreviewDialog";
 import { useTranslation } from "../i18n/useTranslation";
 import { clampContextMenuPosition } from "../utils/contextMenu";
@@ -1209,7 +1211,7 @@ export function MindmapView() {
       await openMaterialItem(contextMaterialMeta.relativePath);
     } catch (error) {
       console.error("Failed to open mindmap material", error);
-      alert(t("mindmap.alerts.couldNotOpen"));
+      alertT("mindmap.alerts.couldNotOpen");
     }
   };
 
@@ -1223,7 +1225,7 @@ export function MindmapView() {
       await revealMaterialItem(contextMaterialMeta.relativePath);
     } catch (error) {
       console.error("Failed to reveal mindmap material", error);
-      alert(t("mindmap.alerts.couldNotReveal"));
+      alertT("mindmap.alerts.couldNotReveal");
     }
   };
 
@@ -1342,41 +1344,38 @@ export function MindmapView() {
         </div>
       )}
 
-      {/* Custom Node Edit Modal */}
-      {editingNodeId && (
-        <div className="absolute inset-0 z-50 bg-black/50 flex items-center justify-center">
-          <div className="bg-[var(--tp-bg-2)] border border-[var(--tp-b-2)] p-6 rounded-[var(--tp-radius-modal)] shadow-xl min-w-[300px]">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-white font-semibold">{t("mindmap.editNode")}</h3>
-              <button
-                type="button"
-                onClick={() => setEditingNodeId(null)}
-                aria-label={t("mindmap.cancel")}
-                title={t("mindmap.cancel")}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
-              >
-                <X className="h-[18px] w-[18px]" strokeWidth={2.15} />
-              </button>
-            </div>
-            <input
-              type="text"
-              value={editValue}
-              onChange={(e) => setEditValue(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && saveEdit()}
-              className="w-full bg-[var(--tp-bg-app)] border border-[var(--tp-b-2)] rounded-md px-3 py-2 text-[var(--tp-t-1)] focus:outline-none focus:border-[var(--tp-accent)] mb-4"
-              autoFocus
-            />
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setEditingNodeId(null)} className="px-4 py-2 text-[13px] font-medium whitespace-nowrap text-gray-400 hover:text-white">
-                {t("mindmap.cancel")}
-              </button>
-              <button onClick={saveEdit} className="tp-accent-btn px-4 py-2 text-[13px] font-semibold whitespace-nowrap rounded-md">
-                {t("mindmap.save")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Custom Node Edit Modal (re-hosted on shared Dialog primitive) */}
+      <Dialog
+        open={Boolean(editingNodeId)}
+        onClose={() => setEditingNodeId(null)}
+        title={t("mindmap.editNode")}
+        closeLabel={t("mindmap.cancel")}
+        width={380}
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setEditingNodeId(null)}>
+              {t("mindmap.cancel")}
+            </Button>
+            <Button variant="primary" size="sm" onClick={saveEdit}>
+              {t("mindmap.save")}
+            </Button>
+          </>
+        }
+      >
+        <input
+          type="text"
+          data-autofocus
+          value={editValue}
+          onChange={(e) => setEditValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              saveEdit();
+            }
+          }}
+          className="w-full rounded-[var(--tp-radius-control)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-app)] px-3 py-2 text-[13px] text-[var(--tp-t-1)] focus:border-[var(--tp-accent)] focus:outline-none"
+        />
+      </Dialog>
 
       {contextMenu && (
         <MindmapContextMenu
@@ -1503,6 +1502,7 @@ export function MindmapView() {
           onPaneClick={() => setContextMenu(null)}
           panOnDrag={[0, 1]}
           fitView
+          proOptions={{ hideAttribution: true }}
           forceColorMode="dark"
           className="print:!bg-white"
         >
@@ -1511,9 +1511,13 @@ export function MindmapView() {
             style={{
               display: "flex",
               flexDirection: "column",
+              margin: 12,
               backgroundColor: "var(--tp-bg-2)",
               fill: "var(--tp-t-2)",
               border: "1px solid var(--tp-b-2)",
+              borderRadius: "var(--tp-r-sm)",
+              overflow: "hidden",
+              boxShadow: "0 4px 14px rgba(0, 0, 0, 0.36)",
             }}
           />
           <Background className="print:hidden" color="var(--tp-b-2)" gap={16} />

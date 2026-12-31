@@ -446,7 +446,7 @@ export function applyMindmapEdgeArrows(edge: Edge, mode: EdgeArrowMode): Edge {
   return next;
 }
 
-export function getNodeLabel(node: Node, fallbackLabel = "New Idea"): string {
+export function getNodeLabel(node: Node, fallbackLabel: string): string {
   const label = node.data?.label;
   return typeof label === "string" ? label : fallbackLabel;
 }

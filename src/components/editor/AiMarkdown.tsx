@@ -17,7 +17,9 @@ function decodeHtmlEntities(text: string): string {
 // snippets discussing HTML entities (e.g. `&lt;div&gt;`) are not corrupted.
 function renderInline(line: string, baseKey: string): ReactNode[] {
   const tokens: ReactNode[] = [];
-  const pattern = /(\*\*(.+?)\*\*|\*(.+?)\*|`([^`]+)`)/g;
+  // Italic delimiters must not split words: German Gendersternchen like
+  // "Schüler*innen" keep the literal star instead of starting emphasis.
+  const pattern = /(\*\*(.+?)\*\*|(?<![\p{L}\p{N}*])\*(?!\s|\*)(.+?)(?<![\s*])\*(?![\p{L}\p{N}*])|`([^`]+)`)/gu;
   let last = 0;
   let match: RegExpExecArray | null;
   let k = 0;

@@ -80,6 +80,7 @@ const de = {
     deleteError: "Fehler beim Löschen: {{error}}",
     duplicateError: "Fehler beim Duplizieren: {{error}}",
     openVault: "Fehler beim Öffnen des Vaults: {{error}}",
+    aiActionFailed: "Aktion fehlgeschlagen: {{error}}",
   },
 
   // Titel nativer Datei-/Ordnerauswahldialoge.
@@ -150,6 +151,7 @@ const de = {
       linkApply: "Anwenden",
       linkOpen: "Im Browser öffnen",
       linkRemove: "Link entfernen",
+      pickColor: "Farbe wählen",
     },
 
     table: {
@@ -174,6 +176,7 @@ const de = {
       egPeriod: "z. B. 3. Stunde",
       egRoom: "z. B. 204",
       dateFormat: "DD.MM.YYYY",
+      invalidDate: "Format: {{format}}",
       pickPlannedDate: "Datum auswählen",
     },
 
@@ -452,6 +455,7 @@ const de = {
       empty: "Papierkorb ist leer.",
       emptyAll: "Papierkorb leeren",
       emptyConfirm: "Alle Elemente im Papierkorb endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
+      emptying: "Papierkorb wird geleert…",
       permanentConfirm: '„{{name}}“ endgültig löschen? Dies kann nicht rückgängig gemacht werden.',
       permanentTitle: "Endgültig löschen",
       restore: "Wiederherstellen",
@@ -840,6 +844,10 @@ const de = {
         hybridSearchDesc:
           "Aktiviert bei Live-Suchen zusätzlich dichte Embeddings, sofern der Vault dies unterstützt.",
       },
+      loreBridgeSummaryTitle: "Live-Lore-Bridge",
+      loreBridgeDisabled: "Deaktiviert — unter Datenbanken konfigurieren",
+      loreBridgeEnabledNoVault: "Aktiviert — kein Lore-Vault ausgewählt",
+      manageInDatabases: "Unter Datenbanken verwalten",
       modelRouting: "Modell-Routing",
       chatModel: "Chat-Modell",
       rewriteTranslateModel: "Überarbeitungs- + Übersetzungsmodell",

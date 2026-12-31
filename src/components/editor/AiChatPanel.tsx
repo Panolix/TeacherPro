@@ -80,11 +80,9 @@ function formatTokens(n: number): string {
 }
 
 /**
- * Unified UI scale inside drawers:
+ * Unified 2-size UI scale (suite parity with Lore & FolioScan):
  * - Header title: 14px semibold
- * - Body prose: 13px normal
- * - Controls / rows / buttons: 12px medium, r=6px
- * - Badges / meta / captions: 11px medium, r=6px
+ * - Body prose, controls, rows, buttons, badges & captions: 13px
  */
 export function AiChatPanel({
   open,
@@ -171,8 +169,8 @@ export function AiChatPanel({
       aria-hidden={!open}
       role="dialog"
       aria-label={t("editor.panels.aiChat")}
-      className={`fixed left-0 top-0 bottom-0 z-[var(--tp-z-drawer)] w-[336px] max-w-[336px] print:hidden flex flex-col transition-transform duration-300 ease-in-out ${
-        open ? "translate-x-0" : "-translate-x-full"
+      className={`fixed top-0 bottom-0 z-[var(--tp-z-drawer)] w-[336px] max-w-[336px] print:hidden flex flex-col transition-[left,opacity] duration-200 ease-out ${
+        open ? "left-0 opacity-100" : "-left-[340px] opacity-0 pointer-events-none"
       }`}
     >
       <div className="flex flex-col h-full border-r border-[var(--tp-b-1)] bg-[var(--tp-bg-1)] shadow-2xl">

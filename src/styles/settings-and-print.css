@@ -376,8 +376,7 @@ button.tp-color-option:active {
   background: transparent;
   border: none;
   cursor: pointer;
-  will-change: transform;
-  transition: background-color 100ms ease-out, color 100ms ease-out, transform 90ms ease-out;
+  transition: none;
   font-family: inherit;
 }
 .tp-context-menu--legacy button.tp-cm-mini-btn {

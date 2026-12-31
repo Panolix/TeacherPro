@@ -36,6 +36,7 @@ import {
   removeRecentPaths,
   sameVaultPath,
   stripLegacyLessonHeading,
+  tr,
   writeTextFileAtomic,
 } from "./helpers";
 import type {
@@ -722,7 +723,7 @@ export const createEditorSlice: AppSlice<EditorSlice> = (set, get) => ({
         nodes: [
           {
             id: "1",
-            data: { label: "New Brainstorm" },
+            data: { label: tr("mindmap.newBrainstorm") },
             position: { x: 250, y: 150 },
             style: { background: "#38aee6", color: "#06131c", border: "none", borderRadius: "8px", padding: "10px 20px", fontWeight: "bold" },
           },

@@ -25,7 +25,10 @@ function escapeHtml(text: string): string {
 function inlineMdToHtml(text: string): string {
   return escapeHtml(text)
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*(.+?)\*/g, "<em>$1</em>")
+    .replace(
+      /(?<![\p{L}\p{N}*])\*(?!\s|\*)(.+?)(?<![\s*])\*(?![\p{L}\p{N}*])/gu,
+      "<em>$1</em>",
+    )
     .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 

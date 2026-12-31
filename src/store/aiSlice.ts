@@ -21,6 +21,8 @@ export const createAiSlice: AppSlice<AiSlice> = (set) => ({
   loreBridgeIncludeSolutions: DEFAULT_UI_SETTINGS.loreBridgeIncludeSolutions,
   subjectDatabases: [],
   aiStatusMessage: null,
+  activeSelectionAiRequestId: null,
+  aiSelectionStartedAt: null,
   activeChatSource: "off",
   activeChatDb: null,
   activeChatGrade: null,
@@ -50,6 +52,12 @@ export const createAiSlice: AppSlice<AiSlice> = (set) => ({
   },
   setAiStatusMessage: (message) => {
     set({ aiStatusMessage: message });
+  },
+  setActiveSelectionAiRequest: (requestId) => {
+    set({
+      activeSelectionAiRequestId: requestId,
+      aiSelectionStartedAt: requestId ? Date.now() : null,
+    });
   },
   setAiPersistChats: (enabled) => {
     set({ aiPersistChats: enabled });

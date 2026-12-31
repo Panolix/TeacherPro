@@ -13,6 +13,8 @@ import {
   revokePdfBlobUrl,
   savePdfToVault,
 } from "../../utils/pdfExport";
+import { sanitizeLessonFileStem } from "../../utils/lessonFileName";
+import { alertT } from "../../store/helpers";
 
 interface UseMindmapExportParams {
   vaultPath: string | null;
@@ -106,10 +108,11 @@ export function useMindmapExport({
         requestAnimationFrame(() => resolve());
       });
 
-      const baseName = (activeFilePath?.split(/[\/\\]/).pop() || "mindmap")
-        .replace(/\.json$/i, "")
-        .replace(/[^a-zA-Z0-9\-_\s]/g, "")
-        .replace(/\s+/g, "-");
+      const stem = (activeFilePath?.split(/[\/\\]/).pop() || "mindmap").replace(
+        /\.json$/i,
+        "",
+      );
+      const baseName = sanitizeLessonFileStem(stem).replace(/\s+/g, "-") || "mindmap";
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 
       const pdfBytes = await renderElementToPdfBytes(clonedElement, {
@@ -128,7 +131,7 @@ export function useMindmapExport({
 
   const handleExportPDF = async () => {
     if (!vaultPath) {
-      alert(t("mindmap.alerts.pleaseOpenVault"));
+      alertT("mindmap.alerts.pleaseOpenVault");
       return;
     }
 
@@ -145,18 +148,16 @@ export function useMindmapExport({
       });
 
       if (savedPath) {
-        alert(t("mindmap.alerts.exportedSuccessfully"));
+        alertT("mindmap.alerts.exportedSuccessfully", undefined, "info");
       }
     } catch (error) {
       console.error("Mindmap PDF export failed:", error);
-      alert(
-        t("mindmap.alerts.exportFailed", {
-          error:
-            error instanceof PdfExportError
-              ? t(error.messageKey)
-              : describePdfRenderError(error),
-        }),
-      );
+      alertT("mindmap.alerts.exportFailed", {
+        error:
+          error instanceof PdfExportError
+            ? t(error.messageKey)
+            : describePdfRenderError(error),
+      });
     } finally {
       setIsPdfBusy(false);
     }
@@ -174,7 +175,7 @@ export function useMindmapExport({
       });
     } catch (error) {
       console.error("Mindmap PDF preview failed:", error);
-      alert(t("mindmap.alerts.previewFailed", { error: describePdfRenderError(error) }));
+      alertT("mindmap.alerts.previewFailed", { error: describePdfRenderError(error) });
     } finally {
       setIsPdfBusy(false);
     }
@@ -182,7 +183,7 @@ export function useMindmapExport({
 
   const handlePrintPDF = async () => {
     if (!vaultPath) {
-      alert(t("mindmap.alerts.pleaseOpenVault"));
+      alertT("mindmap.alerts.pleaseOpenVault");
       return;
     }
 
@@ -226,14 +227,12 @@ export function useMindmapExport({
       }
     } catch (error) {
       console.error("Mindmap PDF print failed:", error);
-      alert(
-        t("mindmap.alerts.printFailed", {
-          error:
-            error instanceof PdfExportError
-              ? t(error.messageKey)
-              : describePdfRenderError(error),
-        }),
-      );
+      alertT("mindmap.alerts.printFailed", {
+        error:
+          error instanceof PdfExportError
+            ? t(error.messageKey)
+            : describePdfRenderError(error),
+      });
     } finally {
       setIsPdfBusy(false);
     }

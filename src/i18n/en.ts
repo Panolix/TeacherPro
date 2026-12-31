@@ -80,6 +80,7 @@ const en = {
     deleteError: "Error deleting: {{error}}",
     duplicateError: "Error duplicating: {{error}}",
     openVault: "Error opening vault: {{error}}",
+    aiActionFailed: "Action failed: {{error}}",
   },
 
   // Native file/folder picker dialog titles.
@@ -150,6 +151,7 @@ const en = {
       linkApply: "Apply",
       linkOpen: "Open in browser",
       linkRemove: "Remove link",
+      pickColor: "Pick color",
     },
 
     table: {
@@ -174,6 +176,7 @@ const en = {
       egPeriod: "e.g. 3rd period",
       egRoom: "e.g. 204",
       dateFormat: "DD/MM/YYYY",
+      invalidDate: "Use {{format}}",
       pickPlannedDate: "Pick planned date",
     },
 
@@ -451,6 +454,7 @@ const en = {
       empty: "Trash is empty.",
       emptyAll: "Empty Trash",
       emptyConfirm: "Permanently delete ALL trashed items? This cannot be undone.",
+      emptying: "Emptying trash…",
       permanentConfirm: 'Delete "{{name}}" permanently? This cannot be undone.',
       permanentTitle: "Delete permanently",
       restore: "Restore",
@@ -839,6 +843,10 @@ const en = {
         hybridSearchDesc:
           "Enable Lore's dense embedding fusion during live search when supported by your vault.",
       },
+      loreBridgeSummaryTitle: "Live Lore Bridge",
+      loreBridgeDisabled: "Disabled — configure in Databases",
+      loreBridgeEnabledNoVault: "Enabled — no Lore vault selected",
+      manageInDatabases: "Manage in Databases",
       modelRouting: "Model Routing",
       chatModel: "Chat Model",
       rewriteTranslateModel: "Rewrite + Translate Model",

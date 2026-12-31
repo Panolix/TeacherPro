@@ -2,11 +2,16 @@ import type { RefObject } from "react";
 import type { Edge, Node } from "@xyflow/react";
 import {
   Check,
+  CheckSquare,
   ClipboardPaste,
   Copy as CopyIcon,
   ExternalLink,
+  Eye,
   FolderOpen,
+  Pencil,
+  Plus,
   Scissors,
+  Trash2,
 } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
 import { buildContextMenuClassName } from "../../utils/contextMenu";
@@ -105,10 +110,44 @@ export function MindmapContextMenu({
 }: MindmapContextMenuProps) {
   const { t } = useTranslation();
 
+  const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.tagName === "INPUT") return;
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
+    );
+    if (items.length === 0) return;
+    event.preventDefault();
+    const activeIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+    let nextIndex: number;
+    if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = items.length - 1;
+    else if (activeIndex < 0) nextIndex = event.key === "ArrowDown" ? 0 : items.length - 1;
+    else nextIndex = (activeIndex + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items[nextIndex]?.focus();
+  };
+
+  const iconGutter = (icon: React.ReactNode) => (
+    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center opacity-80" aria-hidden="true">
+      {icon}
+    </span>
+  );
+
+  const divider = <div className="my-1 h-px bg-[var(--tp-b-1)]" />;
+  const sectionLabel = (text: string) => (
+    <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--tp-t-4)]">
+      {text}
+    </div>
+  );
+
   return (
     <div
       ref={contextMenuRef}
-      className={buildContextMenuClassName("z-50 min-w-[180px]")}
+      role="menu"
+      tabIndex={-1}
+      onKeyDown={handleMenuKeyDown}
+      className={buildContextMenuClassName("z-50 min-w-[200px]")}
       style={{
         top: contextMenu.y,
         left: contextMenu.x,
@@ -118,87 +157,111 @@ export function MindmapContextMenu({
     >
       {contextMenu.target.kind !== "edge" && (
         <button
+          role="menuitem"
           onClick={onAdd}
-          className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
+          className="w-full text-left px-2.5 h-[28px] text-[13px] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] flex items-center gap-2"
         >
-          {contextMenu.target.kind === "pane"
-            ? t("mindmap.contextMenu.addNodeHere")
-            : t("mindmap.contextMenu.addLinkedNode")}
+          {iconGutter(<Plus className="w-3.5 h-3.5" />)}
+          <span className="truncate">
+            {contextMenu.target.kind === "pane"
+              ? t("mindmap.contextMenu.addNodeHere")
+              : t("mindmap.contextMenu.addLinkedNode")}
+          </span>
         </button>
       )}
 
       {contextMenu.target.kind === "node" && (
         <>
+          {divider}
           <button
-            onClick={onCopy}
-            className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+            role="menuitem"
+            onClick={onCut}
+            className="w-full text-left px-2.5 h-[28px] text-[13px] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] flex items-center gap-2"
           >
-            <CopyIcon className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.copy")}
+            {iconGutter(<Scissors className="w-3.5 h-3.5" />)}
+            <span className="truncate">{t("mindmap.contextMenu.cut")}</span>
           </button>
           <button
-            onClick={onCut}
-            className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+            role="menuitem"
+            onClick={onCopy}
+            className="w-full text-left px-2.5 h-[28px] text-[13px] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] flex items-center gap-2"
           >
-            <Scissors className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.cut")}
+            {iconGutter(<CopyIcon className="w-3.5 h-3.5" />)}
+            <span className="truncate">{t("mindmap.contextMenu.copy")}</span>
           </button>
         </>
       )}
 
       {contextMenu.target.kind !== "edge" && hasClipboard && (
         <button
+          role="menuitem"
           onClick={onPaste}
-          className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+          className="w-full text-left px-2.5 h-[28px] text-[13px] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] flex items-center gap-2"
         >
-          <ClipboardPaste className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.paste")}
+          {iconGutter(<ClipboardPaste className="w-3.5 h-3.5" />)}
+          <span className="truncate">{t("mindmap.contextMenu.paste")}</span>
         </button>
       )}
 
       {contextMenu.target.kind === "pane" && (
-        <button
-          onClick={onSelectAll}
-          className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
-        >
-          {t("mindmap.contextMenu.selectAll")}
-        </button>
+        <>
+          {divider}
+          <button
+            role="menuitem"
+            onClick={onSelectAll}
+            className="w-full text-left px-2.5 h-[28px] text-[13px] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] flex items-center gap-2"
+          >
+            {iconGutter(<CheckSquare className="w-3.5 h-3.5" />)}
+            <span className="truncate">{t("mindmap.contextMenu.selectAll")}</span>
+          </button>
+        </>
       )}
 
       {contextMenu.target.kind === "node" && (
         <>
+          {divider}
           {contextMaterialMeta ? (
             <>
               <button
+                role="menuitem"
                 onClick={onPreviewMaterial}
-                className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
+                className="w-full text-left px-2.5 h-[28px] text-[13px] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] flex items-center gap-2"
               >
-                {t("mindmap.contextMenu.previewMaterial")}
+                {iconGutter(<Eye className="w-3.5 h-3.5" />)}
+                <span className="truncate">{t("mindmap.contextMenu.previewMaterial")}</span>
               </button>
               <button
+                role="menuitem"
                 onClick={onOpenMaterial}
-                className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+                className="w-full text-left px-2.5 h-[28px] text-[13px] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] flex items-center gap-2"
               >
-                <ExternalLink className="w-3.5 h-3.5" /> {t("mindmap.contextMenu.open")}
+                {iconGutter(<ExternalLink className="w-3.5 h-3.5" />)}
+                <span className="truncate">{t("mindmap.contextMenu.open")}</span>
               </button>
               <button
+                role="menuitem"
                 onClick={onRevealMaterial}
-                className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded flex items-center gap-2"
+                className="w-full text-left px-2.5 h-[28px] text-[13px] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] flex items-center gap-2"
               >
-                <FolderOpen className="w-3.5 h-3.5" />{" "}
-                {t("mindmap.contextMenu.revealInFileManager")}
+                {iconGutter(<FolderOpen className="w-3.5 h-3.5" />)}
+                <span className="truncate">{t("mindmap.contextMenu.revealInFileManager")}</span>
               </button>
             </>
           ) : (
             <>
               <button
+                role="menuitem"
                 onClick={onRename}
-                className="w-full text-left px-3 py-2 text-[13px] text-gray-200 hover:bg-[var(--tp-bg-4)] rounded"
+                className="w-full text-left px-2.5 h-[28px] text-[13px] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] flex items-center gap-2"
               >
-                {t("mindmap.contextMenu.renameNode")}
+                {iconGutter(<Pencil className="w-3.5 h-3.5" />)}
+                <span className="truncate">{t("mindmap.contextMenu.renameNode")}</span>
               </button>
 
+              {divider}
+
               <div className="px-2 py-1.5">
-                <div className="text-[13px] uppercase tracking-wider text-gray-500 mb-2">
-                  {t("mindmap.contextMenu.nodeShape")}
-                </div>
+                {sectionLabel(t("mindmap.contextMenu.nodeShape"))}
                 <div className="grid grid-cols-4 gap-1.5">
                   {NODE_SHAPE_PRESETS.map((preset) => {
                     const isActive = normalizeNodeShape(contextNode?.data?.shape) === preset.id;
@@ -234,9 +297,7 @@ export function MindmapContextMenu({
               </div>
 
               <div className="px-2 py-2">
-                <div className="text-[13px] uppercase tracking-wider text-gray-500 mb-2">
-                  {t("mindmap.contextMenu.nodeColor")}
-                </div>
+                {sectionLabel(t("mindmap.contextMenu.nodeColor"))}
                 <div className="grid grid-cols-6 gap-2 justify-items-center">
                   {NODE_COLOR_PRESETS.map((preset) => {
                     const isActive =
@@ -289,11 +350,14 @@ export function MindmapContextMenu({
             </>
           )}
 
+          {divider}
           <button
+            role="menuitem"
             onClick={onDeleteNode}
-            className="w-full text-left px-3 py-2 text-[13px] text-red-300 hover:bg-[var(--tp-bg-4)] rounded"
+            className="w-full text-left px-2.5 h-[28px] text-[13px] text-red-300 hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] flex items-center gap-2"
           >
-            {t("mindmap.contextMenu.deleteNode")}
+            {iconGutter(<Trash2 className="w-3.5 h-3.5" />)}
+            <span className="truncate">{t("mindmap.contextMenu.deleteNode")}</span>
           </button>
         </>
       )}
@@ -301,9 +365,7 @@ export function MindmapContextMenu({
       {contextMenu.target.kind === "edge" && (
         <>
           <div className="px-2 py-1.5">
-            <div className="text-[13px] uppercase tracking-wider text-gray-500 mb-1.5">
-              {t("mindmap.contextMenu.lineStyle")}
-            </div>
+            {sectionLabel(t("mindmap.contextMenu.lineStyle"))}
             <div className="grid grid-cols-4 gap-1">
               {EDGE_PATH_STYLE_PRESETS.map((preset) => {
                 const isActive = normalizeEdgePathStyleId(contextEdge?.type) === preset.id;
@@ -326,9 +388,7 @@ export function MindmapContextMenu({
           </div>
 
           <div className="px-2 py-1.5">
-            <div className="text-[13px] uppercase tracking-wider text-gray-500 mb-1.5">
-              {t("mindmap.contextMenu.lineDash")}
-            </div>
+            {sectionLabel(t("mindmap.contextMenu.lineDash"))}
             <div className="grid grid-cols-3 gap-1">
               {EDGE_DASH_PRESETS.map((preset) => {
                 const isActive = getEdgeDashStyleId(contextEdge) === preset.id;
@@ -351,9 +411,7 @@ export function MindmapContextMenu({
           </div>
 
           <div className="px-2 py-1.5">
-            <div className="text-[13px] uppercase tracking-wider text-gray-500 mb-1.5">
-              {t("mindmap.contextMenu.lineArrows")}
-            </div>
+            {sectionLabel(t("mindmap.contextMenu.lineArrows"))}
             <div className="grid grid-cols-3 gap-1">
               {(["none", "end", "both"] as EdgeArrowMode[]).map((mode) => {
                 const isActive = getEdgeArrowMode(contextEdge) === mode;
@@ -376,9 +434,7 @@ export function MindmapContextMenu({
           </div>
 
           <div className="px-2 py-2">
-            <div className="text-[13px] uppercase tracking-wider text-gray-500 mb-2">
-              {t("mindmap.contextMenu.lineColor")}
-            </div>
+            {sectionLabel(t("mindmap.contextMenu.lineColor"))}
             <div className="grid grid-cols-6 gap-2 justify-items-center">
               {EDGE_COLOR_PRESETS.map((preset) => {
                 const isActive = contextEdgeColor === preset.color.toLowerCase();
@@ -411,9 +467,7 @@ export function MindmapContextMenu({
 
             {contextEdgeSourceOutgoingCount > 1 && (
               <div className="mt-3">
-                <div className="text-[13px] uppercase tracking-wider text-gray-500 mb-1.5">
-                  {t("mindmap.contextMenu.applyColorTo")}
-                </div>
+                {sectionLabel(t("mindmap.contextMenu.applyColorTo"))}
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
@@ -453,12 +507,15 @@ export function MindmapContextMenu({
             </div>
           </div>
 
+          {divider}
           <button
             type="button"
+            role="menuitem"
             onClick={onDeleteEdge}
-            className="w-full text-left px-3 py-2 text-[13px] text-red-300 hover:bg-[var(--tp-bg-4)] rounded"
+            className="w-full text-left px-2.5 h-[28px] text-[13px] text-red-300 hover:bg-[var(--tp-bg-4)] rounded-[var(--tp-radius-control)] flex items-center gap-2"
           >
-            {t("mindmap.contextMenu.deleteEdge")}
+            {iconGutter(<Trash2 className="w-3.5 h-3.5" />)}
+            <span className="truncate">{t("mindmap.contextMenu.deleteEdge")}</span>
           </button>
         </>
       )}

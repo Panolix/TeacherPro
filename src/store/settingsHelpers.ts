@@ -348,8 +348,12 @@ export function tr(key: string, params?: Record<string, string | number>): strin
   return t(getLanguageFn(), key, params);
 }
 
-export function alertT(key: string, params?: Record<string, string | number>): void {
-  void message(tr(key, params), { title: "TeacherPro", kind: "warning" }).catch((error) => {
+export function alertT(
+  key: string,
+  params?: Record<string, string | number>,
+  kind: "info" | "warning" | "error" = "warning",
+): void {
+  void message(tr(key, params), { title: "TeacherPro", kind }).catch((error) => {
     console.error("Failed to show alert dialog:", error);
   });
 }

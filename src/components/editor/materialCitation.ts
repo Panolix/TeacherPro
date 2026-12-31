@@ -118,13 +118,20 @@ export function insertMaterialCitationIntoEditor(
         }
         const cell = targetRow.child(targetCol);
         const existing = cell.textContent.trim();
-        const insertAt = cellPos + cell.nodeSize - 2; // inside end of cell paragraph
-        const payload = existing ? `\n${cleanText}` : cleanText;
-        const ok = editor
-          .chain()
-          .focus()
-          .insertContentAt(insertAt, payload)
-          .run();
+        const ok = existing
+          ? editor
+              .chain()
+              .focus()
+              .insertContentAt(cellPos + cell.nodeSize - 1, {
+                type: "paragraph",
+                content: [{ type: "text", text: cleanText }],
+              })
+              .run()
+          : editor
+              .chain()
+              .focus()
+              .insertContentAt(cellPos + cell.nodeSize - 2, cleanText)
+              .run();
         return {
           ok,
           target: materialCol >= 0 ? "material-cell" : "last-cell",

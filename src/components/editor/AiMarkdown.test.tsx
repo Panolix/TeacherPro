@@ -17,4 +17,17 @@ describe("AiMarkdown", () => {
     expect(html).toContain("A → B");
     expect(html).toContain("<strong>bold &amp; true</strong>");
   });
+
+  it("keeps German Gendersternchen literal instead of italicizing across them", () => {
+    const html = renderToStaticMarkup(
+      <AiMarkdown text={"Schüler*innen und Lehrer*innen arbeiten zusammen."} />,
+    );
+    expect(html).toContain("Schüler*innen und Lehrer*innen");
+    expect(html).not.toContain("<em>");
+  });
+
+  it("still renders single-asterisk italics", () => {
+    const html = renderToStaticMarkup(<AiMarkdown text={"Das ist *wichtig* und so."} />);
+    expect(html).toContain("<em>wichtig</em>");
+  });
 });
