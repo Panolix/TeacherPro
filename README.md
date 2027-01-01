@@ -14,6 +14,8 @@ Built with Tauri (Rust) and React. I made it for my own teaching work and use it
 
 **[Download the latest release](https://github.com/Panolix/TeacherPro/releases/latest)**
 
+**Current release: v1.8.3** — [release notes](docs/releases/v1.8.3.md)
+
 ## Screenshots
 
 <table align="center">
@@ -38,7 +40,7 @@ Built with Tauri (Rust) and React. I made it for my own teaching work and use it
     <td align="center" width="50%">
       <img src="docs/screenshots/07-ai-chat.webp" alt="TeacherPro lesson plan editor with the local AI Chat panel open showing lesson prompts" width="100%"><br>
       <b>AI Chat panel</b><br>
-      <sub>Ask questions about the current lesson plan, choose a knowledge base and model, toggle thinking/draft modes, or start from one-click prompts.</sub>
+      <sub>Ask about the current lesson plan, choose the model and optional knowledge source, toggle Think/Draft modes, or start from one-click prompts. Cited sources support page previews and opening the original file.</sub>
     </td>
   </tr>
   <tr>
@@ -62,11 +64,12 @@ Built with Tauri (Rust) and React. I made it for my own teaching work and use it
 - **Vault-based storage.** Lessons and mind maps are plain JSON files in a folder you pick; TeacherPro creates `Lesson Plans`, `Mindmaps`, `Materials`, `Exports` and `Trash` automatically, keeps materials in place, and mirrors UI settings inside the vault. Avoid editing the same vault from two machines at once, as simultaneous autosaves are not merged.
 - **Lesson plans.** Rich-text editor on a print-matched A4 landscape sheet with headings, lists, checklists, tables and pedagogy columns (time, phase, activity, social form, media), metadata (Class, Period, Room, Planned For, Subject, Topic), autosave with rolling backups and 50–200% zoom.
 - **Method bank and `/` picker.** 101 bilingual entries (23 phases, 65 methods, 13 social forms) in English and German, searchable in the side panel with filters and list ordered to match the lesson-table columns, and insertable into lesson tables with column-aware suggestions.
-- **Planning and notes.** Weekly calendar with colour-coded subjects, drag-to-reschedule, quick lesson creation and bulk trash; every lesson has a notes drawer that saves with it and is excluded from PDF exports unless added to the lesson.
+- **Planning and notes.** Weekly calendar with colour-coded subjects, drag-to-reschedule, quick lesson creation and bulk trash. Every lesson has a WYSIWYG notes drawer with a Markdown formatting toolbar, checklists and tagged pinned reminders; notes save with the lesson and stay out of PDF exports unless placed in the lesson itself.
 - **Mind maps.** Node canvas with eight connection handles per node, multiple connections and draggable endpoint reconnection; node shapes (rounded, pill, square, oval) and custom colours with contrast-aware text; per-line colours, path styles (smooth, curved, step, straight), solid/dashed/dotted strokes and optional arrowheads, with an option to colour all lines leaving a node at once; undo/redo, multi-select copy/paste and material files dragged from the sidebar as linked preview nodes.
-- **Materials, search and previews.** Unified vault explorer and search, recents, in-app preview for PDFs, images and text/code files, context menus to insert materials at the cursor in lessons or as linked preview nodes in mind maps, and a restorable trash with configurable auto-clear.
+- **Materials, search and previews.** Unified vault explorer and search, recents, in-app preview for PDFs, images and text/code files with loading states and an *Open in default app* fallback, context menus to insert materials at the cursor in lessons or as linked preview nodes in mind maps, and a restorable trash with configurable auto-clear.
 - **Print and PDF.** Native print dialog or preview modal, with PDF export into the vault's `Exports` folder.
-- **Optional local AI.** Downloads GGUF chat and rewrite/translate models after SHA-256 verification, manages its own llama-server runtime, and supports per-subject knowledge bases with cited answers, selected-text rewrite/translate, lesson-draft generation and a speed benchmark. Nothing AI-related is enabled by default.
+- **PDF knowledge bases and OCR.** Import PDFs under **Databases → Scan & Import**: TeacherPro reads existing text layers first and uses the bundled RapidOCR PP-OCRv6 medium model, Tesseract or Apple Vision for image-only pages. **Review OCR** compares the existing text with a fresh reading and selectively reindexes only approved pages. The **Live Lore Bridge** can also query a Lore vault read-only without duplicating embeddings.
+- **Optional local AI.** Downloads GGUF chat and rewrite/translate models after SHA-256 verification, manages its own llama-server runtime, and supports per-subject knowledge bases with cited answers. AI Chat uses a single-row composer with Think/Draft modes, context meter and collapsible sources; Draft Generator can use local databases or **Lore Live** scope; selected-text rewrite/translate and a speed benchmark are included. Nothing AI-related is enabled by default.
 
 ## Installation
 
@@ -156,6 +159,16 @@ the search index, including their embeddings. The source PDF is never edited.
 These corrections are index-only: a changed PDF, retry of an incomplete import,
 explicit reprocessing or a model/index rebuild can replace them. Use the
 one-time reprocessing checkbox for older imports **before** reviewing pages.
+
+### Live Lore bridge
+
+If you already maintain a [Lore](https://github.com/Panolix/Lore) vault, enable
+**Settings → Databases → Live Lore Bridge** and pick the Lore vault folder (the
+Lore CLI is auto-detected from `PATH` and standard install locations, or can be
+chosen manually). AI Chat and Draft Generator can then query that vault read-only
+alongside local knowledge bases, with automatic subject/grade detection, source
+citations, page-image previews and direct source-file opening. No Lore
+embeddings are duplicated in TeacherPro SQLite.
 
 ### Checking extraction quality locally
 
