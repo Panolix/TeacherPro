@@ -19,77 +19,43 @@ Built with Tauri (Rust) and React. I made it for my own teaching work and use it
 <table align="center">
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/01-weekly-planner.webp" alt="TeacherPro weekly planner with English and History folders and materials expanded in the sidebar" width="100%"><br>
+      <img src="docs/screenshots/01-weekly-planner.webp" alt="TeacherPro weekly planner for 28 December 2026 to 1 January 2027 with English and History lessons" width="100%"><br>
       <b>Weekly planner</b><br>
-      <sub>Lessons grouped by day and colour-coded by subject, with drag-to-reschedule, quick add and bulk trash. The explorer shows lesson folders and materials.</sub>
+      <sub>Lessons grouped by day and colour-coded by subject, with class, period and room badges. The Explorer shows lesson folders, mind maps and materials.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/02-lesson-editor.webp" alt="TeacherPro lesson plan editor with expanded sidebar folders, a pedagogy table and an inserted material link" width="100%"><br>
+      <img src="docs/screenshots/02-lesson-editor.webp" alt="TeacherPro lesson plan editor showing the Short Stories: Creating Suspense lesson table" width="100%"><br>
       <b>Lesson plan editor</b><br>
-      <sub>Print-matched lesson sheet with Class, Period, Room, Planned For and Subject metadata, an editable Topic title, pedagogy tables and material links.</sub>
+      <sub>Print-matched lesson sheet with Class, Period, Room, Planned For and Subject metadata, an editable Topic title, a five-column pedagogy table and a formatting rail.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/03-method-picker.webp" alt="Method suggestions popup opened by typing a slash in a lesson table cell" width="100%"><br>
-      <b>Method picker &amp; pedagogy table</b><br>
-      <sub>Type <code>/</code> in a lesson-table body cell for column-aware suggestions across 101 bilingual phases, methods and social forms.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/04-mindmap.webp" alt="Weimar Republic mind map with oval, pill, square and rounded nodes, coloured lines and arrowheads" width="100%"><br>
+      <img src="docs/screenshots/04-mindmap.webp" alt="TeacherPro mind map for Creating Suspense with oval, pill, square and rounded nodes, coloured lines and a linked material" width="100%"><br>
       <b>Mind maps</b><br>
-      <sub>Infinite canvas with node shapes, coloured nodes and lines, smooth, curved, step or straight connections, arrowheads, draggable reconnection and linked material files.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/05-mindmap-line-menu.webp" alt="Line context menu showing line style previews, line path, arrows and the line colour palette" width="100%"><br>
-      <b>Line styling menu</b><br>
-      <sub>Right-click any connection to change its colour, path style, stroke or arrows, or apply the colour to this line or all lines leaving the node.</sub>
+      <sub>Infinite canvas with oval, pill, square and rounded nodes, coloured connections, arrowheads, auto-fit and linked material files.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/06-mindmap-node-menu.webp" alt="Node context menu with shape and colour choices" width="100%"><br>
-      <b>Node shapes and colours</b><br>
-      <sub>Switch nodes between rounded, pill, square and oval shapes and pick from the node colour palette or a custom colour.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/07-ai-chat.webp" alt="TeacherPro lesson plan editor with the local AI Chat side panel open" width="100%"><br>
+      <img src="docs/screenshots/07-ai-chat.webp" alt="TeacherPro lesson plan editor with the local AI Chat panel open showing lesson prompts" width="100%"><br>
       <b>AI Chat panel</b><br>
-      <sub>Ask questions about the current lesson plan, switch knowledge bases, toggle reasoning, launch the lesson generator or start from one-click prompts.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/08-ai-models.webp" alt="AI Features settings dialog listing local AI models with download buttons" width="100%"><br>
-      <b>Local AI models</b><br>
-      <sub>Download and manage GGUF chat and rewrite/translate models inside the app. Everything runs locally, and no AI features are enabled by default.</sub>
+      <sub>Ask questions about the current lesson plan, choose a knowledge base and model, toggle thinking/draft modes, or start from one-click prompts.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/09-method-bank.webp" alt="Method Bank side panel with Phase, Method and Social filters and a list of teaching entries" width="100%"><br>
+      <img src="docs/screenshots/09-method-bank.webp" alt="TeacherPro Method Bank panel with All, Phase, Method and Social filters and a list of teaching entries" width="100%"><br>
       <b>Method bank panel</b><br>
-      <sub>Filter across phases, methods and social forms in lesson-table column order, read full descriptions and insert directly into your lesson table.</sub>
+      <sub>Filter 101 bilingual phases, methods and social forms, read full descriptions and insert them directly into your lesson table.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/10-pdf-preview.webp" alt="Lesson Plan PDF Preview dialog showing a print-matched lesson table with a material link" width="100%"><br>
+      <img src="docs/screenshots/10-pdf-preview.webp" alt="TeacherPro Lesson Plan PDF Preview dialog showing the print-matched lesson sheet" width="100%"><br>
       <b>PDF preview</b><br>
-      <sub>Preview the lesson sheet and print or save it as a PDF straight into the vault&#39;s <code>Exports</code> folder.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/11-material-menu.webp" alt="Material file context menu in the sidebar with Preview, Open in Default App, Reveal in Finder, Insert at Cursor, Rename and Move to Trash" width="100%"><br>
-      <b>Material context menu</b><br>
-      <sub>Right-click a material for preview, opening it in the default app, revealing it in the file manager, inserting it at the cursor, renaming or moving it to trash.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/12-material-in-table.webp" alt="Lesson table with an inserted material link and its context menu offering Preview, Open in Default App, Reveal in Finder and Remove Link" width="100%"><br>
-      <b>Materials in lesson tables</b><br>
-      <sub>Insert a material with <i>Insert at Cursor</i>, double-click it, or drag it into the lesson table; it becomes a clickable material link with its own context menu.</sub>
+      <sub>Preview the lesson sheet, then print or save it as a PDF straight into the vault's <code>Exports</code> folder.</sub>
     </td>
   </tr>
 </table>
+
+*(Screenshots use a fictional demo vault with English and History lessons.)*
 
 ## Features
 
