@@ -1,5 +1,6 @@
 import { useTranslation } from "../../i18n/useTranslation";
 import { Section } from "./SettingsPrimitives";
+import Select from "../Select";
 
 interface AdvancedTabProps {
   trashAutoClearDays: number | null;
@@ -17,20 +18,19 @@ export function AdvancedTab({
       <div className="tp-form-row">
         <label className="tp-form-label">{t("settings.advanced.autoClearTrash")}</label>
         <div className="flex items-center gap-3">
-          <select
+          <Select
             value={trashAutoClearDays === null ? "never" : String(trashAutoClearDays)}
-            onChange={(e) => {
-              const val = e.target.value;
+            onChange={(val) => {
               setTrashAutoClearDays(val === "never" ? null : parseInt(val, 10));
             }}
-            className="tp-input"
+            aria-label={t("settings.advanced.autoClearTrash")}
           >
             <option value="never">{t("settings.advanced.trashOptions.never")}</option>
             <option value="7">{t("settings.advanced.trashOptions.after7")}</option>
             <option value="14">{t("settings.advanced.trashOptions.after14")}</option>
             <option value="30">{t("settings.advanced.trashOptions.after30")}</option>
             <option value="90">{t("settings.advanced.trashOptions.after90")}</option>
-          </select>
+          </Select>
         </div>
         <span className="tp-form-hint">
           {t("settings.advanced.autoClearTrashHint")}

@@ -155,7 +155,7 @@ export function useEditorMethodAndDrop({
     const query = extractedQuery;
     const slashFrom = from - query.length - 1;
     const slashTo = from;
-    let coords: { left: number; bottom: number };
+    let coords: { left: number; top: number; bottom: number };
     try {
       coords = editor.view.coordsAtPos(from);
     } catch {
@@ -168,6 +168,7 @@ export function useEditorMethodAndDrop({
       coords.bottom,
       window.innerWidth,
       window.innerHeight,
+      coords.top,
     );
 
     setSlashMenu((previous) => {
@@ -230,6 +231,7 @@ export function useEditorMethodAndDrop({
       if (suggestions.length === 0) {
         if (event.key === "Escape") {
           event.preventDefault();
+          event.stopImmediatePropagation();
           setSlashMenu(null);
         }
         return;
@@ -270,6 +272,7 @@ export function useEditorMethodAndDrop({
 
       if (event.key === "Escape") {
         event.preventDefault();
+        event.stopImmediatePropagation();
         setSlashMenu(null);
       }
     };

@@ -100,7 +100,20 @@ export function LessonMetadataBar({
 }: LessonMetadataBarProps) {
   const { t } = useTranslation();
   const plannedCalendarRef = useRef<HTMLDivElement | null>(null);
+  const calendarTriggerRef = useRef<HTMLButtonElement | null>(null);
   const subjectDropdownRef = useRef<HTMLDivElement | null>(null);
+  const subjectTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const subjectListboxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!subjectDropdownOpen) return;
+    const listbox = subjectListboxRef.current;
+    if (!listbox) return;
+    const target =
+      listbox.querySelector<HTMLButtonElement>('[role="option"][aria-selected="true"]') ??
+      listbox.querySelector<HTMLButtonElement>('[role="option"]');
+    target?.focus();
+  }, [subjectDropdownOpen]);
 
   useEffect(() => {
     if (!plannedCalendarOpen && !subjectDropdownOpen) {
@@ -119,17 +132,25 @@ export function LessonMetadataBar({
 
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setPlannedCalendarOpen(false);
-        setSubjectDropdownOpen(false);
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (subjectDropdownOpen) {
+          setSubjectDropdownOpen(false);
+          subjectTriggerRef.current?.focus();
+        }
+        if (plannedCalendarOpen) {
+          setPlannedCalendarOpen(false);
+          calendarTriggerRef.current?.focus();
+        }
       }
     };
 
     window.addEventListener("mousedown", closeOnOutside);
-    window.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("keydown", closeOnEscape, true);
 
     return () => {
       window.removeEventListener("mousedown", closeOnOutside);
-      window.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("keydown", closeOnEscape, true);
     };
   }, [plannedCalendarOpen, subjectDropdownOpen, setPlannedCalendarOpen, setSubjectDropdownOpen]);
 
@@ -239,6 +260,7 @@ export function LessonMetadataBar({
                 />
                 <div className="relative lesson-export-calendar-trigger print:hidden" ref={plannedCalendarRef}>
                 <button
+                  ref={calendarTriggerRef}
                   type="button"
                   onClick={() => {
                     setSubjectDropdownOpen(false);
@@ -247,6 +269,7 @@ export function LessonMetadataBar({
                     }
                     setPlannedCalendarOpen((previous) => !previous);
                   }}
+                  aria-haspopup="dialog"
                   aria-expanded={plannedCalendarOpen}
                   aria-label={t("editor.pdf.pickPlannedDate")}
                   className="h-7 w-7 inline-flex items-center justify-center rounded cursor-pointer print:hidden"
@@ -257,7 +280,11 @@ export function LessonMetadataBar({
                 </button>
 
                 {plannedCalendarOpen && (
-                  <div className="tp-menu-surface absolute top-full mt-2 right-0 z-[var(--tp-z-popover)] w-[252px] rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-3.5 shadow-2xl print:hidden lesson-export-calendar-popover">
+                  <div
+                    role="dialog"
+                    aria-label={t("editor.pdf.pickPlannedDate")}
+                    className="absolute top-full mt-2 right-0 z-[var(--tp-z-popover)] w-[252px] rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-3.5 shadow-2xl print:hidden lesson-export-calendar-popover"
+                  >
                     <div className="mb-2.5 flex items-center justify-between">
                       <span
                         className="text-sm font-semibold tracking-[-0.01em]"
@@ -313,6 +340,7 @@ export function LessonMetadataBar({
                             onClick={() => {
                               setPlannedForInput(formatDateFn(day, language === "de" ? "dd.MM.yyyy" : "dd/MM/yyyy"));
                               setPlannedCalendarOpen(false);
+                              calendarTriggerRef.current?.focus();
                             }}
                             className={`box-border inline-flex aspect-square items-center justify-center rounded-[var(--tp-radius-control)] border tabular-nums cursor-pointer ${
                               isSelected ? "" : "hover:bg-[var(--tp-bg-4)]"
@@ -368,6 +396,7 @@ export function LessonMetadataBar({
                 ref={subjectDropdownRef}
               >
                 <button
+                  ref={subjectTriggerRef}
                   type="button"
                   onClick={() => {
                     setPlannedCalendarOpen(false);
@@ -376,9 +405,7 @@ export function LessonMetadataBar({
                   aria-haspopup="listbox"
                   aria-expanded={subjectDropdownOpen}
                   aria-label={t("editor.meta.subject")}
-                  className={`tp-meta-input lesson-export-input flex items-center justify-center gap-1.5 w-full min-w-0 cursor-pointer ${
-                    subjectDropdownOpen ? "!border-b-[var(--tp-accent)]" : ""
-                  }`}
+                  className="tp-meta-input lesson-export-input flex items-center justify-center gap-1.5 w-full min-w-0 cursor-pointer"
                   style={!subject.trim() ? { color: "var(--tp-paper-ink-3)" } : undefined}
                 >
                   <span className="inline-flex items-center justify-center gap-1.5 min-w-0">
@@ -403,10 +430,17 @@ export function LessonMetadataBar({
 
                 {subjectDropdownOpen && (
                   <div
+                    ref={subjectListboxRef}
                     role="listbox"
                     aria-label={t("editor.meta.subject")}
-                    onKeyDown={handleOptionListKeyDown}
-                    className="tp-menu-surface absolute top-full mt-2 left-1/2 -translate-x-1/2 z-[var(--tp-z-popover)] min-w-[180px] max-w-[240px] max-h-[240px] overflow-y-auto rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-1 shadow-2xl print:hidden text-left text-[var(--tp-t-1)]"
+                    onKeyDown={(event) => {
+                      if (event.key === "Tab") {
+                        setSubjectDropdownOpen(false);
+                        return;
+                      }
+                      handleOptionListKeyDown(event);
+                    }}
+                    className="absolute top-full mt-2 left-1/2 -translate-x-1/2 z-[var(--tp-z-popover)] min-w-[180px] max-w-[240px] max-h-[240px] overflow-y-auto rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-1 shadow-2xl print:hidden text-left text-[var(--tp-t-1)]"
                   >
                     <button
                       type="button"
@@ -415,9 +449,12 @@ export function LessonMetadataBar({
                       onClick={() => {
                         setSubject("");
                         setSubjectDropdownOpen(false);
+                        subjectTriggerRef.current?.focus();
                       }}
-                      className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[12.5px] hover:bg-[var(--tp-bg-4)] ${
-                        !subject.trim() ? "font-semibold" : "text-[var(--tp-t-3)]"
+                      className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[12.5px] ${
+                        !subject.trim()
+                          ? "bg-[var(--tp-accent-tint)] hover:bg-[color-mix(in_srgb,var(--tp-accent)_23%,transparent)] text-[var(--tp-accent)] font-medium"
+                          : "text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)]"
                       }`}
                     >
                       <span className="truncate">{t("editor.meta.none")}</span>
@@ -439,9 +476,12 @@ export function LessonMetadataBar({
                           onClick={() => {
                             setSubject(s.name);
                             setSubjectDropdownOpen(false);
+                            subjectTriggerRef.current?.focus();
                           }}
-                          className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[12.5px] hover:bg-[var(--tp-bg-4)] ${
-                            isSelected ? "font-semibold" : ""
+                          className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[12.5px] ${
+                            isSelected
+                              ? "bg-[var(--tp-accent-tint)] hover:bg-[color-mix(in_srgb,var(--tp-accent)_23%,transparent)] text-[var(--tp-accent)] font-medium"
+                              : "text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
                           }`}
                         >
                           <span className="flex items-center gap-2 min-w-0">

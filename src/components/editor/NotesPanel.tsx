@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import Select from "../Select";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
@@ -323,16 +324,17 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
               ))}
 
               <div className="flex items-center gap-1.5 pt-0.5">
-                <select
+                <Select
+                  size="compact"
                   value={newReminderTag}
-                  onChange={(e) => setNewReminderTag(e.target.value as NoteReminder["tag"])}
+                  onChange={(val) => setNewReminderTag(val as NoteReminder["tag"])}
                   aria-label="Reminder tag"
-                  className="h-[28px] rounded-[var(--tp-radius-control)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] px-1.5 text-[13px] text-[var(--tp-t-1)] outline-none focus:border-[var(--tp-accent)]"
+                  className="shrink-0"
                 >
                   <option value="prep">{t("editor.panels.reminderPrep")}</option>
                   <option value="student">{t("editor.panels.reminderStudent")}</option>
                   <option value="followup">{t("editor.panels.reminderFollowup")}</option>
-                </select>
+                </Select>
                 <input
                   type="text"
                   value={newReminderText}
@@ -363,21 +365,21 @@ export function NotesPanel({ open, notes, onChange, onClose }: Props) {
         {editor && (
           <div className="shrink-0 space-y-1.5 border-b border-[var(--tp-b-1)] bg-[var(--tp-bg-1)] px-3 py-2">
             <div className="flex items-center gap-1.5">
-              <select
+              <Select
+                size="compact"
                 value={activeBlock}
                 aria-label="Text style"
-                onChange={(e) => {
-                  const v = e.target.value;
+                className="min-w-[70px] shrink-0"
+                onChange={(v) => {
                   if (v === "p") editor.chain().focus().setParagraph().run();
                   else editor.chain().focus().toggleHeading({ level: Number(v[1]) as 1 | 2 | 3 }).run();
                 }}
-                className="h-[28px] min-w-[66px] rounded-[var(--tp-radius-control)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-2)] px-2 text-[13px] font-medium text-[var(--tp-t-1)] outline-none focus:border-[var(--tp-accent)]"
               >
                 <option value="p">Text</option>
                 <option value="h1">H1</option>
                 <option value="h2">H2</option>
                 <option value="h3">H3</option>
-              </select>
+              </Select>
 
               <div className="flex flex-1 items-center justify-between rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] p-0.5">
                 <ToolbarBtn

@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 import type { Edge, Node } from "@xyflow/react";
 import {
   Check,
@@ -110,6 +110,23 @@ export function MindmapContextMenu({
 }: MindmapContextMenuProps) {
   const { t } = useTranslation();
 
+  const targetKey =
+    contextMenu.target.kind === "node"
+      ? `node:${contextMenu.target.nodeId}`
+      : contextMenu.target.kind === "edge"
+        ? `edge:${contextMenu.target.edgeId}`
+        : "pane";
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const first = contextMenuRef.current?.querySelector<HTMLElement>(
+        '[role="menuitem"]:not(:disabled)',
+      );
+      (first ?? contextMenuRef.current)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [contextMenuRef, targetKey]);
+
   const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     const target = event.target as HTMLElement | null;
@@ -145,9 +162,10 @@ export function MindmapContextMenu({
     <div
       ref={contextMenuRef}
       role="menu"
+      aria-label="Mindmap context menu"
       tabIndex={-1}
       onKeyDown={handleMenuKeyDown}
-      className={buildContextMenuClassName("z-50 min-w-[200px]")}
+      className={buildContextMenuClassName("z-[var(--tp-z-popover)] min-w-[200px]")}
       style={{
         top: contextMenu.y,
         left: contextMenu.x,
@@ -335,7 +353,7 @@ export function MindmapContextMenu({
                     type="color"
                     value={customNodeColor}
                     onChange={(event) => setCustomNodeColor(event.target.value)}
-                    className="h-7 w-10 rounded border border-[#444] bg-transparent cursor-pointer"
+                    className="h-7 w-10 rounded border border-[var(--tp-b-3)] bg-transparent cursor-pointer"
                     title={t("mindmap.contextMenu.customNodeColor")}
                   />
                   <button
@@ -494,7 +512,7 @@ export function MindmapContextMenu({
                 type="color"
                 value={customEdgeColor}
                 onChange={(event) => setCustomEdgeColor(event.target.value)}
-                className="h-7 w-10 rounded border border-[#444] bg-transparent cursor-pointer"
+                className="h-7 w-10 rounded border border-[var(--tp-b-3)] bg-transparent cursor-pointer"
                 title={t("mindmap.contextMenu.customEdgeColor")}
               />
               <button

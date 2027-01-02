@@ -50,10 +50,10 @@ it("previews OCR without writing, then applies only selected pages from the righ
     await act(async () => buttons("Select high-confidence")[0].click());
     // A new engine must never apply the selection from an earlier preview.
     await act(async () => picker.click());
-    const systemOption = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="option"]'))
+    const systemOption = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="option"]'))
       .find(el => el.querySelector("span span")?.textContent === "Apple Vision")!;
     await act(async () => {
-      systemOption.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      systemOption.click();
     });
     expect(picker.textContent).toContain("Apple Vision");
     expect(buttons("Update index")).toHaveLength(0);
@@ -92,11 +92,12 @@ it("falls back to Automatic when the bundled models are absent", async () => {
     const picker = container.querySelector<HTMLButtonElement>('[role="combobox"]')!;
     expect(picker.textContent).toContain("Automatic (Tesseract)");
     await act(async () => picker.click());
-    const labels = Array.from(container.querySelectorAll('[role="option"]')).map(el => el.textContent);
+    const labels = Array.from(document.body.querySelectorAll('[role="option"]')).map(el => el.textContent);
     expect(labels.some(text => text?.includes("PP-OCRv6"))).toBe(false);
     expect(labels.some(text => text?.includes("Tesseract"))).toBe(true);
   } finally {
     await act(async () => root.unmount());
+    container.remove();
     useAppStore.setState(initial, true);
     vi.unstubAllGlobals();
   }

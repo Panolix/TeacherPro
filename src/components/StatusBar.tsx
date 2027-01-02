@@ -1,7 +1,7 @@
 import { format } from "date-fns";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { FolderOpen, Loader2, Minus, Plus, Sparkles, X } from "lucide-react";
+import { Check, FolderOpen, Loader2, Minus, Plus, Sparkles, X } from "lucide-react";
 import { useAppStore } from "../store";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "../i18n/useTranslation";
@@ -83,6 +83,18 @@ export function StatusBar() {
 
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const zoomMenuRef = useRef<HTMLDivElement | null>(null);
+  const zoomMenuListRef = useRef<HTMLDivElement | null>(null);
+  const zoomTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!zoomMenuOpen) return;
+    const menu = zoomMenuListRef.current;
+    if (!menu) return;
+    const target =
+      menu.querySelector<HTMLButtonElement>('[role="menuitemradio"][aria-checked="true"]') ??
+      menu.querySelector<HTMLButtonElement>('[role="menuitemradio"]');
+    target?.focus();
+  }, [zoomMenuOpen]);
 
   useEffect(() => {
     if (!zoomMenuOpen) return;
@@ -93,15 +105,17 @@ export function StatusBar() {
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        e.stopPropagation();
+        e.preventDefault();
+        e.stopImmediatePropagation();
         setZoomMenuOpen(false);
+        zoomTriggerRef.current?.focus();
       }
     };
     window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [zoomMenuOpen]);
 
@@ -229,10 +243,12 @@ export function StatusBar() {
             <Minus className="w-3 h-3" />
           </button>
           <button
+            ref={zoomTriggerRef}
             type="button"
             onClick={() => setZoomMenuOpen((v) => !v)}
             title={t("statusBar.zoomPresets")}
             aria-label={t("statusBar.zoomPresets")}
+            aria-haspopup="menu"
             aria-expanded={zoomMenuOpen}
             className="inline-flex h-[28px] min-w-[46px] items-center justify-center rounded-[var(--tp-radius-control)] px-1.5 font-medium tabular-nums text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
           >
@@ -250,28 +266,59 @@ export function StatusBar() {
 
           {zoomMenuOpen && (
             <div
-              className="absolute bottom-full right-0 z-[var(--tp-z-popover)] mb-1.5 min-w-[150px] rounded-[var(--tp-radius-card)] py-1 shadow-lg"
-              style={{
-                background: "var(--tp-bg-2)",
-                border: "1px solid var(--tp-b-2)",
+              ref={zoomMenuListRef}
+              role="menu"
+              aria-label={t("statusBar.zoomPresets")}
+              onKeyDown={(e) => {
+                if (e.key === "Tab") {
+                  setZoomMenuOpen(false);
+                  return;
+                }
+                if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+                const items = Array.from(
+                  e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
+                );
+                if (items.length === 0) return;
+                e.preventDefault();
+                const currentIndex = items.findIndex((item) => item === document.activeElement);
+                let nextIndex: number;
+                if (e.key === "Home") {
+                  nextIndex = 0;
+                } else if (e.key === "End") {
+                  nextIndex = items.length - 1;
+                } else if (currentIndex === -1) {
+                  nextIndex = e.key === "ArrowDown" ? 0 : items.length - 1;
+                } else if (e.key === "ArrowDown") {
+                  nextIndex = (currentIndex + 1) % items.length;
+                } else {
+                  nextIndex = (currentIndex - 1 + items.length) % items.length;
+                }
+                items[nextIndex]?.focus();
               }}
+              className="absolute bottom-full right-0 z-[var(--tp-z-popover)] mb-1.5 min-w-[156px] rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] p-1 shadow-2xl"
             >
               <button
                 type="button"
+                role="menuitemradio"
+                aria-checked={lessonZoomMode === "fit"}
                 onClick={() => {
                   setLessonZoomMode("fit");
                   setZoomMenuOpen(false);
+                  zoomTriggerRef.current?.focus();
                 }}
-                className={`w-full px-3 py-1.5 text-left text-[13px] ${
+                className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] ${
                   lessonZoomMode === "fit"
-                    ? "text-[var(--tp-accent)]"
+                    ? "bg-[var(--tp-accent-tint)] hover:bg-[color-mix(in_srgb,var(--tp-accent)_23%,transparent)] text-[var(--tp-accent)] font-medium"
                     : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
                 }`}
               >
-                {t("statusBar.fitToWidth")}
+                <span>{t("statusBar.fitToWidth")}</span>
+                {lessonZoomMode === "fit" && (
+                  <Check className="w-3.5 h-3.5 shrink-0 text-[var(--tp-accent)]" aria-hidden="true" />
+                )}
               </button>
               <div
-                className="mx-2 my-1 h-px"
+                className="mx-1.5 my-1 h-px"
                 style={{ background: "var(--tp-b-1)" }}
               />
               {ZOOM_PRESETS.map((preset) => {
@@ -282,17 +329,23 @@ export function StatusBar() {
                   <button
                     key={preset}
                     type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
                     onClick={() => {
                       setLessonZoomFixed(preset);
                       setZoomMenuOpen(false);
+                      zoomTriggerRef.current?.focus();
                     }}
-                    className={`w-full px-3 py-1.5 text-left text-[13px] tabular-nums ${
+                    className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] tabular-nums ${
                       active
-                        ? "text-[var(--tp-accent)]"
+                        ? "bg-[var(--tp-accent-tint)] hover:bg-[color-mix(in_srgb,var(--tp-accent)_23%,transparent)] text-[var(--tp-accent)] font-medium"
                         : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
                     }`}
                   >
-                    {Math.round(preset * 100)}%
+                    <span>{Math.round(preset * 100)}%</span>
+                    {active && (
+                      <Check className="w-3.5 h-3.5 shrink-0 text-[var(--tp-accent)]" aria-hidden="true" />
+                    )}
                   </button>
                 );
               })}

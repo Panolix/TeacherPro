@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useTranslation } from "../i18n/useTranslation";
 import { OcrEngineSelect, type OcrMode, type OcrStatus } from "./OcrEngineSelect";
 import { IconButton } from "./ui/IconButton";
+import Select from "./Select";
 
 export interface PdfSource {
   subject: string;
@@ -73,6 +74,9 @@ export function OcrReview({ vaultPath, source, progress, onClose, status, initia
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy) {
+        if (document.querySelector('[role="combobox"][aria-expanded="true"]')) {
+          return;
+        }
         event.stopPropagation();
         onClose(false);
       }
@@ -119,9 +123,18 @@ export function OcrReview({ vaultPath, source, progress, onClose, status, initia
       {preview && page && (
         <>
           <div className="flex items-center flex-wrap gap-2">
-            <select className={input} value={index} aria-label={t("subjectDb.pdfPage")} onChange={e => setIndex(Number(e.target.value))}>
-              {preview.pages.map((p, i) => <option key={p.page} value={i}>{t("subjectDb.pdfPage")} {p.page} {p.uncertain ? "⚠" : ""} {selected.includes(p.page) ? "✓" : ""}</option>)}
-            </select>
+            <Select
+              className="is-auto min-w-[160px]"
+              value={String(index)}
+              aria-label={t("subjectDb.pdfPage")}
+              onChange={(val) => setIndex(Number(val))}
+            >
+              {preview.pages.map((p, i) => (
+                <option key={p.page} value={String(i)}>
+                  {t("subjectDb.pdfPage")} {p.page} {p.uncertain ? "⚠" : ""} {selected.includes(p.page) ? "✓" : ""}
+                </option>
+              ))}
+            </Select>
             <button className="tp-btn" disabled={!!busy} onClick={() => setSelected(preview.pages.filter(p => eligible(p) && !p.uncertain).map(p => p.page))}>{t("subjectDb.chooseConfident")}</button>
             <button className="tp-btn" disabled={!!busy} onClick={() => setSelected([])}>{t("subjectDb.clearPages")}</button>
           </div>

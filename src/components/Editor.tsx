@@ -1420,29 +1420,83 @@ export function Editor() {
     logDebug,
   });
 
+  const layerStateRef = useRef({
+    tableContextMenu,
+    slashMenu,
+    plannedCalendarOpen,
+    subjectDropdownOpen,
+    sidePanelOpen: chatOpen || notesOpen || methodBankOpen,
+  });
+  layerStateRef.current = {
+    tableContextMenu,
+    slashMenu,
+    plannedCalendarOpen,
+    subjectDropdownOpen,
+    sidePanelOpen: chatOpen || notesOpen || methodBankOpen,
+  };
+
   useEffect(() => {
-    const closeMenu = () => {
+    const closeOnMouseDown = (event: MouseEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest?.("[data-editor-context-menu]")) {
+        setTableContextMenu(null);
+      }
+      if (!target?.closest?.("[data-slash-menu]")) {
+        setSlashMenu(null);
+      }
+    };
+
+    const closeOnScroll = (event: Event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest?.("[data-editor-context-menu]")) {
+        setTableContextMenu(null);
+      }
+      if (!target?.closest?.("[data-slash-menu]")) {
+        setSlashMenu(null);
+      }
+    };
+
+    const closeOnResize = () => {
       setTableContextMenu(null);
       setSlashMenu(null);
     };
 
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key !== "Escape" || event.defaultPrevented) {
+        return;
+      }
+      const state = layerStateRef.current;
+      // Close only the highest-priority open layer per Escape press.
+      if (state.tableContextMenu) {
+        event.preventDefault();
         setTableContextMenu(null);
+      } else if (state.slashMenu) {
+        event.preventDefault();
         setSlashMenu(null);
+      } else if (state.plannedCalendarOpen) {
+        event.preventDefault();
         setPlannedCalendarOpen(false);
+      } else if (state.subjectDropdownOpen) {
+        event.preventDefault();
         setSubjectDropdownOpen(false);
+      } else if (state.sidePanelOpen) {
+        event.preventDefault();
         closeEditorSidePanels();
       }
     };
 
-    window.addEventListener("click", closeMenu);
-    // Bubble phase: modal dialogs register capture-phase Escape handlers that
-    // stop propagation, so Escape inside a modal never closes side panels.
+    window.addEventListener("mousedown", closeOnMouseDown);
+    window.addEventListener("scroll", closeOnScroll, true);
+    window.addEventListener("resize", closeOnResize);
+    // Bubble phase: modal dialogs and nested menus register capture-phase
+    // Escape handlers that stop propagation, so Escape inside them never
+    // closes lower layers.
     window.addEventListener("keydown", onEscape);
 
     return () => {
-      window.removeEventListener("click", closeMenu);
+      window.removeEventListener("mousedown", closeOnMouseDown);
+      window.removeEventListener("scroll", closeOnScroll, true);
+      window.removeEventListener("resize", closeOnResize);
       window.removeEventListener("keydown", onEscape);
     };
   }, [closeEditorSidePanels, setSlashMenu]);
@@ -1784,6 +1838,13 @@ export function Editor() {
         slashMenu={slashMenu}
         suggestions={slashSuggestions}
         onSelect={insertMethodFromSlash}
+        onHoverIndex={(index) =>
+          setSlashMenu((prev) =>
+            prev && prev.selectedIndex !== index
+              ? { ...prev, selectedIndex: index }
+              : prev,
+          )
+        }
       />
 
       <CustomTableDialog

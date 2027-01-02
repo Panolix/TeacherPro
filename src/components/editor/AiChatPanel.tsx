@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -125,6 +125,7 @@ export function AiChatPanel({
 }: Props) {
   const { t, language } = useTranslation();
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const ctxPanelId = useId();
   const [ctxOpen, setCtxOpen] = useState(false);
   const [openCiteKey, setOpenCiteKey] = useState<string | null>(null);
   const [expandedSourcesMsg, setExpandedSourcesMsg] = useState<Set<string>>(new Set());
@@ -192,7 +193,7 @@ export function AiChatPanel({
             onClick={() => onClearMessages()}
             title={t("editor.panels.clearChatHistory")}
             aria-label={t("editor.panels.clearChatHistory")}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:bg-[rgba(244,67,54,0.12)] hover:text-[#f87171] disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-[var(--tp-t-3)]"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-3)] hover:bg-[var(--tp-danger-tint)] hover:text-[#f87171] disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-[var(--tp-t-3)]"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -240,7 +241,7 @@ export function AiChatPanel({
           role="log"
           aria-live="polite"
           aria-relevant="additions"
-          className="flex-1 overflow-y-auto bg-[var(--tp-bg-app)] px-3.5 py-3.5 space-y-4 [scrollbar-width:thin] [scrollbar-color:var(--tp-scrollbar-thumb)_var(--tp-scrollbar-track)] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[var(--tp-scrollbar-track)] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--tp-scrollbar-thumb)]"
+          className="flex-1 overflow-y-auto bg-[var(--tp-bg-app)] px-3.5 py-3.5 space-y-4 [scrollbar-color:var(--tp-scrollbar-thumb)_var(--tp-scrollbar-track)] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[var(--tp-scrollbar-track)] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--tp-scrollbar-thumb)]"
         >
           {messages.length === 0 && (
             <div className="flex h-full flex-col items-center justify-center gap-3">
@@ -341,6 +342,7 @@ export function AiChatPanel({
                         {!autoOpenSources && (
                           <button
                             type="button"
+                            aria-expanded={sourcesOpen}
                             onClick={() => toggleSourcesDrawer(message.id)}
                             className="inline-flex h-[28px] items-center gap-1.5 rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] px-2.5 text-[13px] font-medium text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
                           >
@@ -373,6 +375,7 @@ export function AiChatPanel({
                                 <div className="px-2.5 py-2 space-y-1.5">
                                   <button
                                     type="button"
+                                    aria-expanded={isExpanded}
                                     onClick={() => setOpenCiteKey(isExpanded ? null : key)}
                                     className="flex items-start gap-2 w-full text-left"
                                   >
@@ -448,6 +451,7 @@ export function AiChatPanel({
                       <div>
                         <button
                           type="button"
+                          aria-expanded={expandedThinking.has(message.id)}
                           onClick={() => onToggleThinkingMessage(message.id)}
                           className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--tp-t-3)] hover:text-[var(--tp-t-1)]"
                         >
@@ -489,7 +493,10 @@ export function AiChatPanel({
 
         {/* Context Budget Popover */}
         {ctxOpen && chatContextBudget && (
-          <div className="shrink-0 border-t border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] px-3 py-2 space-y-1.5 text-[13px]">
+          <div
+            id={ctxPanelId}
+            className="shrink-0 border-t border-[var(--tp-b-1)] bg-[var(--tp-bg-2)] px-3 py-2 space-y-1.5 text-[13px]"
+          >
             <div className="flex items-center justify-between text-[var(--tp-t-2)] font-medium">
               <span>Context</span>
               <span className="font-mono tabular-nums">
@@ -565,9 +572,9 @@ export function AiChatPanel({
                   aria-pressed={modelSupportsThinking && thinkingEnabled}
                   className={`inline-flex h-[28px] items-center gap-1 rounded-[var(--tp-radius-control)] border border-transparent px-2 text-[13px] font-medium whitespace-nowrap ${
                     modelSupportsThinking && thinkingEnabled
-                      ? "bg-[rgba(56,174,230,0.16)] text-[var(--tp-accent)] hover:bg-[rgba(56,174,230,0.22)]"
+                      ? "bg-[color-mix(in_srgb,var(--tp-accent)_16%,transparent)] text-[var(--tp-accent)] hover:bg-[color-mix(in_srgb,var(--tp-accent)_22%,transparent)]"
                       : modelSupportsThinking
-                        ? "bg-[#1e1e21] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                        ? "bg-[var(--tp-bg-3)] text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
                         : "text-[var(--tp-t-3)] opacity-40 cursor-not-allowed"
                   }`}
                 >
@@ -588,6 +595,8 @@ export function AiChatPanel({
                 {chatContextBudget && (
                   <button
                     type="button"
+                    aria-expanded={ctxOpen}
+                    aria-controls={ctxPanelId}
                     onClick={() => setCtxOpen((prev) => !prev)}
                     title={`${formatTokens(usedTokens)} / ${formatTokens(totalTokens)} (${ctxPct}%)`}
                     className="inline-flex h-[28px] items-center justify-center rounded-[var(--tp-radius-control)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-3)] px-2 font-mono text-[13px] font-medium tabular-nums text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)]"

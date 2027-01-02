@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 export interface ContextMenuItem {
@@ -47,11 +47,19 @@ interface Props {
 }
 
 const VIEWPORT_PAD = 8;
+const SUBMENU_CLOSE_DELAY_MS = 220;
 
 export function ContextMenu({ x, y, items, onClose, ariaLabel, alignIcons = false }: Props) {
+  const menuId = useId();
   const ref = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const pendingSubmenuFocusRef = useRef<string | null>(null);
   const [pos, setPos] = useState({ x, y });
   const [openSubmenuIdx, setOpenSubmenuIdx] = useState<number | null>(null);
+  const openSubmenuIdxRef = useRef<number | null>(null);
+  openSubmenuIdxRef.current = openSubmenuIdx;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const submenuOpenTimer = useRef<number | null>(null);
   const submenuCloseTimer = useRef<number | null>(null);
   const hasAnyIcon = alignIcons || items.some((entry) => Boolean((entry as ContextMenuItem).icon));
@@ -68,31 +76,59 @@ export function ContextMenu({ x, y, items, onClose, ariaLabel, alignIcons = fals
       submenuCloseTimer.current = null;
     }
   };
+  const scheduleCloseSubmenu = (onlyIdx?: number) => {
+    cancelCloseTimer();
+    submenuCloseTimer.current = window.setTimeout(() => {
+      if (onlyIdx === undefined) {
+        setOpenSubmenuIdx(null);
+      } else {
+        setOpenSubmenuIdx((cur) => (cur === onlyIdx ? null : cur));
+      }
+    }, SUBMENU_CLOSE_DELAY_MS);
+  };
 
-  // Close on outside click / Escape
+  // Close on outside click / capture-phase Escape
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       const target = e.target as Element | null;
       if (ref.current && ref.current.contains(target as Node)) return;
       // Submenus are portaled to document.body so ancestor transforms can never displace them.
       if (target?.closest?.(".tp-cm-submenu-pop")) return;
-      onClose();
+      onCloseRef.current();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const curSubIdx = openSubmenuIdxRef.current;
+      if (curSubIdx !== null) {
+        const trigger = ref.current?.querySelector<HTMLElement>(
+          `[data-menu-idx="${curSubIdx}"]`,
+        );
+        setOpenSubmenuIdx(null);
+        trigger?.focus();
+        return;
+      }
+      const prev = previousFocusRef.current;
+      onCloseRef.current();
+      if (prev && prev.isConnected && typeof prev.focus === "function") {
+        prev.focus();
+      }
     };
     window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       cancelOpenTimer();
       cancelCloseTimer();
     };
-  }, [onClose]);
+  }, []);
 
-  // Move keyboard focus into the menu when it opens.
+  // Capture previously focused element and move keyboard focus into the menu when it opens.
   useEffect(() => {
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const frame = requestAnimationFrame(() => {
       const first = ref.current?.querySelector<HTMLElement>(
         ".tp-cm-item:not(.disabled)",
@@ -102,15 +138,28 @@ export function ContextMenu({ x, y, items, onClose, ariaLabel, alignIcons = fals
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  // When ArrowRight opens a portalled submenu, focus its first enabled item once mounted & visible.
+  useEffect(() => {
+    const targetSubmenuId = pendingSubmenuFocusRef.current;
+    if (openSubmenuIdx === null || !targetSubmenuId) return;
+    const submenuEl = document.getElementById(targetSubmenuId);
+    if (!submenuEl) return;
+    pendingSubmenuFocusRef.current = null;
+    const firstSub = submenuEl.querySelector<HTMLElement>(
+      ".tp-cm-item:not(.disabled)",
+    );
+    firstSub?.focus();
+  }, [openSubmenuIdx]);
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (!ref.current) return;
-    const items = Array.from(
+    const menuItems = Array.from(
       ref.current.querySelectorAll<HTMLElement>(
         ":scope > .tp-cm-item:not(.disabled)",
       ),
     );
-    if (items.length === 0) return;
-    const activeIndex = items.indexOf(document.activeElement as HTMLElement);
+    if (menuItems.length === 0) return;
+    const activeIndex = menuItems.indexOf(document.activeElement as HTMLElement);
 
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -119,12 +168,12 @@ export function ContextMenu({ x, y, items, onClose, ariaLabel, alignIcons = fals
         activeIndex < 0
           ? event.key === "ArrowDown"
             ? 0
-            : items.length - 1
-          : (activeIndex + delta + items.length) % items.length;
-      items[next]?.focus();
+            : menuItems.length - 1
+          : (activeIndex + delta + menuItems.length) % menuItems.length;
+      menuItems[next]?.focus();
     } else if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
-      items[event.key === "Home" ? 0 : items.length - 1]?.focus();
+      menuItems[event.key === "Home" ? 0 : menuItems.length - 1]?.focus();
     } else if (event.key === "Enter" || event.key === " ") {
       const focused = document.activeElement as HTMLElement | null;
       if (
@@ -135,25 +184,29 @@ export function ContextMenu({ x, y, items, onClose, ariaLabel, alignIcons = fals
         focused.click();
       }
     } else if (event.key === "ArrowRight" && activeIndex >= 0) {
-      if (items[activeIndex].classList.contains("has-submenu")) {
+      const activeItem = menuItems[activeIndex];
+      if (activeItem.classList.contains("has-submenu")) {
         event.preventDefault();
-        items[activeIndex].click();
-        requestAnimationFrame(() => {
-          const firstSub = items[activeIndex].querySelector<HTMLElement>(
-            '.tp-cm-submenu-pop .tp-cm-item:not(.disabled)',
-          );
-          firstSub?.focus();
-        });
+        const submenuId = activeItem.getAttribute("data-submenu-id");
+        const idxAttr = activeItem.getAttribute("data-menu-idx");
+        const itemIdx = idxAttr !== null ? Number(idxAttr) : null;
+        if (submenuId) {
+          const existingSub = document.getElementById(submenuId);
+          if (existingSub) {
+            existingSub.querySelector<HTMLElement>(".tp-cm-item:not(.disabled)")?.focus();
+          } else if (itemIdx !== null && !Number.isNaN(itemIdx)) {
+            pendingSubmenuFocusRef.current = submenuId;
+            setOpenSubmenuIdx(itemIdx);
+          }
+        }
       }
     } else if (event.key === "ArrowLeft" && openSubmenuIdx !== null) {
-      const target = event.target as HTMLElement | null;
-      const submenuEl = target?.closest<HTMLElement>(".tp-cm-submenu-pop");
-      if (submenuEl) {
-        event.preventDefault();
-        const trigger = submenuEl.parentElement;
-        setOpenSubmenuIdx(null);
-        trigger?.focus();
-      }
+      event.preventDefault();
+      const trigger = ref.current.querySelector<HTMLElement>(
+        `[data-menu-idx="${openSubmenuIdx}"]`,
+      );
+      setOpenSubmenuIdx(null);
+      trigger?.focus();
     }
   };
 
@@ -178,8 +231,8 @@ export function ContextMenu({ x, y, items, onClose, ariaLabel, alignIcons = fals
     if (nx < VIEWPORT_PAD) nx = VIEWPORT_PAD;
     // Ensure menu doesn't overflow top edge
     if (ny < VIEWPORT_PAD) ny = VIEWPORT_PAD;
-    if (nx !== pos.x || ny !== pos.y) setPos({ x: nx, y: ny });
-  }, [x, y, items, pos.x, pos.y]);
+    setPos((prev) => (prev.x !== nx || prev.y !== ny ? { x: nx, y: ny } : prev));
+  }, [x, y, items]);
 
   const renderItem = (entry: ContextMenuEntry, idx: number) => {
     if ((entry as ContextMenuDivider).type === "divider") {
@@ -215,15 +268,19 @@ export function ContextMenu({ x, y, items, onClose, ariaLabel, alignIcons = fals
     const it = entry as ContextMenuItem;
     const hasSubmenu = !!it.submenu && it.submenu.length > 0;
     const isSubmenuOpen = openSubmenuIdx === idx;
+    const submenuId = hasSubmenu ? `${menuId}-submenu-${idx}` : undefined;
 
     return (
       <SubmenuItem
         key={`i-${idx}`}
         item={it}
+        itemIdx={idx}
+        submenuId={submenuId}
         hasSubmenu={hasSubmenu}
         isOpen={isSubmenuOpen}
         reserveIconGutter={hasAnyIcon}
         onClose={onClose}
+        onCloseSubmenu={() => setOpenSubmenuIdx(null)}
         onMouseEnterItem={() => {
           cancelCloseTimer();
           if (hasSubmenu) {
@@ -235,14 +292,15 @@ export function ContextMenu({ x, y, items, onClose, ariaLabel, alignIcons = fals
           } else {
             cancelOpenTimer();
             if (openSubmenuIdx !== null) {
-              submenuCloseTimer.current = window.setTimeout(() => {
-                setOpenSubmenuIdx(null);
-              }, 250);
+              scheduleCloseSubmenu();
             }
           }
         }}
         onMouseLeaveItem={() => {
           cancelOpenTimer();
+          if (hasSubmenu && isSubmenuOpen) {
+            scheduleCloseSubmenu(idx);
+          }
         }}
         onClickItem={(e) => {
           if (it.disabled) return;
@@ -256,9 +314,7 @@ export function ContextMenu({ x, y, items, onClose, ariaLabel, alignIcons = fals
         }}
         onSubmenuMouseEnter={() => cancelCloseTimer()}
         onSubmenuMouseLeave={() => {
-          submenuCloseTimer.current = window.setTimeout(() => {
-            setOpenSubmenuIdx((cur) => (cur === idx ? null : cur));
-          }, 200);
+          scheduleCloseSubmenu(idx);
         }}
       />
     );
@@ -275,10 +331,17 @@ export function ContextMenu({ x, y, items, onClose, ariaLabel, alignIcons = fals
         position: "fixed",
         top: pos.y,
         left: pos.x,
-        zIndex: "var(--tp-z-popover)",
+        zIndex: "var(--tp-z-dialog)",
       }}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={handleKeyDown}
+      onMouseEnter={() => cancelCloseTimer()}
+      onMouseLeave={() => {
+        cancelOpenTimer();
+        if (openSubmenuIdx !== null) {
+          scheduleCloseSubmenu();
+        }
+      }}
     >
       {items.map((entry, idx) => renderItem(entry, idx))}
     </div>
@@ -288,10 +351,13 @@ export function ContextMenu({ x, y, items, onClose, ariaLabel, alignIcons = fals
 // Internal: a single item that may render a submenu, with viewport-aware positioning
 function SubmenuItem({
   item,
+  itemIdx,
+  submenuId,
   hasSubmenu,
   isOpen,
   reserveIconGutter,
   onClose,
+  onCloseSubmenu,
   onMouseEnterItem,
   onMouseLeaveItem,
   onClickItem,
@@ -299,10 +365,13 @@ function SubmenuItem({
   onSubmenuMouseLeave,
 }: {
   item: ContextMenuItem;
+  itemIdx: number;
+  submenuId?: string;
   hasSubmenu: boolean;
   isOpen: boolean;
   reserveIconGutter: boolean;
   onClose: () => void;
+  onCloseSubmenu: () => void;
   onMouseEnterItem: () => void;
   onMouseLeaveItem: () => void;
   onClickItem: (e: React.MouseEvent) => void;
@@ -316,7 +385,7 @@ function SubmenuItem({
   const [submenuStyle, setSubmenuStyle] = useState<React.CSSProperties>({
     position: "fixed",
     visibility: "hidden",
-    zIndex: 1001,
+    zIndex: "var(--tp-z-dialog)",
   });
 
   useLayoutEffect(() => {
@@ -353,14 +422,18 @@ function SubmenuItem({
       top,
       left,
       visibility: "visible",
-      zIndex: 1001,
+      zIndex: "var(--tp-z-dialog)",
     });
   }, [isOpen]);
 
   // Reset visibility while closed so next open re-measures
   useEffect(() => {
     if (!isOpen) {
-      setSubmenuStyle({ position: "fixed", visibility: "hidden", zIndex: 1001 });
+      setSubmenuStyle({
+        position: "fixed",
+        visibility: "hidden",
+        zIndex: "var(--tp-z-dialog)",
+      });
     }
   }, [isOpen]);
 
@@ -369,8 +442,12 @@ function SubmenuItem({
       ref={itemRef}
       role="menuitem"
       tabIndex={item.disabled ? -1 : 0}
+      data-menu-idx={itemIdx}
+      data-submenu-id={submenuId}
       aria-disabled={item.disabled || undefined}
-      aria-haspopup={hasSubmenu || undefined}
+      aria-haspopup={hasSubmenu ? "menu" : undefined}
+      aria-expanded={hasSubmenu ? isOpen : undefined}
+      aria-controls={hasSubmenu && isOpen ? submenuId : undefined}
       className={`tp-cm-item ${item.danger ? "danger" : ""} ${item.active ? "active" : ""} ${item.disabled ? "disabled" : ""} ${hasSubmenu ? "has-submenu" : ""}`}
       onMouseEnter={onMouseEnterItem}
       onMouseLeave={onMouseLeaveItem}
@@ -388,15 +465,17 @@ function SubmenuItem({
       {hasSubmenu && isOpen && createPortal(
         <div
           ref={submenuRef}
+          id={submenuId}
           role="menu"
           className="tp-context-menu tp-cm-submenu-pop"
-          style={{ ...submenuStyle, zIndex: "var(--tp-z-dialog)" }}
+          style={submenuStyle}
           onMouseEnter={onSubmenuMouseEnter}
           onMouseLeave={onSubmenuMouseLeave}
           onKeyDown={(e) => {
             if (e.key === "ArrowLeft") {
               e.preventDefault();
               e.stopPropagation();
+              onCloseSubmenu();
               itemRef.current?.focus();
               return;
             }

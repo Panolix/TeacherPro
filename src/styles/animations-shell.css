@@ -58,9 +58,6 @@ button:where(:active):not(:disabled) {
 }
 
 /* Calm Studio overlay & panel animations */
-.tp-side-panel-overlay {
-  animation: tp-fade-in 180ms var(--tp-ease) both;
-}
 @keyframes tp-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -108,9 +105,20 @@ button:where(:active):not(:disabled) {
   /* Instant 0ms open (picked Cross-Suite Dropdown C) */
   transform-origin: top left;
 }
-@keyframes tp-context-pop {
-  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+
+/* Suppress global Silk Press scale bounce inside dropdown/context menu options,
+   dropdown/menu triggers, disclosure/accordion headers (e.g. Scan-Optionen),
+   tabs, and toggle switches. */
+[role="option"]:active,
+[role="menuitem"]:active,
+[role="combobox"]:active,
+[role="switch"]:active,
+.tp-toggle:active,
+[role="tablist"] button:active,
+button[aria-haspopup]:active,
+button[aria-expanded]:active,
+.tp-cm-item:active {
+  transform: none !important;
 }
 
 .tp-accent-btn {
@@ -165,8 +173,7 @@ button:where(:active):not(:disabled) {
   color: var(--tp-t-1);
 }
 
-.tp-chrome-btn,
-.tp-topact {
+.tp-chrome-btn {
   cursor: pointer;
   transition:
     background-color 80ms ease-out,
@@ -190,29 +197,6 @@ button:where(:active):not(:disabled) {
   color: var(--tp-t-1);
 }
 
-.tp-topact {
-  background: var(--tp-bg-3);
-  border: 1px solid var(--tp-b-2);
-  color: var(--tp-t-1);
-}
-.tp-topact:hover:not(:disabled) {
-  background: var(--tp-bg-4);
-  color: var(--tp-t-1);
-}
-.tp-topact--accent,
-.tp-topact--accent:hover:not(:disabled) {
-  background: var(--tp-accent);
-  border-color: var(--tp-accent);
-  color: #06131c;
-}
-.tp-topact--accent:hover:not(:disabled) {
-  background: var(--tp-accent-hover);
-  border-color: var(--tp-accent-hover);
-}
-.tp-topact:disabled {
-  cursor: not-allowed;
-}
-
 .tp-topbar-tab {
   background: transparent;
   border: 1px solid transparent;
@@ -228,10 +212,6 @@ button:where(:active):not(:disabled) {
   border-color: transparent;
   color: var(--tp-accent);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
-}
-
-.tp-sidebar-item {
-  transition: none;
 }
 
 .tp-grab {

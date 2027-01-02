@@ -33,18 +33,26 @@ export function extractSlashQuery(textBefore: string): string | null {
   return match ? (match[1] ?? "") : null;
 }
 
-/** Clamp the slash popover coordinates inside the current viewport. */
+/** Clamp the slash popover coordinates inside the current viewport, flipping upward when below overflows. */
 export function clampSlashMenuPosition(
   left: number,
   bottom: number,
   viewportWidth: number,
   viewportHeight: number,
+  top?: number,
+  height: number = SLASH_MENU_MAX_HEIGHT,
 ): { x: number; y: number } {
   const maxX = Math.max(SLASH_MENU_MARGIN, viewportWidth - SLASH_MENU_WIDTH - SLASH_MENU_MARGIN);
-  const maxY = Math.max(SLASH_MENU_MARGIN, viewportHeight - SLASH_MENU_MAX_HEIGHT - SLASH_MENU_MARGIN);
+  const maxY = Math.max(SLASH_MENU_MARGIN, viewportHeight - height - SLASH_MENU_MARGIN);
+  const belowY = bottom + 6;
+  const overflowsBelow = belowY + height + SLASH_MENU_MARGIN > viewportHeight;
+  const rawY =
+    overflowsBelow && typeof top === "number"
+      ? top - height - 6
+      : belowY;
   return {
     x: Math.max(SLASH_MENU_MARGIN, Math.min(left, maxX)),
-    y: Math.max(SLASH_MENU_MARGIN, Math.min(bottom + 6, maxY)),
+    y: Math.max(SLASH_MENU_MARGIN, Math.min(rawY, maxY)),
   };
 }
 

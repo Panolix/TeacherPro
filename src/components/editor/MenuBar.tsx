@@ -1,5 +1,5 @@
 import type { Editor as TipTapEditor } from "@tiptap/react";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   AlignCenter,
   AlignJustify,
@@ -45,6 +45,47 @@ const COLOR_PALETTE_WIDTH = 128;
 const COLOR_PALETTE_HEIGHT = 108;
 const COLOR_PALETTE_GAP = 8;
 
+type PopoverPos = { top: number; left: number };
+
+function computeRailPopoverPos(
+  anchor: Element,
+  popWidth: number,
+  popHeight: number,
+  gap = 8,
+  topOffset = 0,
+): PopoverPos {
+  const rect = anchor.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  let left = rect.left - popWidth - gap;
+  if (left < 8 && rect.right + gap + popWidth <= vw - 8) {
+    left = rect.right + gap;
+  }
+  left = Math.min(Math.max(8, left), Math.max(8, vw - popWidth - 8));
+
+  let top = rect.top + topOffset;
+  if (top + popHeight > vh - 8) {
+    top = rect.bottom - popHeight;
+  }
+  top = Math.min(Math.max(8, top), Math.max(8, vh - popHeight - 8));
+
+  return { top, left };
+}
+
+function isAnchorOutOfViewport(anchor: Element): boolean {
+  const rect = anchor.getBoundingClientRect();
+  return (
+    rect.bottom < 0 ||
+    rect.top > window.innerHeight ||
+    rect.right < 0 ||
+    rect.left > window.innerWidth
+  );
+}
+
+function samePos(a: PopoverPos | null, b: PopoverPos): boolean {
+  return !!a && Math.abs(a.top - b.top) <= 0.5 && Math.abs(a.left - b.left) <= 0.5;
+}
+
 export const MenuBar = ({
   editor,
   onInsertCustomTable,
@@ -67,14 +108,37 @@ export const MenuBar = ({
   const { t } = useTranslation();
   // Force a re-render when the editor state changes so active buttons update
   const [, setForceUpdate] = useState(0);
+  const fontFamilyGroupIdPrefix = useId();
   const [fontSizeOpen, setFontSizeOpen] = useState(false);
+  const [fontSizePos, setFontSizePos] = useState<PopoverPos>({ top: 0, left: 0 });
   const fontSizeWrapRef = useRef<HTMLDivElement>(null);
+  const fontSizeTriggerRef = useRef<HTMLButtonElement>(null);
+  const fontSizePopoverRef = useRef<HTMLDivElement>(null);
+
   const [linkOpen, setLinkOpen] = useState(false);
+  const [linkPos, setLinkPos] = useState<PopoverPos>({ top: 0, left: 0 });
   const [linkUrl, setLinkUrl] = useState("");
   const linkWrapRef = useRef<HTMLDivElement>(null);
+  const linkTriggerRef = useRef<HTMLButtonElement>(null);
+  const linkPopoverRef = useRef<HTMLDivElement>(null);
+
   const [fontFamilyOpen, setFontFamilyOpen] = useState(false);
-  const [palette, setPalette] = useState<{ kind: "text" | "underline" | "highlight"; top: number; left: number } | null>(null);
+  const [fontFamilyPos, setFontFamilyPos] = useState<PopoverPos>({ top: 0, left: 0 });
   const fontFamilyWrapRef = useRef<HTMLDivElement>(null);
+  const fontFamilyTriggerRef = useRef<HTMLButtonElement>(null);
+  const fontFamilyPopoverRef = useRef<HTMLDivElement>(null);
+
+  const [palette, setPalette] = useState<{ kind: "text" | "underline" | "highlight"; top: number; left: number } | null>(null);
+  const colorPaletteRef = useRef<HTMLDivElement>(null);
+  const colorTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const colorSplitRefs = useRef<Partial<Record<"text" | "underline" | "highlight", HTMLDivElement | null>>>({});
+
+  const closeAllPopovers = useCallback(() => {
+    setFontSizeOpen(false);
+    setFontFamilyOpen(false);
+    setLinkOpen(false);
+    setPalette(null);
+  }, []);
 
   useEffect(() => {
     if (!editor) return;
@@ -92,99 +156,172 @@ export const MenuBar = ({
     };
   }, [editor]);
 
-  // Close font-size dropdown on outside click / Escape
-  useEffect(() => {
-    if (!fontSizeOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (fontSizeWrapRef.current && !fontSizeWrapRef.current.contains(e.target as Node)) {
+  const repositionActivePopover = useCallback(() => {
+    if (fontSizeOpen) {
+      const anchor = fontSizeWrapRef.current;
+      const pop = fontSizePopoverRef.current;
+      if (!anchor) return;
+      if (isAnchorOutOfViewport(anchor)) {
         setFontSizeOpen(false);
+        return;
       }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFontSizeOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [fontSizeOpen]);
-
-  // Close link popover on outside click / Escape
-  useEffect(() => {
-    if (!linkOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (linkWrapRef.current && !linkWrapRef.current.contains(e.target as Node)) {
-        setLinkOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLinkOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [linkOpen]);
-
-  // Close font-family popover on outside click / Escape
-  useEffect(() => {
-    if (!fontFamilyOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (fontFamilyWrapRef.current && !fontFamilyWrapRef.current.contains(e.target as Node)) {
+      const rect = pop?.getBoundingClientRect();
+      const next = computeRailPopoverPos(anchor, rect?.width || 84, rect?.height || 240);
+      setFontSizePos((prev) => (samePos(prev, next) ? prev : next));
+    } else if (fontFamilyOpen) {
+      const anchor = fontFamilyWrapRef.current;
+      const pop = fontFamilyPopoverRef.current;
+      if (!anchor) return;
+      if (isAnchorOutOfViewport(anchor)) {
         setFontFamilyOpen(false);
+        return;
       }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFontFamilyOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [fontFamilyOpen]);
+      const rect = pop?.getBoundingClientRect();
+      const next = computeRailPopoverPos(anchor, rect?.width || 172, rect?.height || 320);
+      setFontFamilyPos((prev) => (samePos(prev, next) ? prev : next));
+    } else if (linkOpen) {
+      const anchor = linkWrapRef.current;
+      const pop = linkPopoverRef.current;
+      if (!anchor) return;
+      if (isAnchorOutOfViewport(anchor)) {
+        setLinkOpen(false);
+        return;
+      }
+      const rect = pop?.getBoundingClientRect();
+      const next = computeRailPopoverPos(anchor, rect?.width || 256, rect?.height || 88);
+      setLinkPos((prev) => (samePos(prev, next) ? prev : next));
+    } else if (palette) {
+      const anchor = colorSplitRefs.current[palette.kind];
+      const pop = colorPaletteRef.current;
+      if (!anchor) return;
+      if (isAnchorOutOfViewport(anchor)) {
+        setPalette(null);
+        return;
+      }
+      const rect = pop?.getBoundingClientRect();
+      const next = computeRailPopoverPos(
+        anchor,
+        rect?.width || COLOR_PALETTE_WIDTH,
+        rect?.height || COLOR_PALETTE_HEIGHT,
+        COLOR_PALETTE_GAP,
+        -8,
+      );
+      setPalette((prev) => (prev && !samePos(prev, next) ? { ...prev, ...next } : prev));
+    }
+  }, [fontSizeOpen, fontFamilyOpen, linkOpen, palette]);
 
-  // Close the colour palette on outside click / Escape.
+  useLayoutEffect(() => {
+    if (!fontSizeOpen && !fontFamilyOpen && !linkOpen && !palette) return;
+    repositionActivePopover();
+  }, [fontSizeOpen, fontFamilyOpen, linkOpen, palette, repositionActivePopover]);
+
+  // Unified outside click, scroll/resize repositioning, and capture-phase Escape handling
   useEffect(() => {
-    if (!palette) return;
+    if (!fontSizeOpen && !fontFamilyOpen && !linkOpen && !palette) return;
+
+    const getActivePopover = () => {
+      if (fontSizeOpen) return fontSizePopoverRef.current;
+      if (fontFamilyOpen) return fontFamilyPopoverRef.current;
+      if (linkOpen) return linkPopoverRef.current;
+      if (palette) return colorPaletteRef.current;
+      return null;
+    };
+
     const onDown = (e: MouseEvent) => {
       const target = e.target as Element | null;
-      const el = document.getElementById("tp-rail-color-palette");
-      if (el && el.contains(target as Node)) return;
-      // Let the split button's own click/contextmenu handler toggle closed instead of close-then-reopen.
-      if (target?.closest?.(`[data-color-split="${palette.kind}"]`)) return;
-      setPalette(null);
+      if (fontSizeOpen && fontSizeWrapRef.current && !fontSizeWrapRef.current.contains(target as Node)) {
+        setFontSizeOpen(false);
+      }
+      if (fontFamilyOpen && fontFamilyWrapRef.current && !fontFamilyWrapRef.current.contains(target as Node)) {
+        setFontFamilyOpen(false);
+      }
+      if (linkOpen && linkWrapRef.current && !linkWrapRef.current.contains(target as Node)) {
+        setLinkOpen(false);
+      }
+      if (palette) {
+        const el = colorPaletteRef.current;
+        if (el && el.contains(target as Node)) return;
+        // Let the split button's own click/contextmenu handler toggle closed instead of close-then-reopen.
+        if (target?.closest?.(`[data-color-split="${palette.kind}"]`)) return;
+        setPalette(null);
+      }
     };
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPalette(null);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (fontSizeOpen) {
+          setFontSizeOpen(false);
+          fontSizeTriggerRef.current?.focus();
+        } else if (fontFamilyOpen) {
+          setFontFamilyOpen(false);
+          fontFamilyTriggerRef.current?.focus();
+        } else if (linkOpen) {
+          setLinkOpen(false);
+          linkTriggerRef.current?.focus();
+        } else if (palette) {
+          setPalette(null);
+          colorTriggerRef.current?.focus();
+        }
+      }
     };
+
+    const onScroll = (e: Event) => {
+      const pop = getActivePopover();
+      const target = e.target;
+      if (pop && target instanceof Node && pop.contains(target)) {
+        return;
+      }
+      repositionActivePopover();
+    };
+
+    const onResize = () => repositionActivePopover();
+
     window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
     };
-  }, [palette]);
+  }, [fontSizeOpen, fontFamilyOpen, linkOpen, palette, repositionActivePopover]);
 
   const openLinkPopover = useCallback(() => {
     if (!editor) {
       return;
     }
+    if (linkOpen) {
+      setLinkOpen(false);
+      linkTriggerRef.current?.focus();
+      return;
+    }
+    closeAllPopovers();
     setLinkUrl(editor.getAttributes("link").href || "");
+    if (linkWrapRef.current) {
+      setLinkPos(computeRailPopoverPos(linkWrapRef.current, 256, 88));
+    }
     setLinkOpen(true);
-  }, [editor]);
+  }, [editor, linkOpen, closeAllPopovers]);
 
   // Mod+K (dispatched from the link extension shortcut) opens the popover.
   useEffect(() => {
-    const handleOpen = () => openLinkPopover();
+    const handleOpen = () => {
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (!editor) return;
+      closeAllPopovers();
+      setLinkUrl(editor.getAttributes("link").href || "");
+      if (linkWrapRef.current) {
+        setLinkPos(computeRailPopoverPos(linkWrapRef.current, 256, 88));
+      }
+      setLinkOpen(true);
+    };
     window.addEventListener("tp:open-link-popover", handleOpen);
     return () => window.removeEventListener("tp:open-link-popover", handleOpen);
-  }, [openLinkPopover]);
+  }, [editor, closeAllPopovers]);
 
   if (!editor) {
     return null;
@@ -349,19 +486,21 @@ export const MenuBar = ({
     event.stopPropagation();
     if (event.type === "click" && palette?.kind === kind) {
       setPalette(null);
+      colorTriggerRef.current?.focus();
       return;
     }
+    closeAllPopovers();
+    colorTriggerRef.current = event.currentTarget;
     // Anchor to the outer split-button container so the popover clears both halves of the chip.
     const anchor = event.currentTarget.closest("[data-color-split]") ?? event.currentTarget;
-    const rect = anchor.getBoundingClientRect();
-    setPalette({
-      kind,
-      top: Math.min(
-        Math.max(8, rect.top - 8),
-        window.innerHeight - COLOR_PALETTE_HEIGHT - 8,
-      ),
-      left: Math.max(8, rect.left - COLOR_PALETTE_WIDTH - COLOR_PALETTE_GAP),
-    });
+    const pos = computeRailPopoverPos(
+      anchor,
+      COLOR_PALETTE_WIDTH,
+      COLOR_PALETTE_HEIGHT,
+      COLOR_PALETTE_GAP,
+      -8,
+    );
+    setPalette({ kind, ...pos });
   };
 
   const applyPaletteColor = (color: string) => {
@@ -418,8 +557,19 @@ export const MenuBar = ({
       {/* Font size — custom popover dropdown (zero chevron overlap) */}
       <div ref={fontSizeWrapRef} className="relative">
         <button
+          ref={fontSizeTriggerRef}
           type="button"
-          onClick={() => setFontSizeOpen((v) => !v)}
+          onClick={() => {
+            if (fontSizeOpen) {
+              setFontSizeOpen(false);
+              return;
+            }
+            closeAllPopovers();
+            if (fontSizeWrapRef.current) {
+              setFontSizePos(computeRailPopoverPos(fontSizeWrapRef.current, 84, 240));
+            }
+            setFontSizeOpen(true);
+          }}
           className="h-[28px] w-[64px] px-2 inline-flex items-center justify-between rounded-[var(--tp-radius-control)] text-[13px] font-medium cursor-pointer outline-none bg-[var(--tp-bg-2)] border border-[var(--tp-b-2)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
           title={t("editor.toolbar.fontSize")}
           aria-haspopup="listbox"
@@ -428,118 +578,154 @@ export const MenuBar = ({
           <span className="leading-none tabular-nums">
             {currentFontSize.replace("pt", "")}
           </span>
-          <ChevronDown className="h-3 w-3 shrink-0 opacity-65" />
+          <ChevronDown
+            className={`h-3 w-3 shrink-0 transition-transform duration-150 ${fontSizeOpen ? "rotate-180 opacity-100" : "opacity-65"}`}
+            aria-hidden="true"
+          />
         </button>
-        {fontSizeOpen && (() => {
-          const rect = fontSizeWrapRef.current?.getBoundingClientRect();
-          const top = rect ? rect.top : 0;
-          const left = rect ? rect.left - 92 : 0; // 84px width + 8px gap
-          return (
-            <div
-              className="py-1 rounded-[var(--tp-radius-card)] shadow-2xl"
-              style={{
-                position: "fixed",
-                top,
-                left,
-                zIndex: "var(--tp-z-dialog)",
-                background: "var(--tp-bg-2)",
-                border: "1px solid var(--tp-b-2)",
-                minWidth: "84px",
-              }}
-              role="listbox"
-            >
-              {FONT_SIZES.map((size) => {
-                const isSelected = size === currentFontSize;
-                return (
-                  <button
-                    key={size}
-                    onClick={() => {
-                      applyTextStyleAttrs({ fontSize: size });
-                      setFontSizeOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-1 text-[13px] text-left ${
-                      isSelected
-                        ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
-                        : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
-                    }`}
-                    role="option"
-                    aria-selected={isSelected}
-                  >
-                    <span>{size.replace("pt", "")} pt</span>
-                    {isSelected && <span className="text-[13px]">●</span>}
-                  </button>
-                );
-              })}
-            </div>
-          );
-        })()}
+        {fontSizeOpen && (
+          <div
+            ref={fontSizePopoverRef}
+            className="p-1 rounded-[var(--tp-radius-card)] shadow-2xl"
+            style={{
+              position: "fixed",
+              top: fontSizePos.top,
+              left: fontSizePos.left,
+              zIndex: "var(--tp-z-dialog)",
+              background: "var(--tp-bg-1)",
+              border: "1px solid var(--tp-b-2)",
+              minWidth: "84px",
+            }}
+            role="listbox"
+            aria-label={t("editor.toolbar.fontSize")}
+          >
+            {FONT_SIZES.map((size) => {
+              const isSelected = size === currentFontSize;
+              return (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => {
+                    applyTextStyleAttrs({ fontSize: size });
+                    setFontSizeOpen(false);
+                    fontSizeTriggerRef.current?.focus();
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1 text-[13px] text-left ${
+                    isSelected
+                      ? "bg-[var(--tp-accent-tint)] hover:bg-[color-mix(in_srgb,var(--tp-accent)_23%,transparent)] text-[var(--tp-accent)] font-medium"
+                      : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                  }`}
+                  role="option"
+                  aria-selected={isSelected}
+                >
+                  <span>{size.replace("pt", "")} pt</span>
+                  {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-[var(--tp-accent)]" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
       {/* Font family — custom popover dropdown (zero chevron overlap) */}
       <div ref={fontFamilyWrapRef} className="relative">
         <button
+          ref={fontFamilyTriggerRef}
           type="button"
-          onClick={() => setFontFamilyOpen((v) => !v)}
+          onClick={() => {
+            if (fontFamilyOpen) {
+              setFontFamilyOpen(false);
+              return;
+            }
+            closeAllPopovers();
+            if (fontFamilyWrapRef.current) {
+              setFontFamilyPos(computeRailPopoverPos(fontFamilyWrapRef.current, 172, 320));
+            }
+            setFontFamilyOpen(true);
+          }}
           className="h-[28px] w-[64px] px-2 inline-flex items-center justify-between rounded-[var(--tp-radius-control)] text-[13px] font-medium cursor-pointer outline-none bg-[var(--tp-bg-2)] border border-[var(--tp-b-2)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
           title={t("editor.toolbar.fontFamily")}
           aria-haspopup="listbox"
           aria-expanded={fontFamilyOpen}
         >
           <span className="leading-none">Aa</span>
-          <ChevronDown className="h-3 w-3 shrink-0 opacity-65" />
+          <ChevronDown
+            className={`h-3 w-3 shrink-0 transition-transform duration-150 ${fontFamilyOpen ? "rotate-180 opacity-100" : "opacity-65"}`}
+            aria-hidden="true"
+          />
         </button>
         {fontFamilyOpen && (() => {
-          const rect = fontFamilyWrapRef.current?.getBoundingClientRect();
-          const top = rect ? rect.top : 0;
-          const left = rect ? rect.left - 180 : 0; // 172px width + 8px gap
+          const sections: Array<{ group?: string; items: typeof FONT_FAMILIES }> = [];
+          for (const option of FONT_FAMILIES) {
+            const last = sections[sections.length - 1];
+            if (last && last.group === option.group) {
+              last.items.push(option);
+            } else {
+              sections.push({ group: option.group, items: [option] });
+            }
+          }
+          const renderOption = (option: (typeof FONT_FAMILIES)[number]) => {
+            const isSelected = (option.value || "") === currentFontFamily;
+            return (
+              <button
+                key={option.label}
+                type="button"
+                onClick={() => {
+                  if (option.value) {
+                    applyTextStyleAttrs({ fontFamily: option.value });
+                  } else {
+                    clearTextStyleAttr("fontFamily");
+                  }
+                  setFontFamilyOpen(false);
+                  fontFamilyTriggerRef.current?.focus();
+                }}
+                className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1 text-[13px] text-left ${
+                  isSelected
+                    ? "bg-[var(--tp-accent-tint)] hover:bg-[color-mix(in_srgb,var(--tp-accent)_23%,transparent)] text-[var(--tp-accent)] font-medium"
+                    : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                }`}
+                style={{ fontFamily: option.value ?? undefined }}
+                role="option"
+                aria-selected={isSelected}
+              >
+                <span>{option.label}</span>
+                {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-[var(--tp-accent)]" aria-hidden="true" />}
+              </button>
+            );
+          };
           return (
             <div
-              className="py-1 rounded-[var(--tp-radius-card)] shadow-2xl"
+              ref={fontFamilyPopoverRef}
+              className="p-1 rounded-[var(--tp-radius-card)] shadow-2xl"
               style={{
                 position: "fixed",
-                top,
-                left,
+                top: fontFamilyPos.top,
+                left: fontFamilyPos.left,
                 zIndex: "var(--tp-z-dialog)",
-                background: "var(--tp-bg-2)",
+                background: "var(--tp-bg-1)",
                 border: "1px solid var(--tp-b-2)",
                 minWidth: "172px",
                 maxHeight: "60vh",
                 overflowY: "auto",
               }}
               role="listbox"
+              aria-label={t("editor.toolbar.fontFamily")}
             >
-              {FONT_FAMILIES.map((option, index) => {
-                const isSelected = (option.value || "") === currentFontFamily;
-                const showGroup =
-                  option.group && option.group !== FONT_FAMILIES[index - 1]?.group;
+              {sections.map((section, sectionIndex) => {
+                if (!section.group) {
+                  return section.items.map(renderOption);
+                }
+                const groupHeaderId = `${fontFamilyGroupIdPrefix}-${sectionIndex}`;
                 return (
-                  <Fragment key={option.label}>
-                    {showGroup && (
-                      <div className="px-3 pt-1.5 pb-0.5 text-[13px] font-normal uppercase tracking-[0.02em] text-[var(--tp-t-3)]">
-                        {option.group}
-                      </div>
-                    )}
-                    <button
-                      onClick={() => {
-                        if (option.value) {
-                          applyTextStyleAttrs({ fontFamily: option.value });
-                        } else {
-                          clearTextStyleAttr("fontFamily");
-                        }
-                        setFontFamilyOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-3 py-1 text-[13px] text-left ${
-                        isSelected
-                          ? "bg-[var(--tp-accent-tint)] text-[var(--tp-accent)]"
-                          : "text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
-                      }`}
-                      style={{ fontFamily: option.value ?? undefined }}
-                      role="option"
-                      aria-selected={isSelected}
+                  <div key={section.group} role="group" aria-labelledby={groupHeaderId}>
+                    <div
+                      id={groupHeaderId}
+                      role="presentation"
+                      className="px-2.5 pt-1.5 pb-0.5 text-[13px] font-normal uppercase tracking-[0.02em] text-[var(--tp-t-3)]"
                     >
-                      <span>{option.label}</span>
-                      {isSelected && <span className="text-[13px]">●</span>}
-                    </button>
-                  </Fragment>
+                      {section.group}
+                    </div>
+                    {section.items.map(renderOption)}
+                  </div>
                 );
               })}
             </div>
@@ -629,6 +815,9 @@ export const MenuBar = ({
           return (
             <div
               key={chip.kind}
+              ref={(el) => {
+                colorSplitRefs.current[chip.kind] = el;
+              }}
               data-color-split={chip.kind}
               className={`tp-rail-color-split inline-flex h-[28px] w-[64px] overflow-hidden rounded-[var(--tp-radius-control)] border ${
                 chip.active
@@ -669,6 +858,9 @@ export const MenuBar = ({
       {palette && (
         <div
           id="tp-rail-color-palette"
+          ref={colorPaletteRef}
+          role="dialog"
+          aria-label={t("editor.toolbar.pickColor")}
           className="fixed z-[var(--tp-z-dialog)] p-1.5 rounded-[var(--tp-radius-card)] shadow-[0_8px_24px_rgba(0,0,0,0.38)]"
           style={{
             top: palette.top,
@@ -884,76 +1076,81 @@ export const MenuBar = ({
 
         <div ref={linkWrapRef} className="relative">
           <button
+            ref={linkTriggerRef}
+            type="button"
             onClick={openLinkPopover}
+            aria-haspopup="dialog"
+            aria-expanded={linkOpen}
             className={railBtn(editor.isActive("link"))}
             title={`${t("editor.toolbar.link")} (${MOD_LABEL}+K)`}
           >
             <Link2 className="w-4 h-4" />
           </button>
-        {linkOpen && (() => {
-          const rect = linkWrapRef.current?.getBoundingClientRect();
-          const top = rect ? rect.top : 0;
-          const left = rect ? rect.left - 264 : 0; // 256px width + 8px gap
-          return (
-            <div
-              className="p-2 rounded-[var(--tp-radius-card)] shadow-2xl flex flex-col gap-1.5"
-              style={{
-                position: "fixed",
-                top,
-                left,
-                zIndex: "var(--tp-z-dialog)",
-                width: "256px",
-                background: "var(--tp-bg-2)",
-                border: "1px solid var(--tp-b-2)",
+        {linkOpen && (
+          <div
+            ref={linkPopoverRef}
+            role="dialog"
+            aria-label={t("editor.toolbar.link")}
+            className="p-2 rounded-[var(--tp-radius-card)] shadow-2xl flex flex-col gap-1.5"
+            style={{
+              position: "fixed",
+              top: linkPos.top,
+              left: linkPos.left,
+              zIndex: "var(--tp-z-dialog)",
+              width: "256px",
+              background: "var(--tp-bg-2)",
+              border: "1px solid var(--tp-b-2)",
+            }}
+          >
+            <input
+              autoFocus
+              value={linkUrl}
+              onChange={(event) => setLinkUrl(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  applyLink();
+                }
               }}
-            >
-              <input
-                autoFocus
-                value={linkUrl}
-                onChange={(event) => setLinkUrl(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    applyLink();
-                  }
-                }}
-                placeholder={t("editor.toolbar.linkUrlPlaceholder")}
-                className="w-full px-2.5 py-1.5 rounded-[var(--tp-radius-control)] bg-[var(--tp-bg-1)] border border-[var(--tp-b-2)] text-[13px] text-[var(--tp-t-1)] outline-none focus:border-[var(--tp-accent)]"
-              />
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={applyLink}
-                  className="tp-accent-btn flex-1 h-7 rounded-[var(--tp-radius-control)] text-[13px] font-semibold whitespace-nowrap"
-                >
-                  {t("editor.toolbar.linkApply")}
-                </button>
-                {editor.isActive("link") && (
-                  <>
-                    <button
-                      onClick={() => {
-                        const href = editor.getAttributes("link").href;
-                        if (href) {
-                          void openUrl(href);
-                        }
-                      }}
-                      className="h-7 w-7 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
-                      title={t("editor.toolbar.linkOpen")}
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={removeLink}
-                      className="h-7 w-7 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
-                      title={t("editor.toolbar.linkRemove")}
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </>
-                )}
-              </div>
+              placeholder={t("editor.toolbar.linkUrlPlaceholder")}
+              className="w-full px-2.5 py-1.5 rounded-[var(--tp-radius-control)] bg-[var(--tp-bg-1)] border border-[var(--tp-b-2)] text-[13px] text-[var(--tp-t-1)] outline-none focus:border-[var(--tp-accent)]"
+            />
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={applyLink}
+                className="tp-accent-btn flex-1 h-7 rounded-[var(--tp-radius-control)] text-[13px] font-semibold whitespace-nowrap"
+              >
+                {t("editor.toolbar.linkApply")}
+              </button>
+              {editor.isActive("link") && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const href = editor.getAttributes("link").href;
+                      if (href) {
+                        void openUrl(href);
+                      }
+                    }}
+                    className="h-7 w-7 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                    title={t("editor.toolbar.linkOpen")}
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={removeLink}
+                    className="h-7 w-7 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] text-[var(--tp-t-2)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
+                    title={t("editor.toolbar.linkRemove")}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </>
+              )}
             </div>
-          );
-        })()}
+          </div>
+        )}
         </div>
       </div>
 

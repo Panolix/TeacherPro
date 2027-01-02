@@ -25,10 +25,10 @@
 
 .tp-rail-color-split button {
   cursor: pointer;
-  transition: background-color 80ms ease-out, filter 80ms ease-out, transform 80ms ease-out;
+  transition: background-color 80ms ease-out, filter 80ms ease-out;
 }
 .tp-rail-color-split button:active {
-  transform: scale(0.95);
+  transform: none;
 }
 
 /* Independent lesson paper tone */
@@ -430,6 +430,16 @@ html[data-tp-lesson-paper="light"] .ProseMirror blockquote,
   border-bottom-color: var(--tp-accent);
   outline: none;
 }
+.lesson-export-subject-picker > button.tp-meta-input,
+.lesson-export-subject-picker > button.tp-meta-input:hover,
+.lesson-export-subject-picker > button.tp-meta-input:focus,
+.lesson-export-subject-picker > button.tp-meta-input:focus-visible {
+  border-bottom-color: transparent !important;
+}
+.lesson-export-subject-picker > button.tp-meta-input:focus-visible {
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tp-accent) 30%, transparent);
+}
 .tp-meta-input.is-invalid,
 .tp-meta-input.is-invalid:hover,
 .tp-meta-input.is-invalid:focus {
@@ -505,12 +515,6 @@ html[data-tp-lesson-paper="light"] .tp-editor-surface .tp-meta-input {
 html[data-tp-lesson-paper="light"] .tp-editor-surface .lesson-export-label {
   color: #475569 !important;
 }
-
-/* Settings panel: align legacy Tailwind grays to design tokens */
-.tp-settings-panel .text-gray-500 { color: var(--tp-t-3); }
-.tp-settings-panel .text-gray-400 { color: var(--tp-t-3); }
-.tp-settings-panel .text-gray-300 { color: var(--tp-t-2); }
-.tp-settings-panel .text-gray-200 { color: var(--tp-t-2); }
 
 /* ===== Notes Drawer Live WYSIWYG (TipTap StarterKit + TaskList) ===== */
 .tp-notes-editor .ProseMirror {

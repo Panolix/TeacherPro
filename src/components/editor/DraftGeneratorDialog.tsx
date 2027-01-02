@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { Loader2, Sparkles } from "lucide-react";
+import Select from "../Select";
 import type { Editor } from "@tiptap/react";
 import { useTranslation } from "../../i18n/useTranslation";
 import {
@@ -457,8 +458,7 @@ export function DraftGeneratorDialog({
   };
 
   const inputStyle = {
-    background: "var(--tp-bg-2)",
-    borderColor: "var(--tp-b-2)",
+    backgroundColor: "var(--tp-bg-2)",
     color: "var(--tp-t-1)",
   };
 
@@ -525,17 +525,18 @@ export function DraftGeneratorDialog({
           </label>
           <label className="text-[13px] font-medium" style={{ color: "var(--tp-t-4)" }}>
             {t("editor.aiDraft.duration")}
-            <select
-              className="tp-input mt-1"
-              value={duration}
-              onChange={(e) => setDuration(Number(e.target.value))}
-              style={inputStyle}
-            >
-              <option value={45}>45 min</option>
-              <option value={60}>60 min</option>
-              <option value={90}>90 min</option>
-              <option value={135}>135 min</option>
-            </select>
+            <div className="mt-1">
+              <Select
+                value={String(duration)}
+                onChange={(val) => setDuration(Number(val))}
+                aria-label={t("editor.aiDraft.duration")}
+              >
+                <option value="45">45 min</option>
+                <option value="60">60 min</option>
+                <option value="90">90 min</option>
+                <option value="135">135 min</option>
+              </Select>
+            </div>
           </label>
         </div>
         <label className="text-[13px] font-medium" style={{ color: "var(--tp-t-4)" }}>

@@ -31,6 +31,11 @@
   color: var(--tp-t-1);
 }
 
+.tp-cm-item:focus-visible {
+  outline: none;
+  background: var(--tp-bg-4);
+}
+
 .tp-cm-item.active {
   background: var(--tp-accent-tint);
   color: var(--tp-accent);
@@ -149,6 +154,6 @@
 
 .tp-cm-color-dot.active {
   border-color: var(--tp-t-1);
-  box-shadow: 0 0 0 1px var(--tp-bg-2);
+  box-shadow: inset 0 0 0 1px var(--tp-bg-2);
 }
 

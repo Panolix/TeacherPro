@@ -1104,7 +1104,6 @@ export function SubjectDbManager({ onOpenAiSettings }: SubjectDbManagerProps) {
               onChange={setOcrChoice}
               disabled={!!importing}
               layout="row"
-              placement="top"
             />
             <ToggleRow
               label={t("subjectDb.recheckPdfsLabel")}

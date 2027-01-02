@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BookOpen, Check, ChevronDown, ChevronRight, Database, File, Folder } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { SubjectDbInfo } from "../../store";
@@ -93,6 +94,8 @@ function Row({
         onClick={onExpand}
         disabled={!expandable}
         tabIndex={expandable ? 0 : -1}
+        aria-expanded={expandable ? Boolean(expanded) : undefined}
+        aria-hidden={!expandable || undefined}
         className={`h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-[var(--tp-radius-control)] ${
           expandable
             ? "text-[var(--tp-t-3)] hover:bg-[var(--tp-bg-4)] hover:text-[var(--tp-t-1)]"
@@ -146,6 +149,7 @@ export function SubjectDbPicker({
 }: Props) {
   const { t } = useTranslation();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<MenuGeometry | null>(null);
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
@@ -182,11 +186,108 @@ export function SubjectDbPicker({
         ? [value.subject, value.grade, value.topic, value.file].filter(Boolean).join(" > ")
         : `— ${t("subjectDb.noDbSelected")} —`;
 
-  const close = () => {
+  const close = useCallback(() => {
     setOpen(false);
     setMenu(null);
     setTabOverride(null);
-  };
+  }, []);
+
+  const closeAndFocusTrigger = useCallback(() => {
+    close();
+    triggerRef.current?.focus();
+  }, [close]);
+
+  const computeMenuGeometry = useCallback((anchor: Element, measuredHeight?: number): MenuGeometry => {
+    const rect = anchor.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = Math.min(rect.width, vw - 16);
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, vw - width - 8));
+    const spaceBelow = vh - rect.bottom - 16;
+    const spaceAbove = rect.top - 16;
+    const desiredHeight = measuredHeight ? Math.min(360, measuredHeight) : 320;
+    const flipUp = spaceBelow < Math.min(desiredHeight, 220) && spaceAbove > spaceBelow;
+    if (flipUp) {
+      const maxHeight = Math.max(140, Math.min(360, spaceAbove));
+      const renderedHeight = Math.min(desiredHeight, maxHeight);
+      const top = Math.max(8, rect.top - renderedHeight - 4);
+      return { left, top, width, maxHeight };
+    }
+    const maxHeight = Math.max(140, Math.min(360, spaceBelow));
+    const top = Math.min(rect.bottom + 4, Math.max(8, vh - maxHeight - 8));
+    return { left, top, width, maxHeight };
+  }, []);
+
+  const updateMenuGeometry = useCallback(() => {
+    const anchor = triggerRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    if (
+      rect.bottom < 0 ||
+      rect.top > window.innerHeight ||
+      rect.right < 0 ||
+      rect.left > window.innerWidth
+    ) {
+      close();
+      return;
+    }
+    const measuredHeight = menuRef.current?.scrollHeight;
+    const next = computeMenuGeometry(anchor, measuredHeight);
+    setMenu((prev) => {
+      if (
+        prev &&
+        Math.abs(prev.left - next.left) <= 0.5 &&
+        Math.abs(prev.top - next.top) <= 0.5 &&
+        Math.abs(prev.width - next.width) <= 0.5 &&
+        Math.abs(prev.maxHeight - next.maxHeight) <= 0.5
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, [close, computeMenuGeometry]);
+
+  useLayoutEffect(() => {
+    if (!open || variant !== "dropdown") return;
+    updateMenuGeometry();
+  }, [
+    open,
+    variant,
+    activeTab,
+    expandedSubjects,
+    expandedGrades,
+    expandedTopics,
+    databases,
+    loreBooks,
+    updateMenuGeometry,
+  ]);
+
+  useEffect(() => {
+    if (!open || variant !== "dropdown") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeAndFocusTrigger();
+      }
+    };
+    const onScroll = (e: Event) => {
+      const target = e.target;
+      if (menuRef.current && target instanceof Node && menuRef.current.contains(target)) {
+        return;
+      }
+      updateMenuGeometry();
+    };
+    const onResize = () => updateMenuGeometry();
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [open, variant, closeAndFocusTrigger, updateMenuGeometry]);
 
   const toggleMenu = () => {
     if (open) {
@@ -194,15 +295,9 @@ export function SubjectDbPicker({
       return;
     }
     setTabOverride(source === "local" && !value.subject ? "off" : source);
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (rect) {
-      const maxHeight = Math.max(140, Math.min(360, window.innerHeight - rect.bottom - 16));
-      setMenu({
-        left: Math.max(8, rect.left),
-        top: rect.bottom + 4,
-        width: Math.min(rect.width, window.innerWidth - 16),
-        maxHeight,
-      });
+    const anchor = triggerRef.current;
+    if (anchor) {
+      setMenu(computeMenuGeometry(anchor));
     }
     setOpen(true);
   };
@@ -210,13 +305,13 @@ export function SubjectDbPicker({
   const select = (scope: SubjectDbScope) => {
     onSourceChange?.("local");
     onChange(scope);
-    if (variant === "dropdown") close();
+    if (variant === "dropdown") closeAndFocusTrigger();
   };
 
   const selectLore = (scope: LoreScope, keepOpen = false) => {
     onSourceChange?.("lore");
     onLoreChange?.(scope);
-    if (variant === "dropdown" && !keepOpen) close();
+    if (variant === "dropdown" && !keepOpen) closeAndFocusTrigger();
   };
 
   const toggle = (
@@ -439,6 +534,7 @@ export function SubjectDbPicker({
                 <button
                   key={kind ?? "all"}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => selectLore({ ...loreValue, kind }, true)}
                   className={`flex-auto h-[28px] rounded-[var(--tp-radius-control)] border px-2 text-[13px] font-medium whitespace-nowrap ${
                     active
@@ -506,15 +602,18 @@ export function SubjectDbPicker({
 
   const sourceTabs = loreEnabled ? (
     <div
+      role="tablist"
       className="flex gap-0.5 p-[3px] mb-1 rounded-[var(--tp-radius-control)] border"
       style={{ borderColor: "var(--tp-b-1)", background: "var(--tp-bg-app)" }}
     >
       <button
         type="button"
+        role="tab"
+        aria-selected={activeTab === "off"}
         onClick={() => {
           onSourceChange?.("off");
           setTabOverride("off");
-          if (variant === "dropdown") close();
+          if (variant === "dropdown") closeAndFocusTrigger();
         }}
         className={`flex-auto h-[28px] inline-flex items-center justify-center rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap ${
           activeTab === "off"
@@ -526,6 +625,8 @@ export function SubjectDbPicker({
       </button>
       <button
         type="button"
+        role="tab"
+        aria-selected={activeTab === "local"}
         onClick={() => setTabOverride("local")}
         className={`flex-auto h-[28px] inline-flex items-center justify-center rounded-[5px] px-1.5 text-[13px] font-medium whitespace-nowrap ${
           activeTab === "local"
@@ -537,9 +638,11 @@ export function SubjectDbPicker({
       </button>
       <button
         type="button"
+        role="tab"
+        aria-selected={activeTab === "lore"}
         onClick={() => {
           setTabOverride("lore");
-          if (loreConfigured) {
+          if (loreConfigured && loreConnected) {
             onSourceChange?.("lore");
           }
         }}
@@ -560,7 +663,7 @@ export function SubjectDbPicker({
   if (variant === "inline") {
     return (
       <div
-        className="rounded-[var(--tp-radius-card)] border overflow-y-auto p-1 [scrollbar-width:thin]"
+        className="rounded-[var(--tp-radius-card)] border overflow-y-auto p-1"
         style={{
           borderColor: "var(--tp-b-2)",
           background: "var(--tp-bg-2)",
@@ -579,6 +682,8 @@ export function SubjectDbPicker({
         ref={triggerRef}
         type="button"
         onClick={toggleMenu}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         className="flex items-center gap-1.5 w-full h-[28px] rounded-[var(--tp-radius-control)] border border-[var(--tp-b-1)] px-2.5 text-[13px] font-medium text-left bg-[var(--tp-bg-2)] text-[var(--tp-t-1)] hover:bg-[var(--tp-bg-4)]"
       >
         {isLoreTrigger ? (
@@ -592,33 +697,40 @@ export function SubjectDbPicker({
             Lore
           </span>
         )}
-        <ChevronDown className="w-3 h-3 shrink-0 text-[var(--tp-t-3)]" />
+        <ChevronDown
+          className={`w-3 h-3 shrink-0 text-[var(--tp-t-3)] transition-transform duration-150 ${open ? "rotate-180 text-[var(--tp-t-1)]" : ""}`}
+          aria-hidden="true"
+        />
       </button>
 
-      {open && menu && (
-        <>
-          <div className="fixed inset-0 z-[var(--tp-z-dialog)]" onClick={close} />
-          <div
-            className="fixed z-[var(--tp-z-dialog)] rounded-[var(--tp-radius-card)] border shadow-2xl overflow-y-auto p-1 [scrollbar-width:thin]"
-            style={{
-              left: menu.left,
-              top: menu.top,
-              width: menu.width,
-              maxHeight: menu.maxHeight,
-              background: "var(--tp-bg-1)",
-              borderColor: "var(--tp-b-2)",
-              color: "var(--tp-t-1)",
-            }}
-          >
-            {sourceTabs}
-            {activeTab === "lore" ? lorePanel : activeTab === "local" ? tree : (
-              <div className="px-2.5 py-2 text-[13px] text-[var(--tp-t-3)]">
-                {t("subjectDb.noDbSelected")}
-              </div>
-            )}
-          </div>
-        </>
-      )}
+      {open &&
+        menu &&
+        createPortal(
+          <>
+            <div className="fixed inset-0 z-[var(--tp-z-dialog)]" onClick={closeAndFocusTrigger} />
+            <div
+              ref={menuRef}
+              className="fixed z-[var(--tp-z-dialog)] rounded-[var(--tp-radius-card)] border shadow-2xl overflow-y-auto p-1"
+              style={{
+                left: menu.left,
+                top: menu.top,
+                width: menu.width,
+                maxHeight: menu.maxHeight,
+                background: "var(--tp-bg-1)",
+                borderColor: "var(--tp-b-2)",
+                color: "var(--tp-t-1)",
+              }}
+            >
+              {sourceTabs}
+              {activeTab === "lore" ? lorePanel : activeTab === "local" ? tree : (
+                <div className="px-2.5 py-2 text-[13px] text-[var(--tp-t-3)]">
+                  {t("subjectDb.noDbSelected")}
+                </div>
+              )}
+            </div>
+          </>,
+          document.body,
+        )}
     </div>
   );
 }

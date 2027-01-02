@@ -84,7 +84,8 @@ body {
 
   /* Semantic status colors (Vivid Charcoal Studio — exact suite parity) */
   --tp-green: #34d399;
-  --tp-red:   #f87171;
+  --tp-red:         #f87171;
+  --tp-danger-tint: color-mix(in srgb, var(--tp-red) 14%, transparent);
   --tp-amber: #fbbf24;
   --tp-purple:#a78bfa;
 
@@ -220,7 +221,7 @@ button,
    compact outline for accessibility. */
 button:not(.tp-meta-input):focus-visible {
   outline: none !important;
-  box-shadow: 0 0 0 1px var(--tp-bg-app), 0 0 0 3px var(--tp-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tp-accent) 30%, transparent);
 }
 
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.tp-meta-input):focus-visible,
@@ -235,12 +236,12 @@ summary:focus-visible,
 a:focus-visible,
 input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]):focus-visible {
   outline: none !important;
-  box-shadow: 0 0 0 1px var(--tp-bg-app), 0 0 0 3px var(--tp-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tp-accent) 30%, transparent);
 }
 
 .tp-btn-primary:focus-visible {
   border-color: transparent;
-  box-shadow: 0 0 0 1px var(--tp-bg-app), 0 0 0 3px var(--tp-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tp-accent) 35%, transparent);
 }
 
 /* ProseMirror owns its caret; a ring around the whole page would look wrong. */

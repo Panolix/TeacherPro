@@ -8,6 +8,7 @@ import { useTranslation } from "../../i18n/useTranslation";
 import { TRANSLATE_LANGUAGES } from "../../utils/translateLanguages";
 import type { AiSettingsController } from "./useAiSettings";
 import { ArrowRight, BookOpen } from "lucide-react";
+import Select from "../Select";
 
 interface AiTabProps {
   ai: AiSettingsController;
@@ -156,10 +157,10 @@ export function AiTab({
       <Section title={t("settings.ai.modelRouting")}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <FormRow label={t("settings.ai.chatModel")}>
-            <select
-              className="tp-input"
+            <Select
               value={aiV3ChatModelId ?? ""}
-              onChange={(e) => setAiV3ChatModelId(e.target.value || null)}
+              onChange={(val) => setAiV3ChatModelId(val || null)}
+              aria-label={t("settings.ai.chatModel")}
             >
               <option value="">{t("settings.aiV3.autoModel")}</option>
               {sortCatalogModels(ai.catalog?.models ?? [])
@@ -169,13 +170,13 @@ export function AiTab({
                     {m.name}
                   </option>
                 ))}
-            </select>
+            </Select>
           </FormRow>
           <FormRow label={t("settings.ai.rewriteTranslateModel")}>
-            <select
-              className="tp-input"
+            <Select
               value={aiV3RewriteModelId ?? ""}
-              onChange={(e) => setAiV3RewriteModelId(e.target.value || null)}
+              onChange={(val) => setAiV3RewriteModelId(val || null)}
+              aria-label={t("settings.ai.rewriteTranslateModel")}
             >
               <option value="">{t("settings.aiV3.autoModel")}</option>
               {sortCatalogModels(ai.catalog?.models ?? [])
@@ -185,7 +186,7 @@ export function AiTab({
                     {m.name}
                   </option>
                 ))}
-            </select>
+            </Select>
           </FormRow>
         </div>
         <FormRow
@@ -194,12 +195,12 @@ export function AiTab({
             max: Math.round(ai.contextMax / 1024),
           })}
         >
-          <select
-            className="tp-input"
-            value={aiV3ContextSize ?? ""}
-            onChange={(e) =>
-              setAiV3ContextSize(e.target.value ? Number(e.target.value) : null)
+          <Select
+            value={aiV3ContextSize != null ? String(aiV3ContextSize) : ""}
+            onChange={(val) =>
+              setAiV3ContextSize(val ? Number(val) : null)
             }
+            aria-label={t("settings.aiV3.contextSize")}
           >
             <option value="">{t("settings.aiV3.contextAuto")}</option>
             {ai.contextOptions.map((size) => (
@@ -207,7 +208,7 @@ export function AiTab({
                 {size / 1024}K
               </option>
             ))}
-          </select>
+          </Select>
         </FormRow>
         <p className="text-[13px] mt-2" style={{ color: "var(--tp-t-4)" }}>
           {t("settings.aiV3.routingHint")}
@@ -216,43 +217,43 @@ export function AiTab({
 
       <Section title={t("settings.ai.generationParameters")}>
         <FormRow label={t("settings.ai.memoryTurns")}>
-          <select
-            className="tp-input"
-            value={aiChatHistoryLimit}
-            onChange={(e) => setAiChatHistoryLimit(Number(e.target.value))}
+          <Select
+            value={String(aiChatHistoryLimit)}
+            onChange={(val) => setAiChatHistoryLimit(Number(val))}
+            aria-label={t("settings.ai.memoryTurns")}
           >
-            <option value={4}>{t("settings.ai.memoryTurnsOptions.4")}</option>
-            <option value={10}>{t("settings.ai.memoryTurnsOptions.10")}</option>
-            <option value={20}>{t("settings.ai.memoryTurnsOptions.20")}</option>
-            <option value={40}>{t("settings.ai.memoryTurnsOptions.40")}</option>
-            <option value={9999}>{t("settings.ai.memoryTurnsOptions.all")}</option>
-          </select>
+            <option value="4">{t("settings.ai.memoryTurnsOptions.4")}</option>
+            <option value="10">{t("settings.ai.memoryTurnsOptions.10")}</option>
+            <option value="20">{t("settings.ai.memoryTurnsOptions.20")}</option>
+            <option value="40">{t("settings.ai.memoryTurnsOptions.40")}</option>
+            <option value="9999">{t("settings.ai.memoryTurnsOptions.all")}</option>
+          </Select>
         </FormRow>
         <FormRow label={t("settings.ai.creativity")}>
-          <select
-            className="tp-input"
-            value={aiTemperature}
-            onChange={(e) => setAiTemperature(Number(e.target.value))}
+          <Select
+            value={String(aiTemperature)}
+            onChange={(val) => setAiTemperature(Number(val))}
+            aria-label={t("settings.ai.creativity")}
           >
-            <option value={0.1}>{t("settings.ai.creativityOptions.0_1")}</option>
-            <option value={0.4}>{t("settings.ai.creativityOptions.0_4")}</option>
-            <option value={0.7}>{t("settings.ai.creativityOptions.0_7")}</option>
-            <option value={1.0}>{t("settings.ai.creativityOptions.1_0")}</option>
-            <option value={1.4}>{t("settings.ai.creativityOptions.1_4")}</option>
-          </select>
+            <option value="0.1">{t("settings.ai.creativityOptions.0_1")}</option>
+            <option value="0.4">{t("settings.ai.creativityOptions.0_4")}</option>
+            <option value="0.7">{t("settings.ai.creativityOptions.0_7")}</option>
+            <option value="1">{t("settings.ai.creativityOptions.1_0")}</option>
+            <option value="1.4">{t("settings.ai.creativityOptions.1_4")}</option>
+          </Select>
         </FormRow>
         <FormRow label={t("settings.ai.translationTargetLanguage")}>
-          <select
-            className="tp-input"
+          <Select
             value={aiTranslateTargetLanguage}
-            onChange={(e) => setAiTranslateTargetLanguage(e.target.value)}
+            onChange={(val) => setAiTranslateTargetLanguage(val)}
+            aria-label={t("settings.ai.translationTargetLanguage")}
           >
             {TRANSLATE_LANGUAGES.map((lang) => (
               <option key={lang.code} value={lang.name}>
                 {t(`languages.${lang.code}`)}
               </option>
             ))}
-          </select>
+          </Select>
         </FormRow>
         <FormRow
           label={t("settings.ai.customAiPersonality")}

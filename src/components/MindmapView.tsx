@@ -602,7 +602,13 @@ export function MindmapView() {
   ]);
 
   useEffect(() => {
-    const closeContextMenu = () => setContextMenu(null);
+    const closeContextMenu = (event: MouseEvent) => {
+      const target = event.target as globalThis.Node | null;
+      if (contextMenuRef.current && target && contextMenuRef.current.contains(target)) {
+        return;
+      }
+      setContextMenu(null);
+    };
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setContextMenu(null);
@@ -610,11 +616,11 @@ export function MindmapView() {
       }
     };
 
-    window.addEventListener("click", closeContextMenu);
+    window.addEventListener("mousedown", closeContextMenu);
     window.addEventListener("keydown", onEscape);
 
     return () => {
-      window.removeEventListener("click", closeContextMenu);
+      window.removeEventListener("mousedown", closeContextMenu);
       window.removeEventListener("keydown", onEscape);
     };
   }, []);

@@ -17,6 +17,7 @@ interface SlashMethodMenuProps {
   slashMenu: SlashMenuState | null;
   suggestions: MethodBankItem[];
   onSelect: (entry: MethodBankItem) => void;
+  onHoverIndex?: (index: number) => void;
 }
 
 /** Floating slash-command suggestion popover for lesson table body cells. */
@@ -24,6 +25,7 @@ export function SlashMethodMenu({
   slashMenu,
   suggestions,
   onSelect,
+  onHoverIndex,
 }: SlashMethodMenuProps) {
   const { t } = useTranslation();
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
@@ -45,6 +47,7 @@ export function SlashMethodMenu({
 
   return (
     <div
+      data-slash-menu=""
       className="fixed z-[var(--tp-z-popover)] w-[320px] overflow-hidden rounded-[var(--tp-radius-card)] border border-[var(--tp-b-2)] bg-[var(--tp-bg-1)] shadow-2xl print:hidden"
       style={{ left: slashMenu.x, top: slashMenu.y }}
     >
@@ -54,7 +57,7 @@ export function SlashMethodMenu({
       <div
         role="listbox"
         aria-label={t(`editor.slashMenu.${slashMenu.requiredType}Suggestions`)}
-        className="max-h-[250px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--tp-scrollbar-thumb)_var(--tp-scrollbar-track)] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-[var(--tp-scrollbar-track)] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--tp-scrollbar-thumb)]"
+        className="max-h-[250px] overflow-y-auto"
       >
         {suggestions.length === 0 ? (
           <div className="px-3 py-2 text-[13px] text-[var(--tp-t-3)]">
@@ -70,13 +73,14 @@ export function SlashMethodMenu({
                 type="button"
                 role="option"
                 aria-selected={isSelected}
+                onMouseEnter={() => onHoverIndex?.(index)}
                 onMouseDown={(event) => {
                   event.preventDefault();
                   onSelect(entry);
                 }}
                 className={`w-full px-3 py-2 text-left ${
                   isSelected
-                    ? "bg-[var(--tp-accent)]/20"
+                    ? "bg-[var(--tp-accent-tint)]"
                     : "hover:bg-[var(--tp-bg-4)]"
                 }`}
               >
